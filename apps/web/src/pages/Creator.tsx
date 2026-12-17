@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, errText, type LevelCard, type User } from '../api.ts';
 import { useAuth } from '../auth.tsx';
-import { LevelCardView, Modal, useLoad } from '../ui/bits.tsx';
+import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
 
-interface Page { user: User; levels: LevelCard[]; assets: { id: number; name: string; imageUrl: string }[]; stats: { levels: number; plays: number; likes: number } }
+interface Page { user: User; blocked: boolean; levels: LevelCard[]; assets: { id: number; name: string; imageUrl: string }[]; stats: { levels: number; plays: number; likes: number } }
 interface TipConfig { enabled: boolean; currency: string; sandbox: boolean; minCents: number; maxCents: number; presets: number[] }
 
 function TipModal({ creator, onClose }: { creator: User; onClose(): void }) {
@@ -51,17 +51,66 @@ function TipModal({ creator, onClose }: { creator: User; onClose(): void }) {
   );
 }
 
+const REASONS = ['Offensive name or picture', 'Bullying or threats', 'Copied from someone', 'Something else'];
+
+function ReportModal({ person, onClose, onSent }: { person: User; onClose(): void; onSent(): void }) {
+  const [reason, setReason] = useState(REASONS[0]);
+  const [details, setDetails] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/users/${person.id}/report`, { body: { reason: details.trim() ? `${reason}: ${details.trim()}` : reason } });
+      onSent();
+    } catch (err) {
+      setError(errText(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal onClose={onClose}>
+      <h3 style={{ marginBottom: 14 }}>Report {person.displayName}</h3>
+      <form className="stack" onSubmit={submit}>
+        <label className="field">What is wrong?
+          <select value={reason} onChange={(e) => setReason(e.target.value)}>{REASONS.map((r) => <option key={r}>{r}</option>)}</select>
+        </label>
+        <label className="field">What happened? (optional)<textarea rows={3} value={details} maxLength={240} onChange={(e) => setDetails(e.target.value)} /></label>
+        {error && <p className="error small" role="alert" style={{ margin: 0 }}>{error}</p>}
+        <div className="row"><button className="btn" disabled={busy}>Send report</button><button type="button" className="btn ghost" onClick={onClose}>Cancel</button></div>
+      </form>
+    </Modal>
+  );
+}
+
 export function Creator() {
   const { username } = useParams();
   const [params] = useSearchParams();
   const { user: me } = useAuth();
   const page = useLoad(() => api<Page>(`/users/${encodeURIComponent(username ?? '')}`), [username]);
   const [tipping, setTipping] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [toast, say] = useToast();
 
   if (page.error) return <p className="center-note">{page.error}</p>;
   if (!page.data) return <p className="center-note">Loading...</p>;
-  const { user, levels, assets, stats } = page.data;
+  const { user, blocked, levels, assets, stats } = page.data;
   const own = me?.id === user.id;
+  const signedIn = !!me && !me.isGuest;
+
+  const setBlocked = async (on: boolean) => {
+    if (on && !window.confirm(`Block ${user.displayName}? You will not hear each other in rooms, they cannot find you, invite you or tip you, and their levels and scores are hidden from you. If you are friends, that ends. They are not told.`)) return;
+    try {
+      if (on) await api('/blocks', { body: { userId: user.id } });
+      else await api(`/blocks/${user.id}`, { method: 'DELETE' });
+      say(on ? 'Blocked' : 'Unblocked');
+      page.reload();
+    } catch (e) {
+      say(errText(e));
+    }
+  };
 
   return (
     <>
@@ -78,8 +127,15 @@ export function Creator() {
           <div className="stack" style={{ alignItems: 'flex-end' }}>
             {own ? <Link className="btn ghost" to="/studio/profile">Edit profile</Link>
               : user.tipsEnabled && <button className="btn" onClick={() => setTipping(true)}>Send a tip</button>}
+            {signedIn && !own && (
+              <div className="row" style={{ gap: 8 }}>
+                <button className="btn small ghost" onClick={() => setReporting(true)}>Report</button>
+                <button className="btn small ghost" onClick={() => setBlocked(!blocked)}>{blocked ? 'Unblock' : 'Block'}</button>
+              </div>
+            )}
           </div>
         </div>
+        {blocked && <div className="notice" style={{ marginBottom: 18 }}>You have blocked {user.displayName}.</div>}
         {params.get('tip') === 'cancelled' && <div className="notice" style={{ marginBottom: 18 }}>The tip was cancelled. Nothing was charged.</div>}
 
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 30 }}>
@@ -102,6 +158,8 @@ export function Creator() {
         )}
       </div>
       {tipping && <TipModal creator={user} onClose={() => setTipping(false)} />}
+      {reporting && <ReportModal person={user} onClose={() => setReporting(false)} onSent={() => { setReporting(false); say('Thanks. A moderator will take a look.'); }} />}
+      {toast}
     </>
   );
 }

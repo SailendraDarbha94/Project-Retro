@@ -14,6 +14,8 @@ export interface RoomPlayer {
   slot: number;
   /** Currently connected. */
   on: boolean;
+  /** Playing without an account, so there is nobody to block or report. */
+  guest: boolean;
 }
 
 export interface RoomState {
@@ -39,7 +41,13 @@ export type C2S =
   | { y: 'leave' }
   | { y: 'in'; t: number; i: number; q: number }
   | { y: 'ping'; c: number }
-  | { y: 'emote'; e: number };
+  | { y: 'emote'; e: number }
+  /** One frame of walkie-talkie audio, see voice.ts. */
+  | { y: 'v'; d: string }
+  /** Finished talking. */
+  | { y: 'vend' }
+  /** Whether to send this player other people's voices. */
+  | { y: 'hear'; on: boolean };
 
 export type S2C =
   | { y: 'welcome'; id: string; name: string; guest: boolean }
@@ -50,6 +58,8 @@ export type S2C =
   | { y: 'over'; won: boolean; winner?: number; scores: number[]; canNext: boolean; coop: boolean }
   | { y: 'err'; msg: string; fatal?: boolean }
   | { y: 'emote'; slot: number; e: number }
+  | { y: 'v'; slot: number; d: string }
+  | { y: 'vend'; slot: number }
   | { y: 'left' };
 
 /** Quick reactions players can send in a room. */

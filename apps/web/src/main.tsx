@@ -5,6 +5,7 @@ import { AuthProvider, RequireUser } from './auth.tsx';
 import { Layout } from './ui/Layout.tsx';
 import { Admin } from './pages/Admin.tsx';
 import { Creator } from './pages/Creator.tsx';
+import { DeleteAccount } from './pages/DeleteAccount.tsx';
 import { Landing } from './pages/Landing.tsx';
 import { LevelEditor } from './pages/LevelEditor.tsx';
 import { Levels } from './pages/Levels.tsx';
@@ -25,6 +26,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/login" element={<Login />} />
             <Route path="/levels" element={<Levels />} />
             <Route path="/c/:username" element={<Creator />} />
+            <Route path="/delete-account" element={<DeleteAccount />} />
             <Route path="/tip/return" element={<TipReturn />} />
             <Route path="/studio" element={<RequireUser><Studio /></RequireUser>} />
             <Route path="/studio/sprites" element={<RequireUser><Sprites /></RequireUser>} />

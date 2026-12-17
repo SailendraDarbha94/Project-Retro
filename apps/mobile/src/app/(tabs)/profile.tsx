@@ -3,21 +3,24 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 
-import { API, WEB, api, errText, type Game } from '@/lib/api';
+import { WEB, api, errText, type Game } from '@/lib/api';
+import { feel } from '@/lib/feel';
 import { useLoad } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
-import { ACCENTS, C } from '@/lib/theme';
-import { Avatar, Btn, Card, Field, GameIcon, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
+import { ACCENTS, C, useLook } from '@/lib/theme';
+import { Avatar, Btn, Card, Field, GameIcon, IconBtn, Label, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
 
 export default function Profile() {
   const { user, update, signOut } = useSession();
+  const look = useLook();
   const games = useLoad(() => api<{ games: Game[] }>('/games'), user ? user.id : null);
   // What is being typed, or null while the field simply shows the saved name.
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = draft ?? user?.displayName ?? '';
-  if (!user) return <Screen title="PROFILE"><Loading /></Screen>;
+  const gear = <IconBtn icon="gear" label="Settings" onPress={() => router.push('/settings')} />;
+  if (!user) return <Screen title="Profile" right={gear}><Loading /></Screen>;
 
   const save = async (patch: { displayName?: string; accent?: string }) => {
     setSaving(true);
@@ -38,7 +41,7 @@ export default function Profile() {
   const scored = games.data?.games.filter((g) => g.best > 0) ?? [];
 
   return (
-    <Screen title="PROFILE" refreshing={games.refreshing} onRefresh={games.pull}>
+    <Screen title="Profile" right={gear} refreshing={games.refreshing} onRefresh={games.pull}>
       <Card accent={user.accent}>
         <View style={row.row}>
           <Avatar user={user} size={72} />
@@ -57,17 +60,17 @@ export default function Profile() {
           </View>
           <Btn label="Save" onPress={() => save({ displayName: name.trim() })} busy={saving} disabled={!name.trim() || name.trim() === user.displayName} />
         </View>
-        <T small dim style={{ letterSpacing: 1.5, fontSize: 11 }}>YOUR COLOUR</T>
+        <Label>Your colour</Label>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {ACCENTS.map((c) => (
-            <Pressable key={c} accessibilityRole="button" accessibilityLabel={`Colour ${c}`} accessibilityState={{ selected: user.accent === c }} onPress={() => save({ accent: c })} hitSlop={4}
-              style={{ width: 36, height: 36, backgroundColor: c, borderWidth: 3, borderColor: user.accent === c ? C.ink : '#000' }} />
+            <Pressable key={c} accessibilityRole="button" accessibilityLabel={`Colour ${c}`} accessibilityState={{ selected: user.accent === c }} onPressIn={() => feel('tap')} onPress={() => save({ accent: c })} hitSlop={4}
+              style={{ width: 36, height: 36, backgroundColor: c, borderWidth: 3, borderRadius: look.r(18), borderColor: user.accent === c ? C.ink : look.smooth ? c : '#000' }} />
           ))}
         </View>
         {error ? <Note tone="error">{error}</Note> : null}
       </Card>
 
-      <Section title="ACCOUNT">
+      <Section title="Account">
         {user.isGuest ? (
           <Card>
             <T>You are playing as a guest. Pick a username and password to keep your friends and scores, and to sign in on another phone or the creator website.</T>
@@ -80,32 +83,39 @@ export default function Profile() {
             <Btn label="Sign out" tone="ghost" onPress={leave} />
           </Card>
         )}
+        <Btn label="Blocked players" tone="ghost" onPress={() => router.push('/blocked')} />
+        <Btn label={user.isGuest ? 'Delete this profile' : 'Delete my account'} tone="ghost" onPress={() => router.push('/delete-account')} />
       </Section>
 
-      <Section title="BEST SCORES">
+      <Section title="Best scores">
         {!games.data ? (
           games.error ? <Note tone="error">{games.error}</Note> : <Loading />
         ) : scored.length === 0 ? (
           <Note>Finish a match and your best score for each game shows up here.</Note>
         ) : (
           scored.map((g) => (
-            <View key={g.id} style={[row.row, { padding: 10, borderWidth: 2, borderColor: C.line, backgroundColor: C.bg2 }]}>
+            <Line key={g.id}>
               <GameIcon url={g.iconUrl} size={34} />
               <T bold lines={1} style={row.grow}>{g.name}</T>
               <T bold color={C.gold}>{g.best}</T>
-            </View>
+            </Line>
           ))
         )}
       </Section>
 
-      <Section title="MAKE YOUR OWN">
+      <Section title="Make your own">
         <Card>
           <T>Build levels, draw sprites and your own avatar, and set up a creator page on the website. Levels you publish there can be played here by everyone.</T>
           <Btn label="Open the creator studio" tone="teal" onPress={() => void WebBrowser.openBrowserAsync(`${WEB}/studio`)} />
         </Card>
       </Section>
 
-      <T small dim style={{ textAlign: 'center' }}>Project Retro 1.0.0{'\n'}Server {API}</T>
+      <Section title="Settings">
+        <Card>
+          <T>Look, sound, voice chat, vibration, button size and screen rotation.</T>
+          <Btn label="Open settings" tone="ghost" onPress={() => router.push('/settings')} />
+        </Card>
+      </Section>
     </Screen>
   );
 }

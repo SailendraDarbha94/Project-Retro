@@ -6,7 +6,8 @@ import { admin, auth, maybeAuth, privateUser, publicUser, sessionToken, type Use
 import { all, now, one, run } from './db.ts';
 import { env } from './env.ts';
 import { amountText, captureOrder, createOrder, paypalEnabled } from './paypal.ts';
-import { roomByCode, roomOfUser, roomStats } from './rooms.ts';
+import { blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
+import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
 
 export const api = Router();
@@ -129,6 +130,22 @@ api.patch('/me', wrap((req, res) => {
   res.json({ user: privateUser(getUser(me.id)) });
 }));
 
+/**
+ * Delete the signed-in account for good. A real account needs its password again, so a phone left
+ * unlocked is not enough; a guest never had one to give.
+ */
+api.post('/me/delete', wrap((req, res) => {
+  const me = auth(req);
+  rateLimit(`del:${me.id}`, 10, 10 * 60_000);
+  if (!me.is_guest && !checkPassword(str(req.body?.password, 'Password', 200), me.pass_hash)) throw new HttpError(403, 'That password is not right.');
+  if (me.is_admin && one<{ n: number }>('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1')!.n === 1) {
+    throw bad('You are the only admin. Make someone else an admin first.');
+  }
+  deleteAccount(me.id);
+  removeFromRooms(me.id, 'THIS ACCOUNT WAS DELETED.');
+  res.json({ ok: true });
+}));
+
 // ---------------------------------------------------------------- avatars and icons
 
 function sendPng(res: any, bmp: Bitmap, maxAge = 300): void {
@@ -216,14 +233,15 @@ api.delete('/bookmarks/:game', wrap((req, res) => {
 
 // ---------------------------------------------------------------- friends
 
+/** Just enough to show someone in a list. */
+function personCard(u: UserRow) {
+  return { id: u.id, username: u.username, displayName: u.display_name, accent: u.accent, avatarUrl: `/api/users/${u.id}/avatar.png` };
+}
+
 function friendCard(u: UserRow) {
   const room = roomOfUser(u.id);
   return {
-    id: u.id,
-    username: u.username,
-    displayName: u.display_name,
-    accent: u.accent,
-    avatarUrl: `/api/users/${u.id}/avatar.png`,
+    ...personCard(u),
     online: !!room || now() - u.last_seen < ONLINE_MS,
     room,
   };
@@ -239,15 +257,22 @@ api.get('/friends', wrap((req, res) => {
   const incoming = all<UserRow>("SELECT u.* FROM friends f JOIN users u ON u.id = f.user_id WHERE f.friend_id = ? AND f.status = 'pending' ORDER BY f.created_at DESC", me.id);
   const outgoing = all<UserRow>("SELECT u.* FROM friends f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? AND f.status = 'pending' ORDER BY f.created_at DESC", me.id);
   const cards = friends.map(friendCard).sort((a, b) => Number(b.online) - Number(a.online));
-  res.json({ friends: cards, incoming: incoming.map(friendCard), outgoing: outgoing.map(friendCard) });
+  const blocked = all<{ blocked_id: string }>('SELECT blocked_id FROM blocks WHERE user_id = ?', me.id).map((r) => r.blocked_id);
+  res.json({ friends: cards, incoming: incoming.map(friendCard), outgoing: outgoing.map(friendCard), blocked });
 }));
 
 api.post('/friends/request', wrap((req, res) => {
   const me = auth(req);
   rateLimit(`fr:${me.id}`, 30, 60_000);
-  const other = one<UserRow>('SELECT * FROM users WHERE username = ?', str(req.body.username, 'Username', 20));
-  if (!other || other.banned) throw new HttpError(404, 'No player with that username.');
+  // By username when typed in, or by id for someone just met in a room.
+  const byId = typeof req.body.userId === 'string';
+  const other = byId
+    ? one<UserRow>('SELECT * FROM users WHERE id = ?', req.body.userId)
+    : one<UserRow>('SELECT * FROM users WHERE username = ?', str(req.body.username, 'Username', 20));
+  // Someone who has blocked us looks the same as someone who does not exist.
+  if (!other || other.banned || hasBlocked(other.id, me.id)) throw new HttpError(404, byId ? 'That player was not found.' : 'No player with that username.');
   if (other.id === me.id) throw bad('That is you.');
+  if (hasBlocked(me.id, other.id)) throw bad('You have blocked this player. Unblock them first.');
   if (areFriends(me.id, other.id)) throw bad('You are already friends.');
   // If they already asked us, this is an acceptance.
   if (one("SELECT 1 FROM friends WHERE user_id = ? AND friend_id = ? AND status = 'pending'", other.id, me.id)) {
@@ -281,8 +306,57 @@ api.delete('/friends/:userId', wrap((req, res) => {
 api.get('/users/search', wrap((req, res) => {
   const me = auth(req);
   const q = str(req.query.q, 'Search', 20, 2).replace(/[%_]/g, '');
-  const rows = all<UserRow>('SELECT * FROM users WHERE banned = 0 AND id != ? AND (username LIKE ? OR display_name LIKE ?) ORDER BY username LIMIT 20', me.id, `${q}%`, `%${q}%`);
+  const rows = all<UserRow>(
+    `SELECT * FROM users u WHERE banned = 0 AND id != ? AND (username LIKE ? OR display_name LIKE ?)
+     AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ? AND b.blocked_id = u.id) OR (b.user_id = u.id AND b.blocked_id = ?))
+     ORDER BY username LIMIT 20`, me.id, `${q}%`, `%${q}%`, me.id, me.id);
   res.json({ users: rows.map(publicUser) });
+}));
+
+// ---------------------------------------------------------------- blocking and reporting
+
+/** The people this player has blocked. Nobody is told that they are on someone's list. */
+api.get('/blocks', wrap((req, res) => {
+  const me = auth(req);
+  res.json({ users: all<UserRow>('SELECT u.* FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ? ORDER BY b.created_at DESC', me.id).map(personCard) });
+}));
+
+api.post('/blocks', wrap((req, res) => {
+  const me = auth(req);
+  rateLimit(`blk:${me.id}`, 30, 60_000);
+  const other = getUser(str(req.body.userId, 'User', 40));
+  if (other.id === me.id) throw bad('That is you.');
+  block(me.id, other.id);
+  blocksChanged(me.id, other.id);
+  res.json({ ok: true });
+}));
+
+api.delete('/blocks/:userId', wrap((req, res) => {
+  const me = auth(req);
+  unblock(me.id, req.params.userId);
+  blocksChanged(me.id, req.params.userId);
+  res.json({ ok: true });
+}));
+
+/** Reports go to the moderators, who see them on the website's admin page. */
+function sendReport(req: Request, about: { levelId: number } | { user: UserRow }): void {
+  const me = auth(req);
+  rateLimit(`rep:${me.id}`, 10, 60_000);
+  rateLimit(`repday:${me.id}`, 40, 86_400_000);
+  const reason = str(req.body.reason, 'Reason', 300);
+  if ('levelId' in about) {
+    run('INSERT INTO reports (level_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?)', about.levelId, me.id, reason, now());
+  } else {
+    if (about.user.id === me.id) throw bad('That is you.');
+    // The name as it was when reported, in case it is changed before anyone looks.
+    run('INSERT INTO reports (user_id, reporter_id, reason, seen_name, created_at) VALUES (?, ?, ?, ?, ?)', about.user.id, me.id, reason, about.user.display_name, now());
+  }
+}
+
+api.post('/users/:id/report', wrap((req, res) => {
+  auth(req);
+  sendReport(req, { user: getUser(req.params.id) });
+  res.json({ ok: true });
 }));
 
 // ---------------------------------------------------------------- game invites
@@ -322,8 +396,9 @@ api.delete('/invites/:id', wrap((req, res) => {
 }));
 
 api.get('/rooms/:code', wrap((req, res) => {
+  const me = maybeAuth(req);
   const room = roomByCode(req.params.code);
-  if (!room) throw new HttpError(404, 'Room not found.');
+  if (!room || (me && closedTo(room.code, me.id))) throw new HttpError(404, 'Room not found.');
   res.json({ room });
 }));
 
@@ -357,6 +432,7 @@ function levelCard(r: LevelRow) {
     likes: r.likes,
     creator: r.creator_name ?? '',
     creatorUsername: r.creator_username ?? '',
+    creatorId: r.creator_id,
     thumbUrl: `/api/levels/${r.id}/thumb.png?v=${r.updated_at}`,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -394,8 +470,13 @@ function ownLevel(req: Request): { me: UserRow; row: LevelRow } {
 }
 
 api.get('/levels', wrap((req, res) => {
-  const where = ["l.status = 'published'"];
+  const me = maybeAuth(req);
+  const where = ["l.status = 'published'", 'u.banned = 0'];
   const params: (string | number)[] = [];
+  if (me) {
+    where.push('l.creator_id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?)');
+    params.push(me.id);
+  }
   if (req.query.game) {
     where.push('l.game = ?');
     params.push(String(req.query.game));
@@ -499,11 +580,10 @@ api.post('/levels/:id/like', wrap((req, res) => {
 }));
 
 api.post('/levels/:id/report', wrap((req, res) => {
-  const me = auth(req);
-  rateLimit(`rep:${me.id}`, 10, 60_000);
+  auth(req);
   const id = Number(req.params.id) || 0;
   if (!one("SELECT 1 FROM levels WHERE id = ? AND status = 'published'", id)) throw new HttpError(404, 'Level not found.');
-  run('INSERT INTO reports (level_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?)', id, me.id, str(req.body.reason, 'Reason', 300), now());
+  sendReport(req, { levelId: id });
   res.json({ ok: true });
 }));
 
@@ -561,11 +641,16 @@ api.get('/leaderboard', wrap((req, res) => {
       `SELECT s.user_id, MAX(s.score) AS score, COUNT(*) AS plays FROM scores s WHERE s.game = ?${level ? ' AND s.level_key = ?' : ''}${inList}
        GROUP BY s.user_id ORDER BY score DESC LIMIT ${limit}`, ...[game, ...(level ? [level] : []), ...(ids ?? [])]);
   }
+  const hidden = new Set(me ? all<{ blocked_id: string }>('SELECT blocked_id FROM blocks WHERE user_id = ?', me.id).map((r) => r.blocked_id) : []);
   const entries = [];
+  let rank = 0;
   for (const r of rows) {
     const u = one<UserRow>('SELECT * FROM users WHERE id = ?', r.user_id);
     if (!u || u.banned) continue;
-    entries.push({ rank: entries.length + 1, user: { id: u.id, username: u.username, displayName: u.display_name, accent: u.accent, avatarUrl: `/api/users/${u.id}/avatar.png` }, score: r.score, plays: r.plays, me: u.id === me?.id });
+    rank++;
+    // People this player blocked are left out, but everyone else keeps their true place.
+    if (hidden.has(u.id)) continue;
+    entries.push({ rank, user: personCard(u), score: r.score, plays: r.plays, me: u.id === me?.id });
   }
   res.json({ entries });
 }));
@@ -580,6 +665,7 @@ api.get('/news', wrap((req, res) => {
 // ---------------------------------------------------------------- creator profiles
 
 api.get('/users/:username', wrap((req, res) => {
+  const me = maybeAuth(req);
   const u = one<UserRow>('SELECT * FROM users WHERE username = ?', req.params.username);
   if (!u || u.banned) throw new HttpError(404, 'Creator not found.');
   const levels = all<LevelRow>(`${LEVEL_SELECT} WHERE l.creator_id = ? AND l.status = 'published' ORDER BY l.featured DESC, l.plays DESC, l.created_at DESC LIMIT 60`, u.id);
@@ -587,6 +673,7 @@ api.get('/users/:username', wrap((req, res) => {
   const assets = all<{ id: number; name: string }>('SELECT id, name FROM assets WHERE creator_id = ? AND is_public = 1 ORDER BY created_at DESC LIMIT 40', u.id);
   res.json({
     user: publicUser(u),
+    blocked: !!me && hasBlocked(me.id, u.id),
     levels: levels.map(levelCard),
     assets: assets.map((a) => ({ ...a, imageUrl: `/api/assets/${a.id}/image.png` })),
     stats: { levels: levels.length, plays: totals.plays, likes: totals.likes },
@@ -728,7 +815,8 @@ api.post('/tips', wrap(async (req, res) => {
   if (!paypalEnabled()) throw new HttpError(503, 'Tips are not set up on this server yet.');
   const creator = one<UserRow>('SELECT * FROM users WHERE username = ?', str(req.body.creator, 'Creator', 20));
   if (!creator || creator.banned) throw new HttpError(404, 'Creator not found.');
-  if (!creator.paypal_email) throw bad('This creator has not turned on tips.');
+  // A tip carries a note, so it is also closed to someone the creator has blocked.
+  if (!creator.paypal_email || (me && hasBlocked(creator.id, me.id))) throw bad('This creator has not turned on tips.');
   if (me && me.id === creator.id) throw bad('You cannot tip yourself.');
   const amount = int(req.body.amountCents, 'Amount', TIP_MIN, TIP_MAX);
   const note = optStr(req.body.note, 'Note', 140) ?? '';
@@ -806,7 +894,15 @@ api.patch('/admin/users/:id', wrap((req, res) => {
   if (typeof b.isAdmin === 'boolean') run('UPDATE users SET is_admin = ? WHERE id = ?', b.isAdmin ? 1 : 0, u.id);
   if (typeof b.banned === 'boolean') {
     run('UPDATE users SET banned = ? WHERE id = ?', b.banned ? 1 : 0, u.id);
-    if (b.banned) run('DELETE FROM sessions WHERE user_id = ?', u.id);
+    if (b.banned) {
+      run('DELETE FROM sessions WHERE user_id = ?', u.id);
+      run("UPDATE reports SET status = 'closed' WHERE user_id = ?", u.id);
+      removeFromRooms(u.id, 'THIS ACCOUNT IS SUSPENDED.');
+    }
+  }
+  // For an offensive name or picture: wipes what the player wrote about themselves and leaves the account alone.
+  if (b.resetProfile === true) {
+    run("UPDATE users SET display_name = ?, bio = '', avatar = '', links = '[]' WHERE id = ?", `Player ${Math.floor(1000 + Math.random() * 9000)}`, u.id);
   }
   res.json({ ok: true });
 }));
@@ -860,11 +956,21 @@ api.delete('/admin/news/:id', wrap((req, res) => {
 
 api.get('/admin/reports', wrap((req, res) => {
   admin(req);
-  const rows = all<{ id: number; level_id: number; reason: string; status: string; created_at: number; level_name: string; game: string; reporter: string }>(
-    `SELECT r.id, r.level_id, r.reason, r.status, r.created_at, l.name AS level_name, l.game, u.username AS reporter
-     FROM reports r JOIN levels l ON l.id = r.level_id JOIN users u ON u.id = r.reporter_id
+  const rows = all<{ id: number; level_id: number | null; user_id: string | null; reason: string; seen_name: string; created_at: number; level_name: string | null; game: string | null; reporter: string | null }>(
+    `SELECT r.id, r.level_id, r.user_id, r.reason, r.seen_name, r.created_at, l.name AS level_name, l.game, u.username AS reporter
+     FROM reports r LEFT JOIN levels l ON l.id = r.level_id LEFT JOIN users u ON u.id = r.reporter_id
      WHERE r.status = 'open' ORDER BY r.created_at DESC LIMIT 200`);
-  res.json({ reports: rows.map((r) => ({ id: r.id, levelId: r.level_id, levelName: r.level_name, game: r.game, reason: r.reason, reporter: r.reporter, createdAt: r.created_at, thumbUrl: `/api/levels/${r.level_id}/thumb.png` })) });
+  res.json({
+    reports: rows.map((r) => ({
+      id: r.id,
+      reason: r.reason,
+      /** Empty when the person who sent it has deleted their account since. */
+      reporter: r.reporter ?? '',
+      createdAt: r.created_at,
+      level: r.level_id === null ? null : { id: r.level_id, name: r.level_name, game: r.game, thumbUrl: `/api/levels/${r.level_id}/thumb.png` },
+      user: r.user_id === null ? null : { ...personCard(getUser(r.user_id)), seenName: r.seen_name },
+    })),
+  });
 }));
 
 api.patch('/admin/reports/:id', wrap((req, res) => {

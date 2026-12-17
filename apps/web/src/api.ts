@@ -76,6 +76,7 @@ export interface LevelCard {
   likes: number;
   creator: string;
   creatorUsername: string;
+  creatorId: string;
   thumbUrl: string;
   createdAt: number;
   updatedAt: number;

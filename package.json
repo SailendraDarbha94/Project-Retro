@@ -14,7 +14,7 @@
     "web": "npm run dev -w @retro/web",
     "mobile": "npm --prefix apps/mobile run start",
     "seed": "npm run seed -w @retro/server",
-    "test": "npm run test -w @retro/engine",
+    "test": "npm run test -w @retro/engine && npm run test -w @retro/server",
     "typecheck": "tsc -p packages/engine && tsc -p packages/runtime && tsc -p apps/server && tsc -p apps/web"
   },
   "devDependencies": {

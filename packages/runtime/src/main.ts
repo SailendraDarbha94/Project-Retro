@@ -4,12 +4,14 @@
  * in a browser for testing, and embedded in the level editor for test play.
  */
 import {
-  EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, getGame, validateLevel,
-  type C2S, type GameDef, type LevelData, type LevelPick, type RoomState, type S2C,
+  EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS, cleanPrefs, getGame, validateLevel,
+  type Buzz, type C2S, type GameDef, type LevelData, type LevelPick, type Prefs, type RoomState, type S2C,
 } from '@retro/engine';
 import { Audio } from './audio';
 import { Controls } from './controls';
-import { CanvasGfx, iconCanvas } from './gfx';
+import { CanvasGfx, artCanvas, iconCanvas } from './gfx';
+import { UI_ICONS } from './icons';
+import { VoicePlayer } from './voice';
 
 interface Boot {
   api: string;
@@ -21,6 +23,10 @@ interface Boot {
   level?: number;
   /** Id of a community level to open a new room on. */
   community?: number;
+  /** The player's settings, see Prefs. */
+  prefs?: unknown;
+  /** The host app can record the microphone for us. */
+  mic?: boolean;
 }
 
 type OverMsg = Extract<S2C, { y: 'over' }>;
@@ -59,6 +65,9 @@ function readBoot(): Boot {
     game: w.game,
     level: w.level,
     community: Number(w.community) || undefined,
+    // In a browser the look can be tried from the address, for checking layouts.
+    prefs: w.prefs ?? Object.fromEntries(q),
+    mic: w.mic === true,
   };
   if (!b.action) {
     if (q.get('embed')) b.action = 'embed';
@@ -87,20 +96,23 @@ function toApp(msg: Record<string, unknown>): void {
 // ---------------------------------------------------------------- state
 
 const boot = readBoot();
+let prefs: Prefs = cleanPrefs(boot.prefs);
 const audio = new Audio();
 const canvas = $('cv') as HTMLCanvasElement;
 const gfx = new CanvasGfx(canvas);
 const controls = new Controls($('dpad'), $('btn-a'), $('btn-b'));
+const voices = new VoicePlayer(audio, renderTalkers);
 controls.onFirstInput = () => audio.unlock();
+controls.onFeel = (kind) => buzz(kind);
 document.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
 
 let ws: WebSocket | null = null;
 let me: { id: string; name: string; guest: boolean } | null = null;
 let room: RoomState | null = null;
 let want: C2S | null = null;
-/** Game the app asked for when it opened a new room (the host can still change it in the lobby). */
 /** Set while getting back into a room after a dropped connection, so a vanished room is reported as closed. */
 let rejoining = false;
+/** Game the app asked for when it opened a new room (the host can still change it in the lobby). */
 let wantGame: string | undefined;
 let wantPick: LevelPick | undefined;
 let game: GameDef | null = null;
@@ -121,7 +133,7 @@ let screen: ScreenName = 'connect';
 function show(name: ScreenName): void {
   screen = name;
   for (const n of ['connect', 'home', 'lobby', 'game']) $('s-' + n).classList.toggle('hidden', n !== name);
-  if (name === 'game') fit();
+  fit();
 }
 
 let toastTimer = 0;
@@ -135,6 +147,8 @@ function toast(text: string): void {
 
 /** True inside the phone app's web view or the level editor's frame, where the host owns the screens around a match. */
 const hosted = !!(window as any).ReactNativeWebView || window.parent !== window;
+/** True inside the phone app, which has the sheets for settings, inviting, blocking and reporting. */
+const inApp = !!(window as any).ReactNativeWebView;
 
 function status(text: string, action?: { label: string; run: () => void }): void {
   const kids: Node[] = [h('h1', null, 'PROJECT RETRO'), h('p', null, text)];
@@ -181,6 +195,8 @@ function connect(): void {
   sock.onclose = () => {
     if (ws !== sock) return;
     ws = null;
+    stopTalking();
+    voices.clear();
     if (closing) return;
     predictor = null;
     retries++;
@@ -199,6 +215,7 @@ function onMessage(msg: S2C): void {
     case 'welcome':
       me = { id: msg.id, name: msg.name, guest: msg.guest };
       retries = 0;
+      tellHearing();
       // After a reconnect, go straight back to the room we were in.
       if (room) {
         rejoining = true;
@@ -212,13 +229,14 @@ function onMessage(msg: S2C): void {
       want = null;
       rejoining = false;
       mySlot = room.players.find((p) => p.id === me?.id)?.slot ?? -1;
-      toApp({ type: 'room', code: room.code, phase: room.phase });
+      toApp({ type: 'room', code: room.code, phase: room.phase, players: room.players.filter((p) => !p.guest && p.id !== me?.id).map((p) => ({ id: p.id, name: p.name })) });
       if (wantGame && room.host === me?.id && room.phase === 'lobby') {
         if (getGame(wantGame) && (wantPick || room.game !== wantGame)) send({ y: 'pick', game: wantGame, pick: wantPick ?? { kind: 'builtin', index: 0 } });
         wantGame = undefined;
         wantPick = undefined;
       }
-      $('hud-room').textContent = `ROOM ${room.code}`;
+      renderRoomLabel();
+      renderVoiceUi();
       if (room.phase === 'lobby') {
         predictor = null;
         hideOverlay();
@@ -261,11 +279,20 @@ function onMessage(msg: S2C): void {
       audio.play('blip');
       break;
     }
+    case 'v':
+      if (hearing()) voices.frame(msg.slot, msg.d);
+      break;
+    case 'vend':
+      voices.end(msg.slot);
+      break;
     case 'left':
       leaveToApp();
       break;
     case 'err':
       if (msg.fatal) {
+        stopTalking();
+        voices.clear();
+        predictor = null;
         room = null;
         want = null;
         status(rejoining ? 'THE ROOM HAS CLOSED.' : msg.msg, { label: 'BACK', run: leaveToApp });
@@ -279,6 +306,8 @@ let lastOver: OverMsg | null = null;
 
 function leaveToApp(): void {
   closing = true;
+  stopTalking();
+  voices.clear();
   room = null;
   predictor = null;
   local = null;
@@ -339,7 +368,8 @@ function samePick(a: LevelPick, b: LevelPick): boolean {
 function loadCommunity(gameId: string): void {
   if (community.has(gameId)) return;
   community.set(gameId, 'loading');
-  fetch(`${boot.api}/api/levels?game=${encodeURIComponent(gameId)}&limit=30`)
+  // Signed in, so that levels by people this player has blocked stay out of the list.
+  fetch(`${boot.api}/api/levels?game=${encodeURIComponent(gameId)}&limit=30`, { headers: boot.token ? { Authorization: `Bearer ${boot.token}` } : {} })
     .then((r) => (r.ok ? r.json() : { levels: [] }))
     .then((d) => {
       community.set(gameId, Array.isArray(d.levels) ? d.levels : []);
@@ -363,8 +393,11 @@ function renderLobby(): void {
     const p = r.players.find((x) => x.slot === i);
     if (!p) slots.push(h('div', { class: 'slot empty' }, i < g.maxPlayers ? 'OPEN' : '-'));
     else {
+      // Another player's seat opens the app's sheet for blocking or reporting them.
+      const open = inApp && !p.guest && p.id !== me?.id ? () => toApp({ type: 'people', id: p.id }) : null;
       slots.push(
-        h('div', { class: 'slot' + (p.on ? '' : ' off'), style: `border-color:${PLAYER_COLORS[i]}` },
+        h(open ? 'button' : 'div', { class: 'slot' + (p.on ? '' : ' off') + (talkers.includes(i) ? ' talking' : ''), 'data-slot': i, style: `border-color:${PLAYER_COLORS[i]};--who:${PLAYER_COLORS[i]}`, onclick: open, 'aria-label': open && `${p.name}, block or report` },
+          open && h('span', { class: 'more' }, icon('more')),
           h('div', { class: 'who', style: `color:${PLAYER_COLORS[i]}` }, p.name),
           h('div', { class: 'tag' }, [`P${i + 1}`, p.id === r.host && 'HOST', p.id === me?.id && 'YOU', !p.on && 'AWAY'].filter(Boolean).join(' / ')),
         ),
@@ -374,7 +407,7 @@ function renderLobby(): void {
 
   const card = (x: GameDef) =>
     h('div', { class: 'game' + (x.id === g.id ? ' sel' : ''), onclick: isHost ? () => send({ y: 'pick', game: x.id, pick: { kind: 'builtin', index: 0 } }) : null },
-      iconCanvas(x, x.icon, 3),
+      iconCanvas(x, x.icon, 3, prefs.look === 'smooth'),
       h('div', { class: 'name' }, x.name),
       h('div', { class: 'meta' }, `${x.genre} / ${x.minPlayers === x.maxPlayers ? x.minPlayers : `${x.minPlayers}-${x.maxPlayers}`}P`),
     );
@@ -402,7 +435,7 @@ function renderLobby(): void {
     levels.push(h('div', { class: 'slot' }, h('div', { class: 'who' }, r.levelName)));
   }
 
-  body.replaceChildren(
+  body.replaceChildren(h('div', { class: 'col' },
     h('div', { class: 'codebox' },
       h('div', { class: 'label' }, 'ROOM CODE'),
       h('div', { class: 'code' }, r.code),
@@ -413,13 +446,14 @@ function renderLobby(): void {
     ),
     h('h2', null, `PLAYERS ${r.players.length}/${g.maxPlayers}`),
     h('div', { class: 'slots' }, ...slots),
+  ), h('div', { class: 'col' },
     h('h2', null, isHost ? 'PICK A GAME' : 'GAME'),
     h('div', { class: 'games' }, ...(isHost ? GAMES.map(card) : [card(g)])),
     h('p', null, g.tagline),
     h('h2', null, isHost ? 'PICK A LEVEL' : 'LEVEL'),
     h('div', { class: 'levels' }, ...levels),
     h('div', { class: 'howto' }, ...g.howTo.map((t) => h('div', null, t))),
-  );
+  ));
   body.scrollTop = keepScroll;
   const gamesEl = body.querySelector('.games');
   if (gamesEl) gamesEl.scrollLeft = keepGames;
@@ -430,7 +464,7 @@ function renderLobby(): void {
     h('div', { class: 'emotes' }, ...EMOTES.map((e, i) => h('button', { class: 'small', onclick: () => send({ y: 'emote', e: i }) }, e))),
     isHost
       ? h('button', { class: 'primary', disabled: !!problem, onclick: () => send({ y: 'start' }) }, problem || 'START GAME')
-      : h('p', { style: 'text-align:center;padding:8px' }, 'WAITING FOR THE HOST TO START...'),
+      : h('p', { class: 'wait' }, 'WAITING FOR THE HOST TO START...'),
     h('button', { class: 'ghost small', onclick: () => { send({ y: 'leave' }); leaveToApp(); } }, 'LEAVE ROOM'),
   );
 }
@@ -442,19 +476,249 @@ function copyCode(code: string): void {
 
 // ---------------------------------------------------------------- match
 
+const PAD_SIZE = { s: 128, m: 152, l: 182 };
+
+/**
+ * Lay out the match screen. Upright, the controls sit below the picture. On its side, a phone shows the
+ * picture at full height with the controls in the free space left and right of it. With a mouse
+ * (the level editor's test play) there are no touch controls, only a bar above the picture.
+ */
 function fit(): void {
-  if (!game) return;
-  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-  const portrait = window.innerHeight >= window.innerWidth;
-  const padH = portrait ? (fine ? 70 : Math.max(210, Math.round(window.innerHeight * 0.34))) : 0;
-  const availW = window.innerWidth;
-  const availH = window.innerHeight - 36 - padH;
-  const scale = Math.max(1, Math.min(availW / game.view.w, availH / game.view.h));
-  canvas.style.width = `${Math.floor(game.view.w * scale)}px`;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const body = document.body;
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches && !new URLSearchParams(location.search).has('touch');
+  const wide = w > h;
+  const sides = wide && !fine;
+  body.classList.toggle('wide', wide);
+  body.classList.toggle('sides', sides);
+  body.classList.toggle('mouse', fine);
+  if (!game || screen !== 'game') return;
+
+  const want = PAD_SIZE[prefs.pad];
+  let pad = want;
+  let availW = w;
+  let availH = h - (sides ? 0 : 36);
+  if (sides) {
+    // Keep room for a usable d-pad on each side, even if that costs a little picture on squarer screens.
+    availW = w - 2 * (Math.min(want, 132) + 12);
+  } else if (!fine) {
+    const talk = $('talkbar').classList.contains('hidden') ? 0 : 56;
+    availH -= Math.max(pad + 24 + talk, Math.round(h * 0.34));
+  } else availH -= wide ? 0 : 70;
+  const scale = Math.max(0.5, Math.min(availW / game.view.w, availH / game.view.h));
+  const cw = Math.floor(game.view.w * scale);
+  canvas.style.width = `${cw}px`;
   canvas.style.height = `${Math.floor(game.view.h * scale)}px`;
-  $('stage').style.height = portrait ? '' : `${availH}px`;
+  const side = Math.floor((w - cw) / 2);
+  if (sides) pad = Math.min(want, side - 12);
+  else pad = Math.min(want, Math.floor(w / 2) - 16);
+  body.style.setProperty('--pad', `${pad}px`);
+  body.style.setProperty('--side', `${side}px`);
 }
 window.addEventListener('resize', fit);
+
+// ---------------------------------------------------------------- settings from the app
+
+function icon(name: string): Element {
+  const { art, path } = UI_ICONS[name];
+  if (prefs.look === 'pixel') return artCanvas(art, { '#': '#e8e6d9' }, 2, false);
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'line');
+  svg.append(document.createElementNS(ns, 'path'));
+  svg.firstElementChild!.setAttribute('d', path);
+  return svg;
+}
+
+function applyPrefs(): void {
+  document.body.classList.toggle('smooth', prefs.look === 'smooth');
+  document.body.classList.toggle('lefty', prefs.lefty);
+  gfx.setSmooth(prefs.look === 'smooth');
+  audio.setLevels({ game: prefs.sound, voice: prefs.voice });
+  if (!hearing()) voices.clear();
+  if (!prefs.voiceOn) stopTalking();
+  tellHearing();
+  renderVoiceUi();
+  $('btn-leave').replaceChildren(icon('close'));
+  renderRoomLabel();
+  if (screen === 'lobby') renderLobby();
+  fit();
+}
+
+/** The room code above a match. In the app it is also the way to the people in the room. */
+function renderRoomLabel(): void {
+  const el = $('hud-room') as HTMLButtonElement;
+  const link = inApp && !!room;
+  el.classList.toggle('link', link);
+  el.disabled = !link;
+  el.setAttribute('aria-label', link ? `People in room ${room!.code}` : el.textContent ?? '');
+  if (room) el.replaceChildren(...(link ? [icon('people')] : [h('i', null, 'ROOM ')]), room.code);
+}
+
+/** Change a setting from a button on this page, and have the app remember it. */
+function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
+  prefs = { ...prefs, [key]: value };
+  toApp({ type: 'pref', key, value });
+  applyPrefs();
+}
+
+let lastBuzz = 0;
+/** Ask the phone for a small vibration. The app decides how each kind feels. */
+function buzz(kind: Buzz, gap = 40): void {
+  if (prefs.haptics === 'off') return;
+  const now = performance.now();
+  if (now - lastBuzz < gap) return;
+  lastBuzz = now;
+  toApp({ type: 'haptic', kind });
+}
+
+/** Moments in a match that are worth feeling as well as hearing. */
+const FEEL: Record<string, Buzz> = { hurt: 'heavy', die: 'heavy', bigboom: 'heavy', boom: 'light', bounce: 'light', power: 'good' };
+function sounds(names: string[]): void {
+  audio.playAll(names);
+  if (prefs.haptics !== 'full') return;
+  const hit = names.find((n) => FEEL[n] === 'heavy') ?? names.find((n) => FEEL[n]);
+  if (hit) buzz(FEEL[hit], 120);
+}
+
+document.addEventListener('click', (e) => {
+  if ((e.target as Element | null)?.closest?.('button, .game')) buzz('tap');
+});
+
+// ---------------------------------------------------------------- walkie-talkie
+
+/** `starting` is the moment between pressing the button and the microphone actually running. */
+let talk: 'off' | 'starting' | 'live' = 'off';
+/** Counts presses, so a late "microphone closed" from the previous one cannot cut off the next. */
+let talkId = 0;
+let talkTimer = 0;
+let talkers: number[] = [];
+
+const hearing = () => prefs.voiceOn && prefs.hear && prefs.voice > 0;
+function tellHearing(): void {
+  send({ y: 'hear', on: hearing() });
+}
+
+function startTalking(): void {
+  if (talk !== 'off' || !room || !boot.mic || !prefs.voiceOn) return;
+  if (room.players.filter((p) => p.on).length < 2) return toast('NOBODY ELSE IS HERE YET');
+  talk = 'starting';
+  toApp({ type: 'talk', on: true, n: ++talkId });
+  renderVoiceUi();
+}
+
+function stopTalking(): void {
+  clearTimeout(talkTimer);
+  if (talk === 'off') return;
+  talk = 'off';
+  audio.setLevels({ talking: false });
+  toApp({ type: 'talk', on: false, n: talkId });
+  renderVoiceUi();
+}
+
+/** Messages from the phone app: microphone audio, and settings changed while a room is open. */
+(window as any).__retroHost = (m: { type?: string; d?: string; n?: number; reason?: string; prefs?: unknown }) => {
+  if (m.type === 'prefs') {
+    prefs = cleanPrefs(m.prefs);
+    applyPrefs();
+  } else if (m.type === 'voice' && typeof m.d === 'string') {
+    if (talk === 'starting') {
+      talk = 'live';
+      audio.setLevels({ talking: true });
+      buzz('press', 0);
+      talkTimer = window.setTimeout(() => {
+        stopTalking();
+        toast('LET SOMEONE ELSE TALK');
+      }, VOICE_MAX_SECONDS * 1000);
+      renderVoiceUi();
+    }
+    send({ y: 'v', d: m.d });
+  } else if (m.type === 'mic-off' && m.n === talkId) {
+    send({ y: 'vend' });
+    // The app closed the microphone by itself: no permission, a phone call, or the app was left.
+    if (talk !== 'off') {
+      talk = 'off';
+      clearTimeout(talkTimer);
+      audio.setLevels({ talking: false });
+      renderVoiceUi();
+    }
+    audio.unlock();
+    if (m.reason === 'denied') toast('ALLOW THE MICROPHONE IN SETTINGS');
+    else if (m.reason === 'failed') toast('THE MICROPHONE IS NOT AVAILABLE');
+  }
+};
+
+/** The finger holding the talk button down. */
+let talkFinger: number | null = null;
+for (const el of [$('btn-talk'), $('lobby-talk')]) {
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.unlock();
+    if (prefs.talk === 'tap') return talk === 'off' ? startTalking() : stopTalking();
+    talkFinger = e.pointerId;
+    startTalking();
+  });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+// Watched on the window, not the button: a match can start mid-sentence and swap the button under the finger.
+for (const type of ['pointerup', 'pointercancel'] as const) {
+  window.addEventListener(type, (e) => {
+    if (e.pointerId !== talkFinger) return;
+    talkFinger = null;
+    stopTalking();
+  }, true);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopTalking();
+  else audio.unlock();
+});
+
+function toggleHearing(): void {
+  setPref('hear', !prefs.hear);
+  toast(prefs.hear ? 'VOICES ON' : 'VOICES MUTED');
+}
+
+/** The talk and speaker buttons, in the lobby and beside a match. */
+function renderVoiceUi(): void {
+  const inRoom = !!room && prefs.voiceOn;
+  const canTalk = inRoom && !!boot.mic;
+  const label = talk === 'live' ? (prefs.talk === 'tap' ? 'TAP TO STOP' : 'TALKING') : talk === 'starting' ? 'WAIT...' : prefs.talk === 'tap' ? 'TAP TO TALK' : 'HOLD TO TALK';
+  const was = $('talkbar').classList.contains('hidden');
+  $('talkbar').classList.toggle('hidden', !canTalk);
+  $('lobby-talk').classList.toggle('hidden', !canTalk);
+  for (const el of [$('btn-talk'), $('lobby-talk')]) {
+    el.className = 'talk' + (talk === 'off' ? '' : ` ${talk}`) + (el.id === 'lobby-talk' && !canTalk ? ' hidden' : '');
+    el.replaceChildren(icon('mic'), h('span', null, label));
+    el.setAttribute('aria-pressed', String(talk !== 'off'));
+  }
+  for (const el of [$('btn-voice'), $('lobby-voice')]) {
+    el.classList.toggle('hidden', !inRoom);
+    el.classList.toggle('muted', !prefs.hear);
+    el.setAttribute('aria-label', prefs.hear ? 'Mute everyone' : 'Unmute everyone');
+    el.setAttribute('aria-pressed', String(!prefs.hear));
+    el.replaceChildren(icon(prefs.hear ? 'speaker' : 'speakerOff'));
+  }
+  $('lobby-settings').classList.toggle('hidden', !inApp);
+  $('lobby-settings').replaceChildren(icon('gear'));
+  $('btn-mute').classList.toggle('muted', audio.muted);
+  $('btn-mute').setAttribute('aria-label', audio.muted ? 'Turn game sound on' : 'Turn game sound off');
+  $('btn-mute').replaceChildren(icon(audio.muted ? 'noteOff' : 'note'));
+  if (was !== !canTalk) fit();
+}
+
+function renderTalkers(slots: number[]): void {
+  talkers = slots;
+  $('who').replaceChildren(...slots.map((i) =>
+    h('div', { style: `color:${PLAYER_COLORS[i]};border-color:${PLAYER_COLORS[i]}` }, room?.players.find((p) => p.slot === i)?.name ?? `P${i + 1}`)));
+  for (const el of document.querySelectorAll<HTMLElement>('.slot[data-slot]')) el.classList.toggle('talking', slots.includes(Number(el.dataset.slot)));
+}
+
+$('btn-voice').addEventListener('click', toggleHearing);
+$('lobby-voice').addEventListener('click', toggleHearing);
+$('lobby-settings').addEventListener('click', () => toApp({ type: 'settings' }));
+$('hud-room').addEventListener('click', () => toApp({ type: 'people' }));
 
 function hideOverlay(): void {
   $('overlay').classList.add('hidden');
@@ -466,6 +730,7 @@ function scoreLines(scores: number[], names: string[]): HTMLElement {
     h('div', { class: 'line', style: `color:${PLAYER_COLORS[i]}` }, h('span', null, names[i] ?? `P${i + 1}`), h('span', null, String(s)))));
 }
 
+let resultsFor: OverMsg | null = null;
 function renderNetResults(msg: OverMsg): void {
   const r = room;
   const names = msg.scores.map((_, i) => r?.players.find((p) => p.slot === i)?.name ?? `P${i + 1}`);
@@ -485,7 +750,11 @@ function renderNetResults(msg: OverMsg): void {
       : h('p', null, 'WAITING FOR THE HOST...'),
   );
   $('overlay').classList.remove('hidden');
-  audio.play(msg.won ? 'win' : 'lose');
+  const mine = msg.coop ? msg.won : msg.winner === mySlot;
+  if (resultsFor !== msg) buzz(mine ? 'good' : 'bad', 0);
+  // Drawn again when someone joins or leaves, but only announced once.
+  if (resultsFor !== msg) audio.play(mine ? 'win' : 'lose');
+  resultsFor = msg;
 }
 
 function startLocal(g: GameDef, level: LevelData): void {
@@ -507,6 +776,7 @@ function renderLocalResults(): void {
   if (!game || !local) return;
   const st = game.status(local.state);
   toApp({ type: 'result', won: st.won, scores: st.scores });
+  buzz(st.won ? 'good' : 'bad', 0);
   const g = game;
   $('overlay').replaceChildren(
     h('h1', null, st.won ? (g.coop ? 'YOU WIN!' : 'ROUND OVER') : 'GAME OVER'),
@@ -531,7 +801,8 @@ $('btn-leave').addEventListener('click', () => {
 });
 $('btn-mute').addEventListener('click', () => {
   audio.muted = !audio.muted;
-  $('btn-mute').textContent = audio.muted ? 'MUTE' : 'SND';
+  renderVoiceUi();
+  toast(audio.muted ? 'GAME SOUND OFF' : 'GAME SOUND ON');
 });
 
 function frame(): void {
@@ -540,7 +811,7 @@ function frame(): void {
   const now = performance.now();
   if (predictor) {
     const target = clock.ready ? clock.target(now) : 0;
-    predictor.advance(target, controls.mask(), (t, i, q) => send({ y: 'in', t, i, q }), (n) => audio.playAll(n));
+    predictor.advance(target, controls.mask(), (t, i, q) => send({ y: 'in', t, i, q }), sounds);
     if (predictor.state) game.draw(predictor.state, gfx, Math.max(0, mySlot), predictor.level);
     else {
       gfx.clear('#0c0d14');
@@ -552,7 +823,7 @@ function frame(): void {
       const sim = local;
       const g = game;
       const inputs = Array.from({ length: localPlayers }, (_, i) => (i === 0 ? controls.mask() : g.bot ? g.bot(sim.state, i, sim.level) | 0 : 0));
-      sim.advance(now, inputs, (n) => audio.playAll(n));
+      sim.advance(now, inputs, sounds);
     }
     game.draw(local.state, gfx, 0, local.level);
     if (!localOver && game.status(local.state).over) {
@@ -575,6 +846,8 @@ requestAnimationFrame(frame);
 });
 
 // ---------------------------------------------------------------- boot
+
+applyPrefs();
 
 if (boot.action === 'embed') {
   // Level editor test play: the parent page posts a level, we run it locally.

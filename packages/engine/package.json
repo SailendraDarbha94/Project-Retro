@@ -9,6 +9,6 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "tsx src/selftest.ts"
+    "test": "tsx src/selftest.ts && tsx --test src/voice.test.ts"
   }
 }

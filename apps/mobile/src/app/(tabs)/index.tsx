@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { api, timeAgo, type Game, type NewsItem } from '@/lib/api';
+import { feel } from '@/lib/feel';
 import { useLoad } from '@/lib/hooks';
 import { createRoom, joinRoom } from '@/lib/play';
 import { useInbox, useSession } from '@/lib/session';
@@ -39,7 +40,7 @@ export default function Home() {
 
   return (
     <Screen
-      title="PROJECT RETRO"
+      title="Project Retro"
       refreshing={games.refreshing}
       onRefresh={refresh}
       right={user ? (
@@ -75,12 +76,12 @@ export default function Home() {
       </Card>
 
       {inbox.invites.length > 0 ? (
-        <Section title="GAME INVITES">
+        <Section title="Game invites">
           <InviteRows invites={inbox.invites} />
         </Section>
       ) : null}
 
-      <Section title="YOUR GAMES">
+      <Section title="Your games">
         {!games.data ? (
           games.error ? <Note tone="error">{games.error}</Note> : <Loading />
         ) : mine.length === 0 ? (
@@ -91,7 +92,7 @@ export default function Home() {
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
             {mine.map((g) => (
-              <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={g.name} onPress={() => router.push({ pathname: '/game/[id]', params: { id: g.id } })} style={{ width: 104, gap: 6 }}>
+              <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={g.name} onPressIn={() => feel('tap')} onPress={() => router.push({ pathname: '/game/[id]', params: { id: g.id } })} style={{ width: 104, gap: 6 }}>
                 <GameIcon url={g.iconUrl} size={104} />
                 <T small bold lines={2}>{g.name}</T>
               </Pressable>
@@ -100,7 +101,7 @@ export default function Home() {
         )}
       </Section>
 
-      <Section title="NEWS">
+      <Section title="News">
         {!news.data ? (
           news.error ? <Note tone="error">{news.error}</Note> : <Loading />
         ) : news.data.news.length === 0 ? (

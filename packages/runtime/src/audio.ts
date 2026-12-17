@@ -42,11 +42,17 @@ const SOUNDS: Record<string, Voice[]> = {
   zap: [saw(1300, 180, 0.16)],
   splash: [noise(0.22, 0.14)],
   engine: [saw(80, 95, 0.1, 0.05)],
+  // A walkie-talkie opening and closing its channel.
+  radio: [noise(0.05, 0.05), sq(1250, 1250, 0.05, 0.05, 0.03)],
+  over: [sq(1250, 900, 0.07, 0.05), noise(0.05, 0.04, 0.05)],
 };
 
 export class Audio {
   muted = false;
   private ctx: AudioContext | null = null;
+  private gameBus: GainNode | null = null;
+  private voiceBus: GainNode | null = null;
+  private level = { game: 1, voice: 1, talking: false, listening: false };
   private noiseBuf: AudioBuffer | null = null;
   private last = new Map<string, number>();
 
@@ -61,16 +67,54 @@ export class Audio {
         this.noiseBuf = this.ctx.createBuffer(1, len, len);
         const data = this.noiseBuf.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        this.gameBus = this.ctx.createGain();
+        this.gameBus.connect(this.ctx.destination);
+        // Voices lose their lowest rumble, which small phone speakers only turn into buzz.
+        const cut = this.ctx.createBiquadFilter();
+        cut.type = 'highpass';
+        cut.frequency.value = 180;
+        this.voiceBus = this.ctx.createGain();
+        this.voiceBus.connect(cut).connect(this.ctx.destination);
+        this.applyLevels();
       }
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      // Not only "suspended": iPhones report "interrupted" after the microphone or a call took the speaker.
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
     } catch {
       this.ctx = null;
     }
   }
 
+  /**
+   * Volumes from 0 to 1. While this player is talking everything else drops away, so the microphone
+   * does not pick the phone's own speaker up again; while someone else is (`listening`), the game dips.
+   */
+  setLevels(next: Partial<{ game: number; voice: number; talking: boolean; listening: boolean }>): void {
+    if (next.listening !== undefined && next.listening !== this.level.listening) {
+      // An iPhone with its silent switch on mutes web sound. A friend talking should still be heard, the way a call is.
+      const session = (navigator as { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = next.listening ? 'playback' : 'auto';
+    }
+    this.level = { ...this.level, ...next };
+    this.applyLevels();
+  }
+
+  private applyLevels(): void {
+    if (!this.gameBus || !this.voiceBus) return;
+    const { game, voice, talking, listening } = this.level;
+    this.gameBus.gain.value = game * (talking ? 0.15 : listening ? 0.4 : 1);
+    // Speech is recorded well below full scale, so it needs lifting to sit above the sound effects.
+    this.voiceBus.gain.value = talking ? 0 : voice * 1.5;
+  }
+
+  /** Where voices are played, or null while the browser still withholds sound. */
+  voiceOut(): { ctx: AudioContext; node: AudioNode } | null {
+    this.unlock();
+    return this.ctx && this.voiceBus && this.ctx.state === 'running' ? { ctx: this.ctx, node: this.voiceBus } : null;
+  }
+
   play(name: string): void {
     const ctx = this.ctx;
-    if (this.muted || !ctx || ctx.state !== 'running') return;
+    if (this.muted || !ctx || !this.gameBus || ctx.state !== 'running') return;
     const voices = SOUNDS[name];
     if (!voices) return;
     const now = ctx.currentTime;
@@ -82,7 +126,7 @@ export class Audio {
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(v.vol, t0);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + v.dur);
-      gain.connect(ctx.destination);
+      gain.connect(this.gameBus);
       if (v.wave === 'noise') {
         const src = ctx.createBufferSource();
         src.buffer = this.noiseBuf;

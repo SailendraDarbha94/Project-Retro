@@ -7,7 +7,11 @@ import { PixelText } from '../ui/pixel.tsx';
 type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports' | 'payments';
 interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; tipsCents: number; live: { rooms: number; players: number; playing: number } }
 interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
-interface Report { id: number; levelId: number; levelName: string; game: string; reason: string; reporter: string; createdAt: number; thumbUrl: string }
+interface Report {
+  id: number; reason: string; reporter: string; createdAt: number;
+  level: { id: number; name: string; game: string; thumbUrl: string } | null;
+  user: Pick<User, 'id' | 'username' | 'displayName' | 'avatarUrl'> & { seenName: string } | null;
+}
 
 function Overview() {
   const s = useLoad(() => api<Stats>('/admin/stats'));
@@ -162,21 +166,32 @@ function News({ say }: { say(m: string): void }) {
 
 function Reports({ say }: { say(m: string): void }) {
   const list = useLoad(() => api<{ reports: Report[] }>('/admin/reports'));
-  const close = (r: Report) => api(`/admin/reports/${r.id}`, { method: 'PATCH', body: {} }).then(() => { say('Report closed'); list.reload(); }).catch((e) => say(errText(e)));
-  const remove = (r: Report) => api(`/admin/levels/${r.levelId}`, { method: 'PATCH', body: { status: 'removed' } }).then(() => { say('Level removed'); list.reload(); }).catch((e) => say(errText(e)));
+  const act = (path: string, body: object, done: string) => api(path, { method: 'PATCH', body }).then(() => { say(done); list.reload(); }).catch((e) => say(errText(e)));
+  if (list.error) return <p className="error">{list.error}</p>;
   if (list.data?.reports.length === 0) return <p className="dim">No open reports.</p>;
   return (
     <div className="stack">
-      {list.data?.reports.map((r) => (
-        <div className="card flat row" key={r.id} style={{ alignItems: 'flex-start' }}>
-          <img className="px" src={r.thumbUrl} alt="" style={{ width: 120, border: '2px solid #000' }} />
-          <div className="grow">
-            <b>{r.levelName}</b> <span className="dim small">({r.game}) reported by @{r.reporter}, {timeAgo(r.createdAt)}</span>
-            <p style={{ margin: '6px 0 10px' }}>{r.reason}</p>
-            <div className="row"><button className="btn small danger" onClick={() => window.confirm(`Remove "${r.levelName}"?`) && remove(r)}>Remove level</button><button className="btn small ghost" onClick={() => close(r)}>Dismiss report</button></div>
+      {list.data?.reports.map((r) => {
+        const { level, user } = r;
+        return (
+          <div className="card flat row" key={r.id} style={{ alignItems: 'flex-start' }}>
+            {level && <img className="px" src={level.thumbUrl} alt="" style={{ width: 120, border: '2px solid #000' }} />}
+            {user && <img className="px" src={user.avatarUrl} alt="" style={{ width: 64, border: '2px solid #000' }} />}
+            <div className="grow">
+              {level && <><b>{level.name}</b> <span className="dim small">({level.game})</span></>}
+              {user && <><b><Link to={`/c/${user.username}`}>{user.displayName}</Link></b> <span className="dim small">@{user.username}{user.seenName !== user.displayName ? `, called "${user.seenName}" when reported` : ''}</span></>}
+              <span className="dim small"> reported by {r.reporter ? `@${r.reporter}` : 'a deleted account'}, {timeAgo(r.createdAt)}</span>
+              <p style={{ margin: '6px 0 10px', overflowWrap: 'anywhere' }}>{r.reason}</p>
+              <div className="row">
+                {level && <button className="btn small danger" onClick={() => window.confirm(`Remove "${level.name}"?`) && act(`/admin/levels/${level.id}`, { status: 'removed' }, 'Level removed')}>Remove level</button>}
+                {user && <button className="btn small danger" onClick={() => window.confirm(`Suspend @${user.username}? They are signed out everywhere and their levels are hidden. You can undo this under Users.`) && act(`/admin/users/${user.id}`, { banned: true }, 'Account suspended')}>Suspend</button>}
+                {user && <button className="btn small ghost" onClick={() => window.confirm(`Reset the name, picture, bio and links of @${user.username}?`) && act(`/admin/users/${user.id}`, { resetProfile: true }, 'Name and picture reset')}>Reset name and picture</button>}
+                <button className="btn small ghost" onClick={() => act(`/admin/reports/${r.id}`, {}, 'Report closed')}>Close report</button>
+              </div>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
