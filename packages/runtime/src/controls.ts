@@ -1,0 +1,128 @@
+import { BTN } from '@retro/engine';
+
+/**
+ * On-screen pad (multi-touch) plus keyboard. `mask()` is the current button mask.
+ * The d-pad is one surface: the thumb can slide between directions, diagonals included.
+ */
+export class Controls {
+  private touch = 0;
+  private keys = 0;
+  private dpadPointer = -1;
+  onFirstInput: (() => void) | null = null;
+
+  constructor(
+    private dpad: HTMLElement,
+    private btnA: HTMLElement,
+    private btnB: HTMLElement,
+  ) {
+    this.bindDpad();
+    this.bindButton(btnA, BTN.A);
+    this.bindButton(btnB, BTN.B);
+    this.bindKeys();
+  }
+
+  mask(): number {
+    return this.touch | this.keys;
+  }
+
+  private poke(): void {
+    if (this.onFirstInput) {
+      this.onFirstInput();
+    }
+  }
+
+  private bindDpad(): void {
+    const el = this.dpad;
+    const update = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const dx = e.clientX - (r.left + r.width / 2);
+      const dy = e.clientY - (r.top + r.height / 2);
+      const dead = r.width * 0.12;
+      let m = 0;
+      if (dx * dx + dy * dy > dead * dead) {
+        // Eight sectors of 45 degrees: pure directions and diagonals.
+        const a = Math.atan2(dy, dx);
+        const oct = Math.round(a / (Math.PI / 4));
+        const dirs = [BTN.RIGHT, BTN.RIGHT | BTN.DOWN, BTN.DOWN, BTN.DOWN | BTN.LEFT, BTN.LEFT, BTN.LEFT | BTN.UP, BTN.UP, BTN.UP | BTN.RIGHT];
+        m = dirs[((oct % 8) + 8) % 8];
+      }
+      this.touch = (this.touch & ~0xf) | m;
+      el.dataset.dir = String(m);
+    };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.poke();
+      this.dpadPointer = e.pointerId;
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        /* older WebViews */
+      }
+      update(e);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerId === this.dpadPointer) update(e);
+    });
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== this.dpadPointer) return;
+      this.dpadPointer = -1;
+      this.touch &= ~0xf;
+      el.dataset.dir = '0';
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  private bindButton(el: HTMLElement, bit: number): void {
+    const held = new Set<number>();
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.poke();
+      held.add(e.pointerId);
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        /* older WebViews */
+      }
+      this.touch |= bit;
+      el.classList.add('down');
+    });
+    const end = (e: PointerEvent) => {
+      held.delete(e.pointerId);
+      if (held.size === 0) {
+        this.touch &= ~bit;
+        el.classList.remove('down');
+      }
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  private bindKeys(): void {
+    const map: Record<string, number> = {
+      ArrowUp: BTN.UP, ArrowDown: BTN.DOWN, ArrowLeft: BTN.LEFT, ArrowRight: BTN.RIGHT,
+      KeyW: BTN.UP, KeyS: BTN.DOWN, KeyA: BTN.LEFT, KeyD: BTN.RIGHT,
+      KeyZ: BTN.A, KeyK: BTN.A, Space: BTN.A,
+      KeyX: BTN.B, KeyL: BTN.B,
+      Enter: BTN.START,
+    };
+    const typing = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+    };
+    window.addEventListener('keydown', (e) => {
+      const b = map[e.code];
+      if (!b || typing(e)) return;
+      e.preventDefault();
+      this.poke();
+      this.keys |= b;
+    });
+    window.addEventListener('keyup', (e) => {
+      const b = map[e.code];
+      if (b) this.keys &= ~b;
+    });
+    window.addEventListener('blur', () => {
+      this.keys = 0;
+    });
+  }
+}

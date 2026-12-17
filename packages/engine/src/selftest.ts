@@ -1,0 +1,219 @@
+/**
+ * Self-test for every registered game. Run with `npm test`.
+ *
+ * Checks, per game: art is well formed, built-in and generated levels validate,
+ * the simulation never throws, state stays plain JSON, the rules are
+ * deterministic, and prediction through the netcode matches the server.
+ */
+import { AIR, FP, GAMES, Predictor, SOLID, ServerSim, TICK_MS, moveBody, onGround, rnd32, stepGame, validateLevel, type Body } from './index.ts';
+import { FONT } from './font.ts';
+import type { GameDef, Gfx } from './types.ts';
+
+let failures = 0;
+const fail = (msg: string) => {
+  failures++;
+  console.error('  FAIL ' + msg);
+};
+
+function checkArt(g: GameDef): void {
+  for (const [name, rows] of Object.entries(g.sprites)) {
+    if (!rows.length) fail(`sprite ${name} is empty`);
+    const w = rows[0]?.length ?? 0;
+    rows.forEach((r, i) => {
+      if (r.length !== w) fail(`sprite ${name} row ${i} is ${r.length} wide, expected ${w}`);
+      for (const c of r) if (c !== '.' && !(c in g.palette)) fail(`sprite ${name} uses unknown colour "${c}"`);
+    });
+  }
+  if (!(g.icon in g.sprites)) fail(`icon sprite ${g.icon} missing`);
+  for (const t of g.tiles) if (t.sprite && !(t.sprite in g.sprites)) fail(`tile ${t.ch} sprite ${t.sprite} missing`);
+  for (const [name, sw] of Object.entries(g.swaps ?? {})) {
+    for (const c of Object.keys(sw)) if (!(c in g.palette)) fail(`swap ${name} remaps unknown colour "${c}"`);
+  }
+  const chars = g.tiles.map((t) => t.ch);
+  if (new Set(chars).size !== chars.length) fail('duplicate tile characters in legend');
+}
+
+/** Gfx double that checks every draw call refers to something real. */
+function checkingGfx(g: GameDef): Gfx & { calls: number } {
+  const num = (what: string, ...v: number[]) => {
+    for (const x of v) if (!Number.isFinite(x)) fail(`${what} got a non-finite coordinate`);
+  };
+  return {
+    calls: 0,
+    clear() {
+      this.calls++;
+    },
+    rect(x, y, w, h) {
+      this.calls++;
+      num('rect', x, y, w, h);
+    },
+    spr(id, x, y, o) {
+      this.calls++;
+      num(`spr ${id}`, x, y);
+      if (!(id in g.sprites)) fail(`draw uses missing sprite "${id}"`);
+      if (o?.swap && !(o.swap in (g.swaps ?? {}))) fail(`draw uses missing swap "${o.swap}"`);
+    },
+    text(str, x, y) {
+      this.calls++;
+      num('text', x, y);
+      for (const c of String(str).toUpperCase()) if (!(c in FONT)) fail(`text uses unsupported character "${c}"`);
+    },
+  };
+}
+
+function randomInputs(r: { rng: number }, players: number, prev: number[]): number[] {
+  return prev.map((p) => (rnd32(r) % 8 === 0 ? rnd32(r) & 0x3f : p)).slice(0, players);
+}
+
+function simulate(g: GameDef, levelIdx: number, players: number, seed: number, ticks: number): string {
+  const level = g.levels[levelIdx];
+  const s = g.init({ level, players, seed });
+  const r = { rng: seed ^ 0x5bd1e995 };
+  let inputs = new Array(players).fill(0);
+  const gfx = checkingGfx(g);
+  for (let i = 0; i < ticks; i++) {
+    inputs = randomInputs(r, players, inputs);
+    stepGame(g, s, inputs, level);
+    if (i % 20 === 0) for (let v = 0; v < players; v++) g.draw(s, gfx, v, level);
+    const st = g.status(s);
+    if (st.scores.length !== players) {
+      fail(`status.scores has ${st.scores.length} entries for ${players} players`);
+      break;
+    }
+  }
+  const json = JSON.stringify(s);
+  if (JSON.stringify(JSON.parse(json)) !== json) fail('state does not survive a JSON round trip');
+  if (json.length > 16_000) fail(`state is ${json.length} bytes as JSON; keep it under 16000 (static level data belongs in the level, not the state)`);
+  return json;
+}
+
+function checkNetcode(g: GameDef, players: number): void {
+  // Server and one client with 80 ms each way. The client's prediction of the
+  // tick the server has finished must agree with the server once inputs settle.
+  const level = g.levels[0];
+  const seed = 1234;
+  const server = new ServerSim(g, { level, players, seed }, 0);
+  const pred = new Predictor(g, 0, level);
+  const r = { rng: 99 };
+  const toServer: { at: number; t: number; i: number; q: number }[] = [];
+  const toClient: { at: number; snap: string }[] = [];
+  const DELAY = 80;
+  let input = 0;
+  for (let ms = 0; ms < 6000; ms += 8) {
+    while (toServer.length && toServer[0].at <= ms) {
+      const m = toServer.shift()!;
+      server.input(0, m.t, m.i, m.q);
+    }
+    const ran = server.advanceTo(ms);
+    if (ran && server.state.t % 3 === 0) toClient.push({ at: ms + DELAY, snap: JSON.stringify(server.snapshot()) });
+    while (toClient.length && toClient[0].at <= ms) pred.onSnapshot(JSON.parse(toClient.shift()!.snap));
+    // Hold inputs still for the last second so both sides can converge.
+    if (ms < 5000 && rnd32(r) % 30 === 0) input = rnd32(r) & 0x3f;
+    const target = Math.floor(ms / TICK_MS + DELAY / TICK_MS + 2);
+    pred.advance(target, input, (t, i, q) => toServer.push({ at: ms + DELAY, t, i, q }));
+  }
+  if (!pred.state) return fail('predictor never received a snapshot');
+  // Let the server catch up to the client's predicted tick, then compare.
+  const tick = pred.state.t;
+  while (server.state.t < tick) server.advanceTo(server.state.t * TICK_MS + TICK_MS * 1.5);
+  if (server.state.t !== tick) return fail(`netcode: server at ${server.state.t}, client at ${tick}`);
+  if (JSON.stringify(server.state) !== JSON.stringify(pred.state)) fail(`netcode: prediction diverged from server (${players}p)`);
+}
+
+/**
+ * `npm test` checks every registered game. To check one game file that is not
+ * registered yet: `npx tsx packages/engine/src/selftest.ts --file path/to/game.ts`
+ * (the file must export exactly one GameDef).
+ */
+async function gamesToTest(): Promise<GameDef[]> {
+  const i = process.argv.indexOf('--file');
+  if (i < 0) return GAMES;
+  const { resolve } = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  const mod = await import(pathToFileURL(resolve(process.argv[i + 1])).href);
+  const defs = Object.values(mod).filter((v: any) => v && typeof v === 'object' && typeof v.step === 'function' && typeof v.init === 'function') as GameDef[];
+  if (defs.length !== 1) throw new Error(`expected exactly one exported GameDef, found ${defs.length}`);
+  return defs;
+}
+
+function checkBody(): void {
+  // A body dropped onto a floor lands, stays grounded every tick, and walls stop it.
+  const kind = (tx: number, ty: number) => (ty >= 5 || tx < 0 || tx >= 10 ? SOLID : AIR);
+  const b: Body = { x: 20 * FP, y: 0, vx: 0, vy: 0, w: 12, h: 14, ground: false };
+  let landedAt = -1;
+  for (let i = 0; i < 200; i++) {
+    b.vy = Math.min(b.vy + 40, 1500);
+    b.vx = 300;
+    moveBody(b, kind);
+    if (b.ground && landedAt < 0) landedAt = i;
+    if (landedAt >= 0 && !b.ground) return fail('platform: body lost the ground while standing');
+  }
+  if (landedAt < 0) return fail('platform: body never landed');
+  if (b.y !== (5 * 16 - 14) * FP) fail(`platform: body rests at ${b.y / FP}, expected ${5 * 16 - 14}`);
+  if (b.x !== (10 * 16 - 12) * FP) fail(`platform: body stopped at x ${b.x / FP}, expected ${10 * 16 - 12}`);
+  if (!onGround(b, kind)) fail('platform: onGround disagrees with moveBody');
+}
+checkBody();
+
+for (const g of await gamesToTest()) {
+  console.log(`${g.id}: ${g.name}`);
+  checkArt(g);
+  if (g.levels.length === 0) fail('no built-in levels');
+  g.levels.forEach((lv, i) => {
+    const errs = validateLevel(g, lv);
+    if (errs.length) fail(`built-in level ${i} "${lv.name}": ${errs.join('; ')}`);
+  });
+  for (let seed = 1; seed <= 25; seed++) {
+    for (const d of [1, 3, 5]) {
+      const lv = g.generate(seed * 7919, d);
+      const errs = validateLevel(g, lv);
+      if (errs.length) fail(`generated level seed ${seed} difficulty ${d}: ${errs.join('; ')}`);
+    }
+  }
+  for (let players = g.minPlayers; players <= g.maxPlayers; players++) {
+    for (let li = 0; li < g.levels.length; li++) {
+      try {
+        const a = simulate(g, li, players, 42 + li, 4000);
+        const b = simulate(g, li, players, 42 + li, 4000);
+        if (a !== b) fail(`level ${li} with ${players}p is not deterministic`);
+      } catch (e) {
+        fail(`level ${li} with ${players}p threw: ${(e as Error).stack}`);
+      }
+    }
+    try {
+      checkNetcode(g, players);
+    } catch (e) {
+      fail(`netcode with ${players}p threw: ${(e as Error).stack}`);
+    }
+  }
+  if (!g.coop && !g.bot) fail('versus games need a bot so they can be practised alone');
+  if (g.bot) {
+    // A bot must be a pure function of the state, and a full table of bots must be able to finish a match.
+    const players = g.coop ? g.minPlayers : g.maxPlayers;
+    const level = g.levels[0];
+    const s = g.init({ level, players, seed: 5 });
+    let finished = false;
+    for (let i = 0; i < 60 * 60 * 6 && !finished; i++) {
+      const before = i % 200 === 0 ? JSON.stringify(s) : '';
+      const inputs = Array.from({ length: players }, (_, slot) => g.bot!(s, slot, level) | 0);
+      if (before && JSON.stringify(s) !== before) {
+        fail('bot changed the state');
+        break;
+      }
+      stepGame(g, s, inputs, level);
+      finished = g.status(s).over;
+    }
+    if (!finished) fail('bots did not finish a match within six minutes');
+    else console.log(`  bots finished a match in ${Math.round(s.t / 60)}s` + (g.coop ? (g.status(s).won ? ' (won)' : ' (lost)') : ''));
+  }
+  // Idle players must not crash or finish the game instantly.
+  const idle = g.init({ level: g.levels[0], players: g.minPlayers, seed: 7 });
+  stepGame(g, idle, new Array(g.minPlayers).fill(0), g.levels[0]);
+  if (g.status(idle).over) fail('game is over after one idle tick');
+}
+
+if (failures) {
+  console.error(`\n${failures} failure(s)`);
+  process.exit(1);
+}
+console.log('\nAll games passed.');

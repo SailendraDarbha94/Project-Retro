@@ -1,0 +1,224 @@
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { api, errText, timeAgo, type LevelCard, type NewsItem, type Tip, type User } from '../api.ts';
+import { useLoad, useToast } from '../ui/bits.tsx';
+import { PixelText } from '../ui/pixel.tsx';
+
+type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports' | 'payments';
+interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; tipsCents: number; live: { rooms: number; players: number; playing: number } }
+interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
+interface Report { id: number; levelId: number; levelName: string; game: string; reason: string; reporter: string; createdAt: number; thumbUrl: string }
+
+function Overview() {
+  const s = useLoad(() => api<Stats>('/admin/stats'));
+  if (s.error) return <p className="error">{s.error}</p>;
+  if (!s.data) return <p className="dim">Loading...</p>;
+  const d = s.data;
+  const cells: [string, string | number][] = [
+    ['Accounts', d.users - d.guests], ['Guests', d.guests], ['Creators', d.creators], ['Online now', d.online],
+    ['Rooms open', d.live.rooms], ['Players in rooms', d.live.players], ['Matches running', d.live.playing], ['Matches today', d.matchesToday],
+    ['Matches all time', d.matches], ['Published levels', d.levelsPublished], ['Draft levels', d.levelsDraft], ['Open reports', d.openReports],
+    ['Tips paid to creators', (d.tipsCents / 100).toFixed(2)],
+  ];
+  return (
+    <>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+        {cells.map(([l, n]) => <div className="card stat" key={l}><div className="n">{n}</div><div className="l">{l}</div></div>)}
+      </div>
+      <button className="btn small ghost" style={{ marginTop: 18 }} onClick={s.reload}>Refresh</button>
+    </>
+  );
+}
+
+function Users({ say }: { say(m: string): void }) {
+  const [q, setQ] = useState('');
+  const [query, setQuery] = useState('');
+  const list = useLoad(() => api<{ users: AdminUser[] }>(`/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`), [query]);
+  const set = async (u: AdminUser, body: object, done: string) => {
+    await api(`/admin/users/${u.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); }).catch((e) => say(errText(e)));
+  };
+  return (
+    <>
+      <form className="row" style={{ marginBottom: 14 }} onSubmit={(e: FormEvent) => { e.preventDefault(); setQuery(q.trim()); }}>
+        <input style={{ maxWidth: 280 }} placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn small ghost">Search</button>
+      </form>
+      <div className="table-scroll">
+        <table className="tbl">
+          <thead><tr><th>User</th><th>Role</th><th>Last seen</th><th>Joined</th><th /></tr></thead>
+          <tbody>
+            {list.data?.users.map((u) => (
+              <tr key={u.id} style={u.banned ? { opacity: 0.55 } : undefined}>
+                <td><div className="row" style={{ gap: 8 }}><img className="px" src={u.avatarUrl} width={24} height={24} alt="" /><span><Link to={`/c/${u.username}`}>{u.displayName}</Link> <span className="dim">@{u.username}</span></span></div></td>
+                <td>{u.banned ? <span className="tag coral">Suspended</span> : u.isAdmin ? <span className="tag gold">Admin</span> : u.isCreator ? <span className="tag teal">Creator</span> : u.isGuest ? <span className="tag">Guest</span> : 'Player'}</td>
+                <td className="dim">{u.lastSeen ? timeAgo(u.lastSeen) : 'never'}</td>
+                <td className="dim">{new Date(u.joinedAt).toLocaleDateString()}</td>
+                <td>
+                  <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                    <button className="btn small ghost" onClick={() => set(u, { isCreator: !u.isCreator }, u.isCreator ? 'Creator badge removed' : 'Marked as creator')}>{u.isCreator ? 'Uncreator' : 'Creator'}</button>
+                    <button className="btn small ghost" onClick={() => window.confirm(`${u.isAdmin ? 'Remove admin access from' : 'Give admin access to'} ${u.username}?`) && set(u, { isAdmin: !u.isAdmin }, 'Admin access changed')}>{u.isAdmin ? 'Unadmin' : 'Admin'}</button>
+                    <button className={`btn small ${u.banned ? 'ghost' : 'danger'}`} onClick={() => window.confirm(`${u.banned ? 'Restore' : 'Suspend'} ${u.username}?`) && set(u, { banned: !u.banned }, u.banned ? 'Account restored' : 'Account suspended')}>{u.banned ? 'Restore' : 'Suspend'}</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function LevelsTab({ say }: { say(m: string): void }) {
+  const [status, setStatus] = useState('published');
+  const list = useLoad(() => api<{ levels: LevelCard[] }>(`/admin/levels?status=${status}`), [status]);
+  const set = async (l: LevelCard, body: object, done: string) => {
+    await api(`/admin/levels/${l.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); }).catch((e) => say(errText(e)));
+  };
+  return (
+    <>
+      <div className="row" style={{ marginBottom: 14 }}>
+        {['published', 'draft', 'removed'].map((s) => <button key={s} className={`btn small ${status === s ? 'on' : 'ghost'}`} onClick={() => setStatus(s)}>{s}</button>)}
+      </div>
+      <div className="table-scroll">
+        <table className="tbl">
+          <thead><tr><th>Level</th><th>Game</th><th>Creator</th><th>Plays</th><th>Likes</th><th>Updated</th><th /></tr></thead>
+          <tbody>
+            {list.data?.levels.map((l) => (
+              <tr key={l.id}>
+                <td><div className="row" style={{ gap: 10 }}><img className="px" src={l.thumbUrl} alt="" style={{ height: 36, maxWidth: 90, border: '1px solid #000' }} />{l.name} {l.featured && <span className="tag gold">Featured</span>}</div></td>
+                <td>{l.gameName}</td>
+                <td><Link to={`/c/${l.creatorUsername}`}>{l.creator}</Link></td>
+                <td>{l.plays}</td><td>{l.likes}</td>
+                <td className="dim">{timeAgo(l.updatedAt)}</td>
+                <td>
+                  <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                    {status === 'published' && <button className="btn small ghost" onClick={() => set(l, { featured: !l.featured }, l.featured ? 'No longer featured' : 'Featured')}>{l.featured ? 'Unfeature' : 'Feature'}</button>}
+                    {status !== 'removed'
+                      ? <button className="btn small danger" onClick={() => window.confirm(`Remove "${l.name}" from the platform?`) && set(l, { status: 'removed' }, 'Level removed')}>Remove</button>
+                      : <button className="btn small ghost" onClick={() => set(l, { status: 'draft' }, 'Restored as a draft')}>Restore</button>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {list.data?.levels.length === 0 && <p className="dim" style={{ marginTop: 14 }}>Nothing here.</p>}
+    </>
+  );
+}
+
+const EMPTY_NEWS = { kind: 'news', title: '', body: '', link: '', pinned: false };
+
+function News({ say }: { say(m: string): void }) {
+  const list = useLoad(() => api<{ news: NewsItem[] }>('/news'));
+  const [form, setForm] = useState<typeof EMPTY_NEWS & { id?: number }>(EMPTY_NEWS);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      if (form.id) await api(`/admin/news/${form.id}`, { method: 'PUT', body: form });
+      else await api('/admin/news', { body: form });
+      say(form.id ? 'Updated' : 'Posted. It shows on the app home screen.');
+      setForm(EMPTY_NEWS);
+      list.reload();
+    } catch (err) {
+      say(errText(err));
+    }
+  };
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 22, alignItems: 'start' }} className="profile-grid">
+      <form className="card stack" onSubmit={submit}>
+        <h3>{form.id ? 'Edit post' : 'New post'}</h3>
+        <label className="field">Kind
+          <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+            <option value="news">News</option><option value="announcement">Announcement</option><option value="promo">Promotion</option>
+          </select>
+        </label>
+        <label className="field">Title<input value={form.title} maxLength={80} required onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+        <label className="field">Body<textarea rows={5} value={form.body} maxLength={1000} onChange={(e) => setForm({ ...form, body: e.target.value })} /></label>
+        <label className="field">Link (optional)<input value={form.link} maxLength={200} placeholder="https://" onChange={(e) => setForm({ ...form, link: e.target.value })} /></label>
+        <label className="check"><input type="checkbox" checked={form.pinned} onChange={(e) => setForm({ ...form, pinned: e.target.checked })} />Pin to the top</label>
+        <div className="row"><button className="btn">{form.id ? 'Save' : 'Post'}</button>{form.id && <button type="button" className="btn ghost" onClick={() => setForm(EMPTY_NEWS)}>Cancel</button>}</div>
+      </form>
+      <div className="stack">
+        {list.data?.news.map((n) => (
+          <div className="card flat" key={n.id}>
+            <div className="spread">
+              <div className="row" style={{ gap: 8 }}><span className={`tag ${n.kind === 'announcement' ? 'gold' : n.kind === 'promo' ? 'teal' : ''}`}>{n.kind}</span>{!!n.pinned && <span className="tag">Pinned</span>}</div>
+              <div className="row" style={{ gap: 6 }}>
+                <button className="btn small ghost" onClick={() => setForm({ id: n.id, kind: n.kind, title: n.title, body: n.body, link: n.link, pinned: !!n.pinned })}>Edit</button>
+                <button className="btn small danger" onClick={() => window.confirm(`Delete "${n.title}"?`) && api(`/admin/news/${n.id}`, { method: 'DELETE' }).then(() => { say('Deleted'); list.reload(); }).catch((e) => say(errText(e)))}>Delete</button>
+              </div>
+            </div>
+            <h3 style={{ margin: '8px 0 4px' }}>{n.title}</h3>
+            <p className="small dim" style={{ margin: 0 }}>{n.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Reports({ say }: { say(m: string): void }) {
+  const list = useLoad(() => api<{ reports: Report[] }>('/admin/reports'));
+  const close = (r: Report) => api(`/admin/reports/${r.id}`, { method: 'PATCH', body: {} }).then(() => { say('Report closed'); list.reload(); }).catch((e) => say(errText(e)));
+  const remove = (r: Report) => api(`/admin/levels/${r.levelId}`, { method: 'PATCH', body: { status: 'removed' } }).then(() => { say('Level removed'); list.reload(); }).catch((e) => say(errText(e)));
+  if (list.data?.reports.length === 0) return <p className="dim">No open reports.</p>;
+  return (
+    <div className="stack">
+      {list.data?.reports.map((r) => (
+        <div className="card flat row" key={r.id} style={{ alignItems: 'flex-start' }}>
+          <img className="px" src={r.thumbUrl} alt="" style={{ width: 120, border: '2px solid #000' }} />
+          <div className="grow">
+            <b>{r.levelName}</b> <span className="dim small">({r.game}) reported by @{r.reporter}, {timeAgo(r.createdAt)}</span>
+            <p style={{ margin: '6px 0 10px' }}>{r.reason}</p>
+            <div className="row"><button className="btn small danger" onClick={() => window.confirm(`Remove "${r.levelName}"?`) && remove(r)}>Remove level</button><button className="btn small ghost" onClick={() => close(r)}>Dismiss report</button></div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Payments() {
+  const list = useLoad(() => api<{ payments: Tip[] }>('/admin/payments'));
+  if (list.data?.payments.length === 0) return <p className="dim">No tips yet. Tips are paid from supporters straight to creators through PayPal; this list is the record of them.</p>;
+  return (
+    <div className="table-scroll">
+      <table className="tbl">
+        <thead><tr><th>When</th><th>From</th><th>To</th><th>Amount</th><th>Status</th><th>Note</th></tr></thead>
+        <tbody>
+          {list.data?.payments.map((p) => (
+            <tr key={p.id}>
+              <td className="dim">{timeAgo(p.createdAt)}</td><td>{p.from}</td>
+              <td><Link to={`/c/${p.creatorUsername}`}>{p.creator}</Link></td>
+              <td>{p.amountText} {p.currency}</td>
+              <td><span className={`tag ${p.status === 'COMPLETED' ? 'green' : ''}`}>{p.status.toLowerCase()}</span></td>
+              <td>{p.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Admin() {
+  const [tab, setTab] = useState<Tab>('overview');
+  const [toast, say] = useToast();
+  const tabs: [Tab, string][] = [['overview', 'Overview'], ['users', 'Users'], ['levels', 'Levels'], ['news', 'News'], ['reports', 'Reports'], ['payments', 'Tips']];
+  return (
+    <div className="wrap">
+      <div className="page-head"><PixelText text="ADMIN" px={4} color="var(--gold)" /></div>
+      <div className="tabs">{tabs.map(([t, label]) => <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{label}</button>)}</div>
+      {tab === 'overview' && <Overview />}
+      {tab === 'users' && <Users say={say} />}
+      {tab === 'levels' && <LevelsTab say={say} />}
+      {tab === 'news' && <News say={say} />}
+      {tab === 'reports' && <Reports say={say} />}
+      {tab === 'payments' && <Payments />}
+      {toast}
+    </div>
+  );
+}

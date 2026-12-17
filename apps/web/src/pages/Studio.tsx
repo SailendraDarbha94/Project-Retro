@@ -1,0 +1,106 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { GAMES } from '@retro/engine';
+import { api, errText, timeAgo, type LevelCard, type Tip } from '../api.ts';
+import { useAuth } from '../auth.tsx';
+import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
+import { GameIcon, PixelText } from '../ui/pixel.tsx';
+
+interface Tips { tips: Tip[]; totalCents: number; currency: string; enabled: boolean; paypalEmail: string }
+
+export function Studio() {
+  const { user } = useAuth();
+  const nav = useNavigate();
+  const [toast, say] = useToast();
+  const [picking, setPicking] = useState(false);
+  const levels = useLoad(() => api<{ levels: LevelCard[] }>('/levels/mine'));
+  const tips = useLoad(() => api<Tips>('/tips/received'));
+
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    try {
+      await fn();
+      say(done);
+      levels.reload();
+    } catch (e) {
+      say(errText(e));
+    }
+  };
+
+  const mine = levels.data?.levels ?? [];
+  const published = mine.filter((l) => l.status === 'published');
+  return (
+    <div className="wrap">
+      <div className="page-head spread">
+        <div>
+          <PixelText text="CREATOR STUDIO" px={4} color="var(--gold)" />
+          <p className="dim" style={{ marginTop: 10 }}>Hello {user?.displayName}. Build levels, draw sprites, and shape your public page.</p>
+        </div>
+        <div className="row">
+          <button className="btn" onClick={() => setPicking(true)}>New level</button>
+          <Link className="btn teal" to="/studio/sprites">Sprite editor</Link>
+          <Link className="btn ghost" to="/studio/profile">Edit profile</Link>
+          <Link className="btn ghost" to={`/c/${user?.username}`}>View my page</Link>
+        </div>
+      </div>
+
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginBottom: 30 }}>
+        <div className="card stat"><div className="n">{mine.length}</div><div className="l">Levels</div></div>
+        <div className="card stat"><div className="n">{published.length}</div><div className="l">Published</div></div>
+        <div className="card stat"><div className="n">{published.reduce((n, l) => n + l.plays, 0)}</div><div className="l">Plays</div></div>
+        <div className="card stat"><div className="n">{published.reduce((n, l) => n + l.likes, 0)}</div><div className="l">Likes</div></div>
+        <div className="card stat"><div className="n">{tips.data ? `${(tips.data.totalCents / 100).toFixed(2)}` : '-'}</div><div className="l">Tips ({tips.data?.currency ?? ''})</div></div>
+      </div>
+
+      <h2 style={{ marginBottom: 14 }}>Your levels</h2>
+      {levels.error && <p className="error">{levels.error}</p>}
+      {!levels.loading && mine.length === 0 && (
+        <div className="card">
+          <p>You have not made a level yet. Pick a game and the editor opens with a starting layout you can repaint.</p>
+          <button className="btn" onClick={() => setPicking(true)}>Make your first level</button>
+        </div>
+      )}
+      <div className="grid">
+        {mine.map((l) => (
+          <LevelCardView key={l.id} level={l}>
+            <Link className="btn small" to={`/studio/level/${l.id}`}>Edit</Link>
+            {l.status === 'published'
+              ? <button className="btn small ghost" onClick={() => act(() => api(`/levels/${l.id}/unpublish`, { method: 'POST' }), 'Moved back to drafts')}>Unpublish</button>
+              : <button className="btn small teal" onClick={() => act(() => api(`/levels/${l.id}/publish`, { method: 'POST' }), 'Published')}>Publish</button>}
+            <button className="btn small ghost" onClick={() => window.confirm(`Delete "${l.name}"? This cannot be undone.`) && act(() => api(`/levels/${l.id}`, { method: 'DELETE' }), 'Deleted')}>Delete</button>
+          </LevelCardView>
+        ))}
+      </div>
+
+      <h2 style={{ margin: '40px 0 14px' }}>Tips</h2>
+      <div className="card">
+        {!tips.data ? <p className="dim">Loading...</p>
+          : !tips.data.enabled ? <p className="dim" style={{ margin: 0 }}>Tips are not switched on for this server yet. Once PayPal is connected, supporters can tip you from your public page.</p>
+          : !tips.data.paypalEmail ? <p style={{ margin: 0 }}>Add your PayPal email in <Link to="/studio/profile">your profile</Link> to accept tips. They are paid straight to your PayPal account.</p>
+          : tips.data.tips.length === 0 ? <p className="dim" style={{ margin: 0 }}>No tips yet. Your public page has a tip button now.</p>
+          : (
+            <div className="table-scroll">
+              <table className="tbl">
+                <thead><tr><th>From</th><th>Amount</th><th>Note</th><th>When</th></tr></thead>
+                <tbody>{tips.data.tips.map((t) => <tr key={t.id}><td>{t.from}</td><td>{t.amountText} {t.currency}</td><td>{t.note}</td><td className="dim">{timeAgo(t.capturedAt ?? t.createdAt)}</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+      </div>
+
+      {picking && (
+        <Modal onClose={() => setPicking(false)} wide>
+          <h3 style={{ marginBottom: 14 }}>Which game is the level for?</h3>
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
+            {GAMES.map((g) => (
+              <button key={g.id} className="tile-btn" style={{ padding: 10 }} onClick={() => nav(`/studio/level/new?game=${g.id}`)}>
+                <span style={{ flex: 'none' }}><GameIcon game={g} scale={2} /></span>
+                <span><b>{g.name}</b><small>{g.genre} · {g.coop ? 'co-op' : 'versus'}</small></span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {toast}
+    </div>
+  );
+}

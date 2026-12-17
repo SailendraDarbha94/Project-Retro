@@ -1,0 +1,94 @@
+import type { Request } from 'express';
+import { now, one, run } from './db.ts';
+import { paypalEnabled } from './paypal.ts';
+import { HttpError } from './util.ts';
+
+export interface UserRow {
+  id: string;
+  username: string;
+  pass_hash: string;
+  display_name: string;
+  bio: string;
+  avatar: string;
+  accent: string;
+  links: string;
+  is_guest: number;
+  is_creator: number;
+  is_admin: number;
+  banned: number;
+  last_seen: number;
+  created_at: number;
+  /** Where tips for this creator are paid. Private. */
+  paypal_email: string;
+}
+
+function tokenOf(req: Request): string {
+  const h = req.headers.authorization ?? '';
+  return h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+}
+
+export function userForToken(token: string): UserRow | null {
+  if (!token) return null;
+  const u = one<UserRow>('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?', token);
+  return u && !u.banned ? u : null;
+}
+
+/** The signed-in user, or null. Also refreshes their "last seen" time. */
+export function maybeAuth(req: Request): UserRow | null {
+  const u = userForToken(tokenOf(req));
+  if (u && now() - u.last_seen > 15_000) run('UPDATE users SET last_seen = ? WHERE id = ?', now(), u.id);
+  return u;
+}
+
+export function auth(req: Request): UserRow {
+  const u = maybeAuth(req);
+  if (!u) throw new HttpError(401, 'Please sign in.');
+  return u;
+}
+
+export function admin(req: Request): UserRow {
+  const u = auth(req);
+  if (!u.is_admin) throw new HttpError(403, 'Admins only.');
+  return u;
+}
+
+export function sessionToken(req: Request): string {
+  return tokenOf(req);
+}
+
+function safeLinks(json: string): { label: string; url: string }[] {
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+/** What anyone may see about a user. */
+export function publicUser(u: UserRow) {
+  return {
+    id: u.id,
+    username: u.username,
+    displayName: u.display_name,
+    bio: u.bio,
+    accent: u.accent,
+    links: safeLinks(u.links),
+    isCreator: !!u.is_creator,
+    /** True when supporters can tip this creator. */
+    tipsEnabled: paypalEnabled() && !!u.paypal_email && !u.is_guest,
+    avatarUrl: `/api/users/${u.id}/avatar.png`,
+    joinedAt: u.created_at,
+  };
+}
+
+/** What a user may see about themselves. */
+export function privateUser(u: UserRow) {
+  let avatar: unknown = null;
+  try {
+    avatar = u.avatar ? JSON.parse(u.avatar) : null;
+  } catch {
+    avatar = null;
+  }
+  return { ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, avatar, paypalEmail: u.paypal_email };
+}

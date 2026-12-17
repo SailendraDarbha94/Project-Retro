@@ -1,0 +1,45 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { errText } from './api';
+
+/**
+ * Load something when the screen comes into focus and whenever `key` changes.
+ * Pass `key = null` to hold off (for example until the player's profile exists).
+ */
+export function useLoad<T>(fn: () => Promise<T>, key: string | null) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const latest = useRef(fn);
+  const run = useRef(0);
+  useEffect(() => {
+    latest.current = fn;
+  });
+
+  const reload = useCallback(async () => {
+    const mine = ++run.current;
+    try {
+      const d = await latest.current();
+      if (mine !== run.current) return;
+      setData(d);
+      setError(null);
+    } catch (e) {
+      if (mine === run.current) setError(errText(e));
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (key !== null) void reload();
+    }, [key, reload]),
+  );
+
+  const pull = useCallback(async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  }, [reload]);
+
+  return { data, error, reload, refreshing, pull, setData };
+}

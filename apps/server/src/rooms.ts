@@ -1,0 +1,464 @@
+/**
+ * Rooms: a group of up to four players who join with a code, stay together in a
+ * lobby and play matches. The room owns the authoritative simulation of the
+ * current match and sends snapshots to everyone in it.
+ */
+import { randomInt } from 'node:crypto';
+import type { WebSocket } from 'ws';
+import {
+  CODE_ALPHABET, CODE_LENGTH, EMOTES, GAMES, SNAP_EVERY, ServerSim, TICK_MS, getGame, validateLevel,
+  type C2S, type GameDef, type LevelData, type LevelPick, type RoomState, type S2C,
+} from '@retro/engine';
+import { now, one, run } from './db.ts';
+
+const MAX_MEMBERS = 4;
+/** An empty room is kept this long so dropped players can come back. */
+const EMPTY_GRACE_MS = 45_000;
+/** Safety limit on one match. */
+const MAX_MATCH_TICKS = 60 * 60 * 30;
+
+interface User {
+  id: string;
+  name: string;
+  guest: boolean;
+}
+
+interface Conn {
+  ws: WebSocket;
+  user: User | null;
+  room: Room | null;
+  /** Message counter for flood protection. */
+  count: number;
+  windowStart: number;
+  lastEmote: number;
+}
+
+interface Member {
+  user: User;
+  conn: Conn | null;
+  /** Seat in the lobby, 0..3. */
+  slot: number;
+  /** Seat in the running match, or -1 when watching. */
+  matchSlot: number;
+}
+
+const rooms = new Map<string, Room>();
+
+function send(conn: Conn | null, msg: S2C): void {
+  if (conn && conn.ws.readyState === 1) conn.ws.send(JSON.stringify(msg));
+}
+
+function makeCode(): string {
+  for (;;) {
+    let c = '';
+    for (let i = 0; i < CODE_LENGTH; i++) c += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+    if (!rooms.has(c)) return c;
+  }
+}
+
+class Room {
+  readonly code = makeCode();
+  hostId: string;
+  phase: RoomState['phase'] = 'lobby';
+  members: Member[] = [];
+  game: GameDef = GAMES[0];
+  pick: LevelPick = { kind: 'builtin', index: 0 };
+  levelName = GAMES[0].levels[0].name;
+
+  private sim: ServerSim | null = null;
+  private level: LevelData | null = null;
+  private seed = 0;
+  private matchPlayers = 0;
+  private timer: NodeJS.Timeout | null = null;
+  private lastSnap = 0;
+  private lastOver: Extract<S2C, { y: 'over' }> | null = null;
+  private emptyTimer: NodeJS.Timeout | null = null;
+
+  constructor(host: User) {
+    this.hostId = host.id;
+    rooms.set(this.code, this);
+  }
+
+  state(): RoomState {
+    return {
+      code: this.code,
+      host: this.hostId,
+      phase: this.phase,
+      players: this.members.map((m) => ({ id: m.user.id, name: m.user.name, slot: m.slot, on: !!m.conn })),
+      game: this.game.id,
+      pick: this.pick,
+      levelName: this.levelName,
+    };
+  }
+
+  broadcast(msg: S2C): void {
+    const text = JSON.stringify(msg);
+    for (const m of this.members) if (m.conn && m.conn.ws.readyState === 1) m.conn.ws.send(text);
+  }
+
+  private broadcastRoom(): void {
+    this.broadcast({ y: 'room', room: this.state() });
+  }
+
+  tickNow(): number {
+    return this.sim ? this.sim.tickAt(Date.now()) : 0;
+  }
+
+  // ------------------------------------------------------------ membership
+
+  join(conn: Conn): string | null {
+    const user = conn.user!;
+    let m = this.members.find((x) => x.user.id === user.id);
+    if (m) {
+      // Same person on a new connection (reconnect or second device): the newest wins.
+      if (m.conn && m.conn !== conn) {
+        m.conn.room = null;
+        send(m.conn, { y: 'err', msg: 'YOU JOINED FROM ANOTHER DEVICE.', fatal: true });
+      }
+      m.conn = conn;
+      m.user = user;
+    } else {
+      if (this.members.length >= MAX_MEMBERS) return 'ROOM IS FULL.';
+      const taken = new Set(this.members.map((x) => x.slot));
+      let slot = 0;
+      while (taken.has(slot)) slot++;
+      m = { user, conn, slot, matchSlot: -1 };
+      this.members.push(m);
+    }
+    conn.room = this;
+    if (this.emptyTimer) {
+      clearTimeout(this.emptyTimer);
+      this.emptyTimer = null;
+    }
+    if (!this.members.some((x) => x.user.id === this.hostId && x.conn)) this.hostId = user.id;
+    this.broadcastRoom();
+    if (this.phase !== 'lobby' && this.level) {
+      send(conn, { y: 'start', game: this.game.id, level: this.level, players: this.matchPlayers, seed: this.seed, slot: m.matchSlot });
+      if (this.sim) send(conn, { y: 'snap', ...this.sim.snapshot() });
+      if (this.phase === 'results' && this.lastOver) send(conn, this.lastOver);
+    }
+    return null;
+  }
+
+  /** Connection dropped or the player chose to leave. */
+  drop(conn: Conn, explicit: boolean): void {
+    const m = this.members.find((x) => x.conn === conn);
+    conn.room = null;
+    if (!m) return;
+    m.conn = null;
+    if (this.sim && m.matchSlot >= 0) this.sim.release(m.matchSlot);
+    // In the lobby a seat is freed at once; mid-match it is held so the player can return.
+    if (this.phase === 'lobby' || explicit) this.members = this.members.filter((x) => x !== m);
+    const connected = this.members.filter((x) => x.conn);
+    if (connected.length === 0) {
+      if (!this.emptyTimer) this.emptyTimer = setTimeout(() => this.destroyIfEmpty(), EMPTY_GRACE_MS);
+    } else if (!connected.some((x) => x.user.id === this.hostId)) {
+      this.hostId = connected[0].user.id;
+    }
+    this.broadcastRoom();
+  }
+
+  private destroyIfEmpty(): void {
+    this.emptyTimer = null;
+    if (this.members.some((x) => x.conn)) return;
+    this.stopLoop();
+    rooms.delete(this.code);
+  }
+
+  // ------------------------------------------------------------ lobby
+
+  choose(conn: Conn, gameId: string, pick: LevelPick): void {
+    if (conn.user!.id !== this.hostId || this.phase !== 'lobby') return;
+    const g = getGame(gameId);
+    if (!g || !pick || typeof pick !== 'object') return;
+    if (pick.kind === 'builtin') {
+      const i = Number(pick.index);
+      if (!Number.isInteger(i) || i < 0 || i >= g.levels.length) return;
+      this.pick = { kind: 'builtin', index: i };
+      this.levelName = g.levels[i].name;
+    } else if (pick.kind === 'random') {
+      const d = Math.max(1, Math.min(5, Math.round(Number(pick.difficulty) || 2)));
+      this.pick = { kind: 'random', difficulty: d };
+      this.levelName = `RANDOM (LV ${d})`;
+    } else if (pick.kind === 'community') {
+      const row = one<{ id: number; name: string; game: string; status: string; creator_id: string }>(
+        'SELECT id, name, game, status, creator_id FROM levels WHERE id = ?', Number(pick.id) || 0);
+      // Published levels are open to all; a creator can also play their own drafts.
+      if (!row || row.game !== g.id || (row.status !== 'published' && row.creator_id !== conn.user!.id)) {
+        return send(conn, { y: 'err', msg: 'THAT LEVEL IS NOT AVAILABLE.' });
+      }
+      this.pick = { kind: 'community', id: row.id };
+      this.levelName = row.name;
+    } else return;
+    this.game = g;
+    this.broadcastRoom();
+  }
+
+  private resolveLevel(): LevelData | string {
+    const g = this.game;
+    if (this.pick.kind === 'builtin') return g.levels[this.pick.index] ?? g.levels[0];
+    if (this.pick.kind === 'random') return g.generate(randomInt(0x7fffffff), this.pick.difficulty);
+    const row = one<{ data: string }>('SELECT data FROM levels WHERE id = ?', this.pick.id);
+    if (!row) return 'THAT LEVEL WAS REMOVED.';
+    let lv: LevelData;
+    try {
+      lv = JSON.parse(row.data);
+    } catch {
+      return 'THAT LEVEL IS DAMAGED.';
+    }
+    const errs = validateLevel(g, lv);
+    if (errs.length) return `LEVEL NOT PLAYABLE: ${errs[0]}`.toUpperCase();
+    run('UPDATE levels SET plays = plays + 1 WHERE id = ?', this.pick.id);
+    return lv;
+  }
+
+  start(conn: Conn): void {
+    if (conn.user!.id !== this.hostId || this.phase === 'play') return;
+    const g = this.game;
+    // Seats of players who never came back are dropped before a new match.
+    this.members = this.members.filter((m) => m.conn);
+    if (this.members.length < g.minPlayers) return send(conn, { y: 'err', msg: `NEEDS ${g.minPlayers}+ PLAYERS.` });
+    if (this.members.length > g.maxPlayers) return send(conn, { y: 'err', msg: `${g.name} IS FOR UP TO ${g.maxPlayers} PLAYERS.` });
+    const level = this.resolveLevel();
+    if (typeof level === 'string') return send(conn, { y: 'err', msg: level });
+
+    this.members.sort((a, b) => a.slot - b.slot);
+    this.members.forEach((m, i) => {
+      m.slot = i;
+      m.matchSlot = i;
+    });
+    this.level = level;
+    this.levelName = this.pick.kind === 'random' ? this.levelName : level.name;
+    this.seed = randomInt(0x7fffffff);
+    this.matchPlayers = this.members.length;
+    this.sim = new ServerSim(g, { level, players: this.matchPlayers, seed: this.seed }, Date.now());
+    this.lastSnap = 0;
+    this.lastOver = null;
+    this.phase = 'play';
+    this.broadcastRoom();
+    for (const m of this.members) {
+      send(m.conn, { y: 'start', game: g.id, level, players: this.matchPlayers, seed: this.seed, slot: m.matchSlot });
+    }
+    this.broadcast({ y: 'snap', ...this.sim.snapshot() });
+    this.stopLoop();
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+  }
+
+  next(conn: Conn): void {
+    if (conn.user!.id !== this.hostId || this.phase !== 'results') return;
+    if (this.pick.kind !== 'builtin' || this.pick.index + 1 >= this.game.levels.length) return;
+    this.pick = { kind: 'builtin', index: this.pick.index + 1 };
+    this.levelName = this.game.levels[this.pick.index].name;
+    this.start(conn);
+  }
+
+  toLobby(conn: Conn): void {
+    if (conn.user!.id !== this.hostId || this.phase === 'lobby') return;
+    this.stopLoop();
+    this.sim = null;
+    this.level = null;
+    this.lastOver = null;
+    this.phase = 'lobby';
+    this.members = this.members.filter((m) => m.conn);
+    this.members.sort((a, b) => a.slot - b.slot);
+    this.members.forEach((m, i) => {
+      m.slot = i;
+      m.matchSlot = -1;
+    });
+    if (this.pick.kind === 'builtin') this.levelName = this.game.levels[this.pick.index].name;
+    this.broadcastRoom();
+  }
+
+  // ------------------------------------------------------------ match
+
+  input(conn: Conn, t: number, i: number, q: number): void {
+    if (this.phase !== 'play' || !this.sim) return;
+    const m = this.members.find((x) => x.conn === conn);
+    if (!m || m.matchSlot < 0) return;
+    if (!Number.isFinite(t) || !Number.isFinite(i) || !Number.isFinite(q)) return;
+    this.sim.input(m.matchSlot, t, i | 0, q | 0);
+  }
+
+  private stopLoop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  private tick(): void {
+    const sim = this.sim;
+    if (!sim || this.phase !== 'play') return this.stopLoop();
+    if (sim.advanceTo(Date.now()) === 0) return;
+    const st = this.game.status(sim.state);
+    if (st.over || sim.state.t > MAX_MATCH_TICKS) return this.finish(st.won, st.scores, st.winner);
+    if (sim.state.t - this.lastSnap >= SNAP_EVERY) {
+      this.lastSnap = sim.state.t;
+      this.broadcast({ y: 'snap', ...sim.snapshot() });
+    }
+  }
+
+  private finish(won: boolean, scores: number[], winner: number | undefined): void {
+    const sim = this.sim!;
+    this.stopLoop();
+    this.phase = 'results';
+    this.broadcast({ y: 'snap', ...sim.snapshot() });
+    const canNext = this.game.coop && won && this.pick.kind === 'builtin' && this.pick.index + 1 < this.game.levels.length;
+    this.lastOver = { y: 'over', won, winner, scores, canNext, coop: this.game.coop };
+    this.broadcast(this.lastOver);
+    this.broadcastRoom();
+
+    // Scores count for the leaderboard only on fixed levels, and only for accounts.
+    const key = this.pick.kind === 'builtin' ? `b${this.pick.index}` : this.pick.kind === 'community' ? `c${this.pick.id}` : '';
+    if (!key) return;
+    for (const m of this.members) {
+      if (m.matchSlot < 0 || m.user.guest) continue;
+      const score = Math.max(0, Math.floor(scores[m.matchSlot] ?? 0));
+      const didWin = this.game.coop ? won : winner === m.matchSlot;
+      run('INSERT INTO scores (user_id, game, level_key, score, players, won, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        m.user.id, this.game.id, key, score, this.matchPlayers, didWin ? 1 : 0, now());
+    }
+  }
+
+  emote(conn: Conn, e: number): void {
+    const m = this.members.find((x) => x.conn === conn);
+    if (!m || !Number.isInteger(e) || e < 0 || e >= EMOTES.length) return;
+    const t = Date.now();
+    if (t - conn.lastEmote < 700) return;
+    conn.lastEmote = t;
+    this.broadcast({ y: 'emote', slot: m.slot, e });
+  }
+}
+
+// ---------------------------------------------------------------- connections
+
+export interface RoomDeps {
+  /** Resolve a session token to a user, or null. */
+  userForToken(token: string): { id: string; name: string } | null;
+  allowGuests: boolean;
+}
+
+export function handleSocket(ws: WebSocket, deps: RoomDeps): void {
+  const conn: Conn = { ws, user: null, room: null, count: 0, windowStart: Date.now(), lastEmote: 0 };
+
+  ws.on('message', (data, isBinary) => {
+    if (isBinary) return;
+    // Flood protection: a real client sends a few dozen messages a second at most.
+    const t = Date.now();
+    if (t - conn.windowStart > 1000) {
+      conn.windowStart = t;
+      conn.count = 0;
+    }
+    if (++conn.count > 240) return ws.close(1008, 'flood');
+    const text = data.toString();
+    if (text.length > 2048) return;
+    let msg: C2S;
+    try {
+      msg = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return;
+    try {
+      onMessage(conn, msg, deps);
+    } catch (e) {
+      console.error('room message failed', e);
+    }
+  });
+
+  ws.on('close', () => conn.room?.drop(conn, false));
+  ws.on('error', () => ws.close());
+}
+
+function onMessage(conn: Conn, msg: C2S, deps: RoomDeps): void {
+  if (msg.y === 'hello') {
+    if (typeof msg.token === 'string' && msg.token) {
+      const u = deps.userForToken(msg.token);
+      if (!u) return send(conn, { y: 'err', msg: 'PLEASE SIGN IN AGAIN.', fatal: true });
+      conn.user = { id: u.id, name: u.name.toUpperCase().slice(0, 14), guest: false };
+    } else {
+      if (!deps.allowGuests) return send(conn, { y: 'err', msg: 'SIGN IN TO PLAY.', fatal: true });
+      const name = String(msg.guest ?? 'PLAYER').replace(/[^\w \-!?.]/g, '').trim().toUpperCase().slice(0, 14) || 'PLAYER';
+      const gid = String(msg.gid ?? '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 16) || Math.random().toString(36).slice(2, 12);
+      conn.user = { id: `g_${gid}`, name, guest: true };
+    }
+    return send(conn, { y: 'welcome', id: conn.user.id, name: conn.user.name, guest: conn.user.guest });
+  }
+  if (msg.y === 'ping') {
+    return send(conn, { y: 'pong', c: Number(msg.c) || 0, k: conn.room ? conn.room.tickNow() : 0 });
+  }
+  if (!conn.user) return;
+
+  switch (msg.y) {
+    case 'create': {
+      conn.room?.drop(conn, true);
+      const room = new Room(conn.user);
+      room.join(conn);
+      break;
+    }
+    case 'join': {
+      const code = String(msg.code ?? '').toUpperCase().trim();
+      const room = rooms.get(code);
+      if (!room) return send(conn, { y: 'err', msg: 'ROOM NOT FOUND. CHECK THE CODE.', fatal: true });
+      if (conn.room && conn.room !== room) conn.room.drop(conn, true);
+      const problem = room.join(conn);
+      if (problem) send(conn, { y: 'err', msg: problem, fatal: true });
+      break;
+    }
+    case 'pick':
+      conn.room?.choose(conn, String(msg.game), msg.pick);
+      break;
+    case 'start':
+      conn.room?.start(conn);
+      break;
+    case 'next':
+      conn.room?.next(conn);
+      break;
+    case 'lobby':
+      conn.room?.toLobby(conn);
+      break;
+    case 'in':
+      conn.room?.input(conn, msg.t, msg.i, msg.q);
+      break;
+    case 'emote':
+      conn.room?.emote(conn, msg.e);
+      break;
+    case 'leave':
+      conn.room?.drop(conn, true);
+      send(conn, { y: 'left' });
+      break;
+  }
+}
+
+// ---------------------------------------------------------------- lookups for the REST API
+
+export interface RoomSummary {
+  code: string;
+  game: string;
+  gameName: string;
+  phase: string;
+  players: number;
+}
+
+function summary(r: Room): RoomSummary {
+  return { code: r.code, game: r.game.id, gameName: r.game.name, phase: r.phase, players: r.members.filter((m) => m.conn).length };
+}
+
+/** The room a user is currently connected to, if any. */
+export function roomOfUser(userId: string): RoomSummary | null {
+  for (const r of rooms.values()) if (r.members.some((m) => m.user.id === userId && m.conn)) return summary(r);
+  return null;
+}
+
+export function roomByCode(code: string): RoomSummary | null {
+  const r = rooms.get(code.toUpperCase());
+  return r ? summary(r) : null;
+}
+
+export function roomStats(): { rooms: number; players: number; playing: number } {
+  let players = 0;
+  let playing = 0;
+  for (const r of rooms.values()) {
+    players += r.members.filter((m) => m.conn).length;
+    if (r.phase === 'play') playing++;
+  }
+  return { rooms: rooms.size, players, playing };
+}

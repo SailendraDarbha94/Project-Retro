@@ -1,0 +1,26 @@
+{
+  "name": "project-retro",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "build:runtime": "npm run build -w @retro/runtime",
+    "server": "npm run dev -w @retro/server",
+    "web": "npm run dev -w @retro/web",
+    "mobile": "npm --prefix apps/mobile run start",
+    "seed": "npm run seed -w @retro/server",
+    "test": "npm run test -w @retro/engine",
+    "typecheck": "tsc -p packages/engine && tsc -p packages/runtime && tsc -p apps/server && tsc -p apps/web"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

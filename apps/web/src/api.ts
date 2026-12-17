@@ -1,0 +1,132 @@
+/** Small client for the Project Retro server API. The session token lives in localStorage. */
+import type { LevelData } from '@retro/engine';
+
+const TOKEN_KEY = 'retro.token';
+export const getToken = (): string => localStorage.getItem(TOKEN_KEY) ?? '';
+export function setToken(t: string): void {
+  if (t) localStorage.setItem(TOKEN_KEY, t);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly errors?: string[],
+  ) {
+    super(message);
+  }
+}
+
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const token = getToken();
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
+      headers: {
+        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'Cannot reach the server. Is it running?');
+  }
+  const json: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, json.error ?? `Request failed (${res.status})`, json.errors);
+  return json as T;
+}
+
+export const errText = (e: unknown): string => (e instanceof Error ? e.message : 'Something went wrong.');
+
+export interface PixelSprite {
+  palette: Record<string, string>;
+  rows: string[];
+}
+
+export interface User {
+  id: string;
+  username: string;
+  displayName: string;
+  bio: string;
+  accent: string;
+  links: { label: string; url: string }[];
+  isCreator: boolean;
+  tipsEnabled: boolean;
+  avatarUrl: string;
+  joinedAt: number;
+}
+
+export interface Me extends User {
+  isGuest: boolean;
+  isAdmin: boolean;
+  avatar: PixelSprite | null;
+  paypalEmail: string;
+}
+
+export interface LevelCard {
+  id: number;
+  game: string;
+  gameName: string;
+  name: string;
+  status: 'draft' | 'published' | 'removed';
+  featured: boolean;
+  plays: number;
+  likes: number;
+  creator: string;
+  creatorUsername: string;
+  thumbUrl: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LevelFull extends LevelCard {
+  liked: boolean;
+  mine: boolean;
+  data: LevelData;
+}
+
+export interface Asset {
+  id: number;
+  name: string;
+  isPublic: boolean;
+  creator: string;
+  imageUrl: string;
+  createdAt: number;
+  sprite?: PixelSprite;
+}
+
+export interface NewsItem {
+  id: number;
+  kind: 'news' | 'announcement' | 'promo';
+  title: string;
+  body: string;
+  link: string;
+  pinned: number;
+  createdAt?: number;
+  created_at?: number;
+}
+
+export interface Tip {
+  id: number;
+  amountCents: number;
+  amountText: string;
+  currency: string;
+  status: string;
+  note: string;
+  creator: string;
+  creatorUsername: string;
+  from: string;
+  createdAt: number;
+  capturedAt: number | null;
+}
+
+export function timeAgo(ms: number): string {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 90) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  if (s < 86400 * 30) return `${Math.round(s / 86400)} d ago`;
+  return new Date(ms).toLocaleDateString();
+}
