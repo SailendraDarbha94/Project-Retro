@@ -32,7 +32,7 @@ export default function Account() {
   const ready = username.trim().length >= 3 && password.length >= (mode === 'claim' ? 8 : 1);
 
   return (
-    <Screen title="ACCOUNT" onBack={() => router.back()}>
+    <Screen title="Account" onBack={() => router.back()}>
       {canClaim ? <Segmented value={mode} onChange={(m) => { setMode(m); setError(null); }} options={[['claim', 'Save this profile'], ['signin', 'Sign in']]} /> : null}
       <Card>
         <T>

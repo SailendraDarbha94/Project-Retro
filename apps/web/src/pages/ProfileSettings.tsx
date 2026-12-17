@@ -94,6 +94,7 @@ export function ProfileSettings() {
           <p className="small dim" style={{ margin: 0 }}>Your avatar shows next to your name in rooms, on leaderboards and on your page.</p>
         </div>
       </div>
+      <p className="small dim" style={{ marginTop: 26 }}>Leaving Project Retro? <Link to="/delete-account">Delete your account</Link></p>
 
       {drawing && (
         <Modal onClose={() => setDrawing(null)} wide>

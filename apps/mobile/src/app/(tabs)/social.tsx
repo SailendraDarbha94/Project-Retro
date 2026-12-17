@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { api, errText, type Friend, type Game, type LeaderEntry, type Person } from '@/lib/api';
+import { api, avatarOf, errText, timeAgo, type Friend, type Game, type LeaderEntry, type Person } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
+import { useMet, type Met } from '@/lib/met';
 import { joinRoom } from '@/lib/play';
 import { useInbox, useSession } from '@/lib/session';
-import { C } from '@/lib/theme';
-import { Avatar, Btn, Card, Chips, Field, Loading, Note, Screen, Section, Segmented, T, row } from '@/ui/kit';
+import { C, useLook } from '@/lib/theme';
+import { Avatar, Btn, Card, Chips, Field, IconBtn, Line, Loading, Note, Screen, Section, Segmented, T, row } from '@/ui/kit';
 import { InviteRows } from '@/ui/parts';
+import { aboutPerson, useSafety } from '@/ui/safety';
 
 type Tab = 'friends' | 'leaderboard';
 
@@ -16,9 +18,18 @@ function status(f: Friend): { text: string; color: string } {
   return f.online ? { text: 'Online', color: C.green } : { text: 'Offline', color: C.dim };
 }
 
+/** The three dots beside someone: remove, report or block. */
+function More({ person, onChange }: { person: Person; onChange?: () => void }) {
+  const safety = useSafety();
+  return <IconBtn icon="more" label={`More about ${person.displayName}`} onPress={() => safety(aboutPerson(person), onChange)} />;
+}
+
 function Friends() {
   const { user } = useSession();
+  const look = useLook();
   const inbox = useInbox();
+  const safety = useSafety();
+  const met = useMet(user?.id);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<Person[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,11 +66,11 @@ function Friends() {
       setMessage({ text: r.status === 'accepted' ? `You and ${p.displayName} are now friends.` : `Request sent to ${p.displayName}.`, tone: 'ok' });
     });
 
-  const remove = (f: Friend) =>
-    Alert.alert(`Remove ${f.displayName}?`, 'They will no longer be on your friends list.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => void act(() => api(`/friends/${f.id}`, { method: 'DELETE' })) },
-    ]);
+  const addMet = (m: Met) =>
+    act(async () => {
+      const r = await api<{ status: string }>('/friends/request', { body: { userId: m.id } });
+      setMessage({ text: r.status === 'accepted' ? `You and ${m.name} are now friends.` : `Request sent to ${m.name}.`, tone: 'ok' });
+    });
 
   const join = async (f: Friend) => {
     const err = f.room ? await joinRoom(f.room.code) : null;
@@ -67,6 +78,8 @@ function Friends() {
   };
 
   const known = new Set([...inbox.friends, ...inbox.outgoing].map((f) => f.id));
+  const skip = new Set([...inbox.friends.map((f) => f.id), ...inbox.blocked]);
+  const lately = met.filter((m) => !skip.has(m.id));
 
   return (
     <>
@@ -87,6 +100,7 @@ function Friends() {
               <T small dim lines={1}>@{p.username}</T>
             </View>
             {known.has(p.id) ? <T small dim>Added</T> : <Btn label="Add" small onPress={() => add(p)} />}
+            <More person={p} onChange={() => setFound(null)} />
           </View>
         ))}
         {message ? <Note tone={message.tone}>{message.text}</Note> : null}
@@ -94,13 +108,13 @@ function Friends() {
       </Card>
 
       {inbox.invites.length > 0 ? (
-        <Section title="GAME INVITES">
+        <Section title="Game invites">
           <InviteRows invites={inbox.invites} />
         </Section>
       ) : null}
 
       {inbox.incoming.length > 0 ? (
-        <Section title="FRIEND REQUESTS">
+        <Section title="Friend requests">
           {inbox.incoming.map((f) => (
             <Card key={f.id} accent={C.gold}>
               <View style={row.row}>
@@ -109,6 +123,7 @@ function Friends() {
                   <T bold lines={1}>{f.displayName}</T>
                   <T small dim lines={1}>@{f.username} wants to be friends</T>
                 </View>
+                <More person={f} />
               </View>
               <View style={row.row}>
                 <Btn label="Accept" small onPress={() => act(() => api('/friends/accept', { body: { userId: f.id } }))} style={{ flex: 1 }} />
@@ -119,36 +134,51 @@ function Friends() {
         </Section>
       ) : null}
 
-      <Section title="FRIENDS">
+      <Section title="Friends">
         {!inbox.loaded ? (
           <Loading />
         ) : inbox.friends.length === 0 ? (
-          <Note>No friends yet. Find someone by their username above, or share a room code and add each other after a match.</Note>
+          <Note>No friends yet. Find someone by their username above, or share a room code: the people you play with show up here afterwards.</Note>
         ) : (
           inbox.friends.map((f) => {
             const st = status(f);
             return (
               <Card key={f.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <Pressable onLongPress={() => remove(f)} accessibilityLabel={`${f.displayName}, ${st.text}`} accessibilityHint="Hold to remove this friend" style={[row.row, row.grow, { gap: 12 }]}>
-                  <Avatar user={f} />
-                  <View style={row.grow}>
-                    <T bold lines={1}>{f.displayName}</T>
-                    <View style={[row.row, { gap: 6 }]}>
-                      <View style={{ width: 8, height: 8, backgroundColor: st.color }} />
-                      <T small color={st.color} lines={1}>{st.text}</T>
-                    </View>
+                <Avatar user={f} />
+                <View style={row.grow}>
+                  <T bold lines={1}>{f.displayName}</T>
+                  <View style={[row.row, { gap: 6 }]}>
+                    <View style={{ width: 8, height: 8, borderRadius: look.r(4), backgroundColor: st.color }} />
+                    <T small color={st.color} lines={1}>{st.text}</T>
                   </View>
-                </Pressable>
+                </View>
                 {f.room && f.room.players < 4 ? <Btn label="Join" small tone="teal" onPress={() => join(f)} /> : null}
+                <More person={f} />
               </Card>
             );
           })
         )}
-        {inbox.friends.length > 0 ? <T small dim>Hold a friend to remove them. Invite friends from inside a room.</T> : null}
+        {inbox.friends.length > 0 ? <T small dim>Invite friends from inside a room.</T> : null}
       </Section>
 
+      {lately.length > 0 ? (
+        <Section title="Played with lately">
+          {lately.map((m) => (
+            <Card key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Avatar user={{ avatarUrl: avatarOf(m.id), accent: C.line }} size={34} />
+              <View style={row.grow}>
+                <T bold lines={1}>{m.name}</T>
+                <T small dim lines={1}>{timeAgo(m.at)}</T>
+              </View>
+              {known.has(m.id) ? <T small dim>Added</T> : <Btn label="Add" small onPress={() => addMet(m)} />}
+              <IconBtn icon="more" label={`More about ${m.name}`} onPress={() => safety({ kind: 'person', id: m.id, name: m.name })} />
+            </Card>
+          ))}
+        </Section>
+      ) : null}
+
       {inbox.outgoing.length > 0 ? (
-        <Section title="WAITING FOR A REPLY">
+        <Section title="Waiting for a reply">
           {inbox.outgoing.map((f) => (
             <Card key={f.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Avatar user={f} size={34} />
@@ -183,7 +213,7 @@ function Leaderboard() {
       ) : (
         <View style={{ gap: 6 }}>
           {board.data.entries.map((e) => (
-            <View key={e.user.id} style={[row.row, { padding: 10, borderWidth: 2, borderColor: e.me ? C.gold : C.line, backgroundColor: e.me ? C.bg3 : C.bg2 }]}>
+            <Line key={e.user.id} accent={e.me ? C.gold : undefined} lit={e.me}>
               <T bold color={e.rank <= 3 ? C.gold : C.dim} style={{ width: 30, textAlign: 'right' }}>{e.rank}</T>
               <Avatar user={e.user} size={30} />
               <View style={row.grow}>
@@ -191,7 +221,8 @@ function Leaderboard() {
                 <T small dim>{e.plays} {e.plays === 1 ? 'match' : 'matches'}</T>
               </View>
               <T bold color={C.gold}>{e.score}</T>
-            </View>
+              {e.me ? null : <More person={e.user} onChange={board.reload} />}
+            </Line>
           ))}
         </View>
       )}
@@ -210,7 +241,7 @@ export default function Social() {
     setRefreshing(false);
   };
   return (
-    <Screen title="SOCIAL" refreshing={refreshing} onRefresh={tab === 'friends' ? pull : undefined}>
+    <Screen title="Social" refreshing={refreshing} onRefresh={tab === 'friends' ? pull : undefined}>
       <Segmented value={tab} onChange={setTab} options={[['friends', 'Friends'], ['leaderboard', 'Leaderboard']]} />
       {tab === 'friends' ? <Friends /> : <Leaderboard />}
     </Screen>

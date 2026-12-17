@@ -5,13 +5,14 @@ import { api, type Game, type LeaderEntry, type LevelCard } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { createRoom, playSolo } from '@/lib/play';
 import { useSession } from '@/lib/session';
-import { C } from '@/lib/theme';
-import { Avatar, Btn, Card, GameIcon, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
+import { C, useLook } from '@/lib/theme';
+import { Avatar, Btn, Card, GameIcon, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
 import { LevelRow, players } from '@/ui/parts';
 
 export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
+  const look = useLook();
   const key = user ? `${user.id}:${id}` : null;
   const games = useLoad(() => api<{ games: Game[] }>('/games'), key);
   const levels = useLoad(() => api<{ levels: LevelCard[] }>(`/levels?game=${encodeURIComponent(id)}&limit=8`), key);
@@ -21,7 +22,7 @@ export default function GameScreen() {
 
   if (!game) {
     return (
-      <Screen title="GAME" onBack={back}>
+      <Screen title="Game" onBack={back}>
         {games.error ? <Note tone="error">{games.error}</Note> : games.data ? <Note>That game is not available.</Note> : <Loading />}
       </Screen>
     );
@@ -55,51 +56,51 @@ export default function GameScreen() {
         <Btn label={game.bookmarked ? 'Remove from my games' : 'Add to my games'} tone="ghost" onPress={star} />
       </View>
 
-      <Section title="HOW TO PLAY">
+      <Section title="How to play">
         <Card>
           {game.howTo.map((line) => (
             <View key={line} style={[row.row, { alignItems: 'flex-start' }]}>
-              <View style={{ width: 6, height: 6, backgroundColor: C.gold, marginTop: 7 }} />
+              <View style={{ width: 6, height: 6, borderRadius: look.r(3), backgroundColor: C.gold, marginTop: 7 }} />
               <T style={row.grow}>{line}</T>
             </View>
           ))}
         </Card>
       </Section>
 
-      <Section title="PRACTISE ALONE">
+      <Section title="Practise alone">
         <T small dim>Try a level on your own before the party starts. {game.coop ? '' : 'Computer players fill the other seats.'}</T>
         {game.levels.map((name, i) => (
-          <View key={name + i} style={[row.row, { padding: 10, borderWidth: 2, borderColor: C.line, backgroundColor: C.bg2 }]}>
+          <Line key={name + i}>
             <T bold color={C.dim} style={{ width: 22 }}>{i + 1}</T>
             <T bold lines={1} style={row.grow}>{name}</T>
             <Btn label="Play" small tone="teal" onPress={() => playSolo(game.id, i)} />
-          </View>
+          </Line>
         ))}
       </Section>
 
-      <Section title="COMMUNITY LEVELS">
+      <Section title="Community levels">
         {!levels.data ? (
           levels.error ? <Note tone="error">{levels.error}</Note> : <Loading />
         ) : levels.data.levels.length === 0 ? (
           <Note>Nobody has published a level for this game yet.</Note>
         ) : (
-          levels.data.levels.map((l) => <LevelRow key={l.id} level={l} />)
+          levels.data.levels.map((l) => <LevelRow key={l.id} level={l} onHide={levels.reload} />)
         )}
       </Section>
 
-      <Section title="TOP SCORES">
+      <Section title="Top scores">
         {!board.data ? (
           board.error ? <Note tone="error">{board.error}</Note> : <Loading />
         ) : board.data.entries.length === 0 ? (
           <Note>No scores yet. Be the first.</Note>
         ) : (
           board.data.entries.map((e) => (
-            <View key={e.user.id} style={[row.row, { padding: 10, borderWidth: 2, borderColor: e.me ? C.gold : C.line, backgroundColor: C.bg2 }]}>
+            <Line key={e.user.id} accent={e.me ? C.gold : undefined}>
               <T bold color={C.dim} style={{ width: 22 }}>{e.rank}</T>
               <Avatar user={e.user} size={28} />
               <T bold lines={1} style={row.grow}>{e.user.displayName}</T>
               <T bold color={C.gold}>{e.score}</T>
-            </View>
+            </Line>
           ))
         )}
       </Section>

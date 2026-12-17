@@ -6,16 +6,22 @@
 import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import {
-  CODE_ALPHABET, CODE_LENGTH, EMOTES, GAMES, SNAP_EVERY, ServerSim, TICK_MS, getGame, validateLevel,
+  CODE_ALPHABET, CODE_LENGTH, EMOTES, GAMES, SNAP_EVERY, ServerSim, TICK_MS, VOICE_FRAMES_PER_SECOND, getGame, isVoiceFrame, validateLevel,
   type C2S, type GameDef, type LevelData, type LevelPick, type RoomState, type S2C,
 } from '@retro/engine';
 import { now, one, run } from './db.ts';
+import { blockedPairs, hasBlocked, pairKey } from './safety.ts';
 
 const MAX_MEMBERS = 4;
 /** An empty room is kept this long so dropped players can come back. */
 const EMPTY_GRACE_MS = 45_000;
 /** Safety limit on one match. */
 const MAX_MATCH_TICKS = 60 * 60 * 30;
+/** Voice frames a player may send in a burst, and how fast that allowance refills: live speech plus some slack. */
+const VOICE_BURST = VOICE_FRAMES_PER_SECOND * 2;
+const VOICE_REFILL_PER_MS = (VOICE_FRAMES_PER_SECOND * 1.3) / 1000;
+/** With this much already queued for a slow phone, its voice frames are skipped so the game itself keeps up. */
+const VOICE_BACKLOG_BYTES = 48_000;
 
 interface User {
   id: string;
@@ -31,6 +37,10 @@ interface Conn {
   count: number;
   windowStart: number;
   lastEmote: number;
+  /** Wants to receive other players' voices. */
+  hear: boolean;
+  voiceLeft: number;
+  voiceAt: number;
 }
 
 interface Member {
@@ -43,6 +53,9 @@ interface Member {
 }
 
 const rooms = new Map<string, Room>();
+/** Everyone connected, in a room or not. */
+const conns = new Set<Conn>();
+const NOT_FOUND = 'ROOM NOT FOUND. CHECK THE CODE.';
 
 function send(conn: Conn | null, msg: S2C): void {
   if (conn && conn.ws.readyState === 1) conn.ws.send(JSON.stringify(msg));
@@ -73,6 +86,8 @@ class Room {
   private lastSnap = 0;
   private lastOver: Extract<S2C, { y: 'over' }> | null = null;
   private emptyTimer: NodeJS.Timeout | null = null;
+  /** Pairs of members where one has blocked the other: they do not hear each other. See pairKey. */
+  private apart = new Set<string>();
 
   constructor(host: User) {
     this.hostId = host.id;
@@ -84,7 +99,7 @@ class Room {
       code: this.code,
       host: this.hostId,
       phase: this.phase,
-      players: this.members.map((m) => ({ id: m.user.id, name: m.user.name, slot: m.slot, on: !!m.conn })),
+      players: this.members.map((m) => ({ id: m.user.id, name: m.user.name, slot: m.slot, on: !!m.conn, guest: m.user.guest })),
       game: this.game.id,
       pick: this.pick,
       levelName: this.levelName,
@@ -118,12 +133,15 @@ class Room {
       m.conn = conn;
       m.user = user;
     } else {
+      // A host's room is closed to people they have blocked, and looks to them as if it did not exist.
+      if (this.closedTo(user.id)) return NOT_FOUND;
       if (this.members.length >= MAX_MEMBERS) return 'ROOM IS FULL.';
       const taken = new Set(this.members.map((x) => x.slot));
       let slot = 0;
       while (taken.has(slot)) slot++;
       m = { user, conn, slot, matchSlot: -1 };
       this.members.push(m);
+      this.checkBlocks();
     }
     conn.room = this;
     if (this.emptyTimer) {
@@ -156,6 +174,28 @@ class Room {
       this.hostId = connected[0].user.id;
     }
     this.broadcastRoom();
+  }
+
+  closedTo(userId: string): boolean {
+    return hasBlocked(this.hostId, userId);
+  }
+
+  checkBlocks(): void {
+    this.apart = blockedPairs(this.members.map((m) => m.user.id));
+  }
+
+  /** Take someone out of the room whether or not they are connected at this moment. */
+  remove(userId: string, why: string): void {
+    const m = this.members.find((x) => x.user.id === userId);
+    if (!m) return;
+    if (m.conn) {
+      const conn = m.conn;
+      this.drop(conn, true);
+      send(conn, { y: 'err', msg: why, fatal: true });
+    } else {
+      this.members = this.members.filter((x) => x !== m);
+      this.broadcastRoom();
+    }
   }
 
   private destroyIfEmpty(): void {
@@ -313,8 +353,9 @@ class Room {
       if (m.matchSlot < 0 || m.user.guest) continue;
       const score = Math.max(0, Math.floor(scores[m.matchSlot] ?? 0));
       const didWin = this.game.coop ? won : winner === m.matchSlot;
-      run('INSERT INTO scores (user_id, game, level_key, score, players, won, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        m.user.id, this.game.id, key, score, this.matchPlayers, didWin ? 1 : 0, now());
+      // Only for accounts that still exist: one can be deleted on another device while its match runs.
+      run('INSERT INTO scores (user_id, game, level_key, score, players, won, created_at) SELECT id, ?, ?, ?, ?, ?, ? FROM users WHERE id = ?',
+        this.game.id, key, score, this.matchPlayers, didWin ? 1 : 0, now(), m.user.id);
     }
   }
 
@@ -324,7 +365,40 @@ class Room {
     const t = Date.now();
     if (t - conn.lastEmote < 700) return;
     conn.lastEmote = t;
-    this.broadcast({ y: 'emote', slot: m.slot, e });
+    send(conn, { y: 'emote', slot: m.slot, e });
+    this.toOthers(m, { y: 'emote', slot: m.slot, e });
+  }
+
+  // ------------------------------------------------------------ walkie-talkie
+
+  /**
+   * Voices are passed straight on to the others in the room. Nothing is recorded or kept.
+   * Someone playing without an account could not be blocked or reported, so they cannot speak either.
+   */
+  voice(conn: Conn, d: unknown): void {
+    const m = this.members.find((x) => x.conn === conn);
+    if (!m || m.user.guest || !isVoiceFrame(d)) return;
+    const t = Date.now();
+    conn.voiceLeft = Math.min(VOICE_BURST, conn.voiceLeft + (t - conn.voiceAt) * VOICE_REFILL_PER_MS);
+    conn.voiceAt = t;
+    if (conn.voiceLeft < 1) return;
+    conn.voiceLeft--;
+    this.toOthers(m, { y: 'v', slot: m.slot, d });
+  }
+
+  voiceEnd(conn: Conn): void {
+    const m = this.members.find((x) => x.conn === conn);
+    if (m) this.toOthers(m, { y: 'vend', slot: m.slot });
+  }
+
+  /** Pass on something one player said to the rest of the room, except where a block stands between them. */
+  private toOthers(from: Member, msg: S2C): void {
+    const text = JSON.stringify(msg);
+    for (const m of this.members) {
+      if (m === from || !m.conn || m.conn.ws.readyState !== 1 || this.apart.has(pairKey(from.user.id, m.user.id))) continue;
+      if (msg.y !== 'emote' && (!m.conn.hear || m.conn.ws.bufferedAmount > VOICE_BACKLOG_BYTES)) continue;
+      m.conn.ws.send(text);
+    }
   }
 }
 
@@ -337,7 +411,8 @@ export interface RoomDeps {
 }
 
 export function handleSocket(ws: WebSocket, deps: RoomDeps): void {
-  const conn: Conn = { ws, user: null, room: null, count: 0, windowStart: Date.now(), lastEmote: 0 };
+  const conn: Conn = { ws, user: null, room: null, count: 0, windowStart: Date.now(), lastEmote: 0, hear: true, voiceLeft: VOICE_BURST, voiceAt: Date.now() };
+  conns.add(conn);
 
   ws.on('message', (data, isBinary) => {
     if (isBinary) return;
@@ -364,7 +439,10 @@ export function handleSocket(ws: WebSocket, deps: RoomDeps): void {
     }
   });
 
-  ws.on('close', () => conn.room?.drop(conn, false));
+  ws.on('close', () => {
+    conns.delete(conn);
+    conn.room?.drop(conn, false);
+  });
   ws.on('error', () => ws.close());
 }
 
@@ -378,7 +456,8 @@ function onMessage(conn: Conn, msg: C2S, deps: RoomDeps): void {
       if (!deps.allowGuests) return send(conn, { y: 'err', msg: 'SIGN IN TO PLAY.', fatal: true });
       const name = String(msg.guest ?? 'PLAYER').replace(/[^\w \-!?.]/g, '').trim().toUpperCase().slice(0, 14) || 'PLAYER';
       const gid = String(msg.gid ?? '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 16) || Math.random().toString(36).slice(2, 12);
-      conn.user = { id: `g_${gid}`, name, guest: true };
+      // The colon keeps these apart from account ids, which never contain one.
+      conn.user = { id: `guest:${gid}`, name, guest: true };
     }
     return send(conn, { y: 'welcome', id: conn.user.id, name: conn.user.name, guest: conn.user.guest });
   }
@@ -397,7 +476,7 @@ function onMessage(conn: Conn, msg: C2S, deps: RoomDeps): void {
     case 'join': {
       const code = String(msg.code ?? '').toUpperCase().trim();
       const room = rooms.get(code);
-      if (!room) return send(conn, { y: 'err', msg: 'ROOM NOT FOUND. CHECK THE CODE.', fatal: true });
+      if (!room) return send(conn, { y: 'err', msg: NOT_FOUND, fatal: true });
       if (conn.room && conn.room !== room) conn.room.drop(conn, true);
       const problem = room.join(conn);
       if (problem) send(conn, { y: 'err', msg: problem, fatal: true });
@@ -420,6 +499,15 @@ function onMessage(conn: Conn, msg: C2S, deps: RoomDeps): void {
       break;
     case 'emote':
       conn.room?.emote(conn, msg.e);
+      break;
+    case 'v':
+      conn.room?.voice(conn, msg.d);
+      break;
+    case 'vend':
+      conn.room?.voiceEnd(conn);
+      break;
+    case 'hear':
+      conn.hear = msg.on === true;
       break;
     case 'leave':
       conn.room?.drop(conn, true);
@@ -461,4 +549,24 @@ export function roomStats(): { rooms: number; players: number; playing: number }
     if (r.phase === 'play') playing++;
   }
   return { rooms: rooms.size, players, playing };
+}
+
+/** True when the room's host has blocked this user, who should then be told that there is no such room. */
+export function closedTo(code: string, userId: string): boolean {
+  return !!rooms.get(code)?.closedTo(userId);
+}
+
+/** Someone blocked or unblocked someone else. Takes effect at once in a room they share. */
+export function blocksChanged(userId: string, otherId: string): void {
+  for (const r of rooms.values()) {
+    if (![userId, otherId].every((id) => r.members.some((m) => m.user.id === id))) continue;
+    r.checkBlocks();
+    if (r.hostId === userId && r.closedTo(otherId)) r.remove(otherId, 'YOU ARE NO LONGER IN THIS ROOM.');
+  }
+}
+
+/** The account is gone or suspended: take the person out of every room and stop them opening another. */
+export function removeFromRooms(userId: string, why: string): void {
+  for (const r of rooms.values()) r.remove(userId, why);
+  for (const c of conns) if (c.user?.id === userId) c.user = null;
 }

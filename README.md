@@ -9,10 +9,10 @@ creators, and one shared rules engine so every device runs exactly the same game
 | Folder | What it is |
 |---|---|
 | `packages/engine` | The games and everything they share: fixed 60 Hz simulation, seeded randomness, sprites as text grids, bitmap font, level validation and generators, netcode (server-authoritative with client prediction). |
-| `packages/runtime` | The play screen: a canvas page with touch controls, lobby, results and sound. The phone app shows it in a web view; the level editor uses it for test play. |
+| `packages/runtime` | The play screen: a canvas page with touch controls for a phone held either way, lobby, results, sound and voices. The phone app shows it in a web view; the level editor uses it for test play. |
 | `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators, PayPal tips, admin API. SQLite file database, no external services needed. |
 | `apps/web` | Creator website: level editor, pixel sprite editor, AI generators, creator pages with tips, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
-| `apps/mobile` | The player app (Expo / React Native): Home, Profile, Gallery and Social tabs, plus the room screen. |
+| `apps/mobile` | The player app (Expo / React Native): Home, Profile, Gallery and Social tabs, settings, plus the room screen. |
 | `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app icon set. |
 
 ## The games
@@ -90,6 +90,36 @@ standalone app use EAS Build, or `npm --prefix apps/mobile run build:ios` locall
 needs a newer Xcode than 26.2: with Swift 6.2.3 it stops in `expo-modules-jsi` (Expo SDK 58) with
 `sending 'slot' risks causing data races`.
 
+### Settings and voice
+
+Settings live on the phone (`apps/mobile/src/lib/settings.ts`): look, volumes, voice chat, vibration,
+button size, left-handed controls and screen rotation. The ones the play screen needs are the `Prefs` in
+`packages/engine/src/prefs.ts`; the app hands them over when a room opens and again whenever they change.
+
+- **Two looks.** Pixel is the default. Smooth uses the phone's own lettering and rounded shapes, and
+  redraws the sprites at four times the detail with their corners rounded. Same art, same rules.
+- **Walkie-talkie.** Hold the talk button in a lobby or match to speak to the room; the speaker button
+  silences everyone. The app records (16 kHz, about 11 kB a second once packed, see
+  `packages/engine/src/voice.ts`), the server passes each piece straight to the others in the room who
+  have not muted, and nothing is stored. One stretch of talking ends after 30 seconds.
+
+### Blocking, reporting and deleting an account
+
+The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
+
+- **Block** from the three dots next to a player: in a room, the friends list, the leaderboard or a
+  community level, and on creator pages on the website. Neither side hears the other, the friendship and
+  any invites end, and the blocked player can no longer find, invite or tip the other, or join a room
+  they host. Their levels and scores are hidden from whoever blocked them. They are not told. Blocking
+  someone in a room you host puts them out of it. Profile has the list of blocked players.
+- **Report** a player or a level from the same places. Reports wait under Admin, Reports on the website,
+  where an admin can remove the level, suspend the player, reset their name and picture, or close it.
+- **Delete** under Profile in the app, or at `/delete-account` on the website, which is the public page app
+  stores ask for. It asks for the password and takes effect at once: profile, friends, scores, levels,
+  sprites and the creator page go. Reports the person sent stay without their name. The only admin account
+  cannot be deleted.
+- Players in a room without an account can listen but not speak, since they could not be blocked or reported.
+
 ## Optional services
 
 Copy `apps/server/.env.example` to `apps/server/.env`.
@@ -116,7 +146,8 @@ npm --prefix apps/mobile run typecheck
 ```
 
 `npm test` plays every game with computer players and checks determinism, state size, level
-validation and the generators. To look at a game without running anything:
+validation and the generators, then the voice format, who in a room may hear whom, and blocking, reporting
+and account deletion. To look at a game without running anything:
 
 ```bash
 npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bot --at 60,600 --out shot.png
@@ -133,4 +164,9 @@ npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bo
 - Rate limits and sessions are in memory or SQLite; one server process is assumed.
 - Friend and invite updates reach the app by polling every few seconds; push notifications are not set up.
 - Difficulty and level length were tuned against the computer players only. Play each game with people and adjust.
-- The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet.
+- The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
+  vibration, the microphone and how voices share the speaker with the game still need checking on real ones.
+- Reports only show up on the admin page; nobody is notified, so someone has to look there regularly.
+- Names, bios and level names are not checked against a list of banned words.
+- Suspending a guest does not keep them out: the app can start over as a new guest.
+- A deleted account is still in any backup of `apps/server/data/` made before, until that backup is replaced.

@@ -33,7 +33,7 @@ export default function Gallery() {
   };
 
   return (
-    <Screen title="GALLERY" refreshing={tab === 'games' ? games.refreshing : levels.refreshing} onRefresh={tab === 'games' ? games.pull : levels.pull}>
+    <Screen title="Gallery" refreshing={tab === 'games' ? games.refreshing : levels.refreshing} onRefresh={tab === 'games' ? games.pull : levels.pull}>
       <Segmented value={tab} onChange={setTab} options={[['games', 'Games'], ['levels', 'Community levels']]} />
       {tab === 'games' ? (
         !games.data ? (
@@ -50,7 +50,7 @@ export default function Gallery() {
           ) : levels.data.levels.length === 0 ? (
             <Note>No community levels here yet. Anyone can build one in the creator studio on the website.</Note>
           ) : (
-            levels.data.levels.map((l) => <LevelRow key={l.id} level={l} showGame={filter === 'all'} />)
+            levels.data.levels.map((l) => <LevelRow key={l.id} level={l} showGame={filter === 'all'} onHide={levels.reload} />)
           )}
         </>
       )}

@@ -5,10 +5,12 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { API } from '@/lib/api';
+import { useRotation } from '@/lib/rotation';
 import { InboxProvider, SessionProvider, useSession } from '@/lib/session';
 import { C } from '@/lib/theme';
 import { Btn, Loading, T } from '@/ui/kit';
 import { PixelText } from '@/ui/pixel';
+import { SafetyProvider } from '@/ui/safety';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -23,7 +25,7 @@ function Gate() {
   if (user) return null;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 18 }]}>
-      <PixelText text="PROJECT RETRO" px={3} color={C.gold} />
+      <PixelText text="Project Retro" px={3} color={C.gold} />
       {error ? (
         <>
           <T style={{ textAlign: 'center' }}>{error}</T>
@@ -38,18 +40,24 @@ function Gate() {
 }
 
 export default function RootLayout() {
+  useRotation();
   return (
     <SessionProvider>
       <InboxProvider>
         <ThemeProvider value={theme}>
           <StatusBar style="light" />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="room" options={{ gestureEnabled: false, animation: 'fade' }} />
-            <Stack.Screen name="game/[id]" />
-            <Stack.Screen name="account" />
-            <Stack.Screen name="join/[code]" options={{ animation: 'none' }} />
-          </Stack>
+          <SafetyProvider>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="room" options={{ gestureEnabled: false, animation: 'fade', autoHideHomeIndicator: true }} />
+              <Stack.Screen name="game/[id]" />
+              <Stack.Screen name="account" />
+              <Stack.Screen name="settings" />
+              <Stack.Screen name="blocked" />
+              <Stack.Screen name="delete-account" />
+              <Stack.Screen name="join/[code]" options={{ animation: 'none' }} />
+            </Stack>
+          </SafetyProvider>
           <Gate />
         </ThemeProvider>
       </InboxProvider>

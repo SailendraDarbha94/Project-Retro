@@ -75,6 +75,8 @@ export function img(path: string, query = ''): string {
   return `${API}${path}${path.includes('?') ? '&' : '?'}${query}`;
 }
 
+export const avatarOf = (userId: string): string => `/api/users/${userId}/avatar.png`;
+
 export function timeAgo(ms: number): string {
   const s = Math.max(0, (Date.now() - ms) / 1000);
   if (s < 60) return 'just now';
@@ -147,6 +149,7 @@ export interface LevelCard {
   likes: number;
   creator: string;
   creatorUsername: string;
+  creatorId: string;
   thumbUrl: string;
 }
 

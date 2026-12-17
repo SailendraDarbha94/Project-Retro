@@ -43,6 +43,7 @@ export function Layout() {
             <span className="row">
               <NavLink to="/levels">Community levels</NavLink>
               <NavLink to="/studio">Creator studio</NavLink>
+              <NavLink to="/delete-account">Delete account</NavLink>
             </span>
           </div>
         </footer>

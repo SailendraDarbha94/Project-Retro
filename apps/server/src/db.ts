@@ -9,7 +9,21 @@ const file = process.env.DB_FILE ?? join(here, '..', 'data', 'retro.db');
 if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
 
 export const db = new DatabaseSync(file);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+// secure_delete: what a player deletes is overwritten in the file, not just marked as free space.
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
+
+/** A report is about one level or one player. It outlives the account of whoever sent it. */
+const REPORTS = `(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  level_id INTEGER REFERENCES levels(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  reporter_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL,
+  seen_name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at INTEGER NOT NULL,
+  CHECK ((level_id IS NULL) != (user_id IS NULL))
+)`;
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -113,19 +127,44 @@ CREATE TABLE IF NOT EXISTS payments (
   created_at INTEGER NOT NULL,
   captured_at INTEGER
 );
-CREATE TABLE IF NOT EXISTS reports (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  level_id INTEGER NOT NULL REFERENCES levels(id) ON DELETE CASCADE,
-  reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  reason TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'open',
-  created_at INTEGER NOT NULL
+CREATE TABLE IF NOT EXISTS reports ${REPORTS};
+CREATE TABLE IF NOT EXISTS blocks (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, blocked_id)
 );
+CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
 `);
 
 // Columns added after the first schema.
 const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
 if (!userCols.some((c) => c.name === 'paypal_email')) db.exec("ALTER TABLE users ADD COLUMN paypal_email TEXT NOT NULL DEFAULT ''");
+
+// Reports were about levels only at first. SQLite cannot loosen a column, so the table is copied into its new shape.
+const reportCols = db.prepare('PRAGMA table_info(reports)').all() as { name: string }[];
+if (!reportCols.some((c) => c.name === 'user_id')) {
+  tx(() =>
+    db.exec(`
+      CREATE TABLE reports_new ${REPORTS};
+      INSERT INTO reports_new (id, level_id, reporter_id, reason, status, created_at) SELECT id, level_id, reporter_id, reason, status, created_at FROM reports;
+      DROP TABLE reports;
+      ALTER TABLE reports_new RENAME TO reports;
+    `));
+}
+
+/** Run several changes as one: either all of them happen or none do. */
+export function tx<T>(fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
 
 type Param = string | number | null;
 

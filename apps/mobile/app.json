@@ -3,7 +3,7 @@
     "name": "Project Retro",
     "slug": "project-retro",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "projectretro",
     "userInterfaceStyle": "dark",
@@ -12,9 +12,12 @@
       "bundleIdentifier": "com.projectretro.party",
       "supportsTablet": true,
       "infoPlist": {
-        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
         "ITSAppUsesNonExemptEncryption": false
-      }
+      },
+      "requireFullScreen": true
     },
     "android": {
       "package": "com.projectretro.party",
@@ -39,7 +42,16 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 140
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Project Retro uses the microphone only while your talk button is on, so the people in your room can hear you.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,

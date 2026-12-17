@@ -9,6 +9,8 @@ export class Controls {
   private keys = 0;
   private dpadPointer = -1;
   onFirstInput: (() => void) | null = null;
+  /** A finger pressed a button, or slid to a new direction. */
+  onFeel: ((kind: 'tap' | 'press') => void) | null = null;
 
   constructor(
     private dpad: HTMLElement,
@@ -46,6 +48,7 @@ export class Controls {
         const dirs = [BTN.RIGHT, BTN.RIGHT | BTN.DOWN, BTN.DOWN, BTN.DOWN | BTN.LEFT, BTN.LEFT, BTN.LEFT | BTN.UP, BTN.UP, BTN.UP | BTN.RIGHT];
         m = dirs[((oct % 8) + 8) % 8];
       }
+      if (m && m !== (this.touch & 0xf)) this.onFeel?.('tap');
       this.touch = (this.touch & ~0xf) | m;
       el.dataset.dir = String(m);
     };
@@ -84,6 +87,7 @@ export class Controls {
       } catch {
         /* older WebViews */
       }
+      if (!(this.touch & bit)) this.onFeel?.('press');
       this.touch |= bit;
       el.classList.add('down');
     });

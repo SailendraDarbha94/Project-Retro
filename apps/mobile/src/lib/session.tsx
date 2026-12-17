@@ -1,8 +1,9 @@
-import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { ApiError, api, errText, loadToken, saveToken, type Friend, type Invite, type Me } from './api';
+import { ApiError, api, errText, getToken, loadToken, saveToken, type Friend, type Invite, type Me } from './api';
+import { feel } from './feel';
+import { forgetMet } from './met';
 
 interface Session {
   user: Me | null;
@@ -14,6 +15,10 @@ interface Session {
   /** Give the current guest profile a username and password, keeping friends and scores. */
   claim(username: string, password: string): Promise<void>;
   signOut(): Promise<void>;
+  /** Delete this account for good, then start over as a fresh guest. Guests have no password to give. */
+  deleteAccount(password?: string): Promise<void>;
+  /** The server stopped accepting this session: the account was deleted, suspended or signed out elsewhere. */
+  expired(): void;
   update(patch: { displayName?: string; accent?: string }): Promise<void>;
 }
 
@@ -43,6 +48,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** True while changing accounts, when a late "please sign in" answer for the old one means nothing. */
+  const changing = useRef(false);
+  const expired = useCallback(() => {
+    if (!changing.current) setAttempt((n) => n + 1);
+  }, []);
+
+  const startOver = async () => {
+    setUser(null);
+    try {
+      setUser(await newGuest());
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
+  const change = async (fn: () => Promise<void>) => {
+    changing.current = true;
+    await fn().finally(() => {
+      changing.current = false;
+    });
+  };
 
   useEffect(() => {
     let stale = false;
@@ -74,15 +99,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async claim(username, password) {
       setUser((await api<{ user: Me }>('/auth/claim', { body: { username, password } })).user);
     },
-    async signOut() {
-      await api('/auth/logout', { body: {} }).catch(() => undefined);
-      setUser(null);
-      try {
-        setUser(await newGuest());
-      } catch (e) {
-        setError(errText(e));
-      }
-    },
+    signOut: () =>
+      change(async () => {
+        await api('/auth/logout', { body: {} }).catch(() => undefined);
+        await startOver();
+      }),
+    deleteAccount: (password) =>
+      change(async () => {
+        await api('/me/delete', { body: { password } });
+        forgetMet();
+        await startOver();
+      }),
+    expired,
     async update(patch) {
       setUser((await api<{ user: Me }>('/me', { method: 'PATCH', body: patch })).user);
     },
@@ -103,18 +131,20 @@ interface Inbox {
   incoming: Friend[];
   outgoing: Friend[];
   invites: Invite[];
+  /** Ids of the players this player has blocked. */
+  blocked: string[];
   loaded: boolean;
   refresh(): Promise<void>;
 }
 
 type InboxData = Omit<Inbox, 'refresh'>;
-const EMPTY: InboxData = { friends: [], incoming: [], outgoing: [], invites: [], loaded: false };
+const EMPTY: InboxData = { friends: [], incoming: [], outgoing: [], invites: [], blocked: [], loaded: false };
 
 const InboxCtx = createContext<Inbox | null>(null);
 
 async function fetchInbox(): Promise<InboxData> {
   const [f, i] = await Promise.all([
-    api<{ friends: Friend[]; incoming: Friend[]; outgoing: Friend[] }>('/friends'),
+    api<{ friends: Friend[]; incoming: Friend[]; outgoing: Friend[]; blocked: string[] }>('/friends'),
     api<{ invites: Invite[] }>('/invites'),
   ]);
   return { ...f, invites: i.invites, loaded: true };
@@ -122,7 +152,7 @@ async function fetchInbox(): Promise<InboxData> {
 const POLL_MS = 8000;
 
 export function InboxProvider({ children }: { children: ReactNode }) {
-  const { user } = useSession();
+  const { user, expired } = useSession();
   const userId = user?.id;
   // What was last fetched, and for whom: after a change of account the old lists simply stop applying.
   const [fetched, setFetched] = useState<{ userId: string; data: InboxData } | null>(null);
@@ -132,19 +162,21 @@ export function InboxProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback((): Promise<void> => {
     if (!userId) return Promise.resolve();
+    const token = getToken();
     return fetchInbox().then(
       (data) => {
         // A new invite is worth a nudge (but not the ones already waiting when the app opened).
         const known = seen.current;
-        if (known && data.invites.some((x) => !known.has(x.id))) {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-        }
+        if (known && data.invites.some((x) => !known.has(x.id))) feel('good');
         seen.current = new Set(data.invites.map((x) => x.id));
         setFetched({ userId, data });
       },
-      () => undefined, // Keep showing what we had; the next poll tries again.
+      (e) => {
+        // Otherwise keep showing what we had; the next poll tries again.
+        if (e instanceof ApiError && e.status === 401 && token === getToken()) expired();
+      },
     );
-  }, [userId]);
+  }, [userId, expired]);
 
   useEffect(() => {
     seen.current = null;
