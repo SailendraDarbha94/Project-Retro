@@ -124,6 +124,10 @@ npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bo
 
 ## Before going live
 
+- Set `NODE_ENV=production` and `WEB_ORIGIN` to the creator site's address. `npm run seed` then refuses to
+  run, so the demo accounts (one is an admin, and the passwords are public) cannot be created there. It
+  cannot tell a server with neither set from a development machine. Start with a fresh database too: one
+  that was seeded during development already has those accounts.
 - Serve everything over HTTPS; the app allows plain HTTP to local addresses for development only.
 - Put the server behind a process manager and back up `apps/server/data/`.
 - Rate limits and sessions are in memory or SQLite; one server process is assumed.

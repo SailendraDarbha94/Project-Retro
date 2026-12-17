@@ -3,9 +3,11 @@
  * Creates the accounts below, a few friendships, news items, published community
  * levels and leaderboard scores. Safe to run again: existing accounts are left alone.
  *
- * Never run this against a real deployment; these passwords are public.
+ * Never run this against a real deployment; these passwords are public. dev-only.ts stops the
+ * script when the settings look like one, and must stay above the database import.
  */
 import './env.ts';
+import './dev-only.ts';
 import { GAMES } from '@retro/engine';
 import { all, now, one, run } from './db.ts';
 import { hashPassword, newId } from './util.ts';
