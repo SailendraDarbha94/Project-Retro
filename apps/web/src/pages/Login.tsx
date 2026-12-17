@@ -1,0 +1,62 @@
+import { useState, type FormEvent } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { errText } from '../api.ts';
+import { useAuth } from '../auth.tsx';
+import { PixelText } from '../ui/pixel.tsx';
+
+export function Login() {
+  const { user, signIn, register } = useAuth();
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<'in' | 'new'>('in');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [display, setDisplay] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (user && !user.isGuest) return <Navigate to={params.get('next') || '/studio'} replace />;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      if (mode === 'in') await signIn(username.trim(), password);
+      else await register(username.trim(), password, display.trim());
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="wrap">
+      <div className="card narrow">
+        <PixelText text={mode === 'in' ? 'SIGN IN' : 'NEW ACCOUNT'} px={4} color="var(--gold)" />
+        <p className="dim small" style={{ margin: '12px 0 16px' }}>
+          One account works in the app and here in the creator studio.
+        </p>
+        <div className="tabs">
+          <button className={mode === 'in' ? 'active' : ''} onClick={() => setMode('in')} type="button">Sign in</button>
+          <button className={mode === 'new' ? 'active' : ''} onClick={() => setMode('new')} type="button">Create account</button>
+        </div>
+        <form className="stack" onSubmit={submit}>
+          <label className="field">Username
+            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]+" title="Letters, numbers and underscores" />
+          </label>
+          {mode === 'new' && (
+            <label className="field">Display name (optional)
+              <input value={display} onChange={(e) => setDisplay(e.target.value)} maxLength={24} />
+            </label>
+          )}
+          <label className="field">Password
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required minLength={mode === 'new' ? 8 : 1} />
+          </label>
+          {error && <p className="error small" role="alert">{error}</p>}
+          <button className="btn block" disabled={busy}>{busy ? 'One moment...' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
+        </form>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,111 @@
+import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { useState } from 'react';
+import { Alert, Pressable, View } from 'react-native';
+
+import { API, WEB, api, errText, type Game } from '@/lib/api';
+import { useLoad } from '@/lib/hooks';
+import { useSession } from '@/lib/session';
+import { ACCENTS, C } from '@/lib/theme';
+import { Avatar, Btn, Card, Field, GameIcon, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
+
+export default function Profile() {
+  const { user, update, signOut } = useSession();
+  const games = useLoad(() => api<{ games: Game[] }>('/games'), user ? user.id : null);
+  // What is being typed, or null while the field simply shows the saved name.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = draft ?? user?.displayName ?? '';
+  if (!user) return <Screen title="PROFILE"><Loading /></Screen>;
+
+  const save = async (patch: { displayName?: string; accent?: string }) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await update(patch);
+      if (patch.displayName) setDraft(null);
+    } catch (e) {
+      setError(errText(e));
+    }
+    setSaving(false);
+  };
+  const leave = () =>
+    Alert.alert('Sign out?', 'This phone goes back to a fresh guest profile. Your account stays safe and you can sign in again any time.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+    ]);
+  const scored = games.data?.games.filter((g) => g.best > 0) ?? [];
+
+  return (
+    <Screen title="PROFILE" refreshing={games.refreshing} onRefresh={games.pull}>
+      <Card accent={user.accent}>
+        <View style={row.row}>
+          <Avatar user={user} size={72} />
+          <View style={[row.grow, { gap: 4 }]}>
+            <T bold lines={1} style={{ fontSize: 18 }}>{user.displayName}</T>
+            <T small dim lines={1}>@{user.username}</T>
+            <View style={[row.row, { gap: 6 }]}>
+              {user.isGuest ? <Tag label="Guest" /> : null}
+              {user.isCreator ? <Tag label="Creator" color={C.teal} /> : null}
+            </View>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>
+          <View style={{ flex: 1 }}>
+            <Field label="Name shown in rooms" value={name} onChangeText={setDraft} maxLength={24} autoCapitalize="words" returnKeyType="done" />
+          </View>
+          <Btn label="Save" onPress={() => save({ displayName: name.trim() })} busy={saving} disabled={!name.trim() || name.trim() === user.displayName} />
+        </View>
+        <T small dim style={{ letterSpacing: 1.5, fontSize: 11 }}>YOUR COLOUR</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {ACCENTS.map((c) => (
+            <Pressable key={c} accessibilityRole="button" accessibilityLabel={`Colour ${c}`} accessibilityState={{ selected: user.accent === c }} onPress={() => save({ accent: c })} hitSlop={4}
+              style={{ width: 36, height: 36, backgroundColor: c, borderWidth: 3, borderColor: user.accent === c ? C.ink : '#000' }} />
+          ))}
+        </View>
+        {error ? <Note tone="error">{error}</Note> : null}
+      </Card>
+
+      <Section title="ACCOUNT">
+        {user.isGuest ? (
+          <Card>
+            <T>You are playing as a guest. Pick a username and password to keep your friends and scores, and to sign in on another phone or the creator website.</T>
+            <Btn label="Save my account" onPress={() => router.push({ pathname: '/account', params: { mode: 'claim' } })} />
+            <Btn label="I already have an account" tone="ghost" onPress={() => router.push({ pathname: '/account', params: { mode: 'signin' } })} />
+          </Card>
+        ) : (
+          <Card>
+            <T>Signed in as @{user.username}.</T>
+            <Btn label="Sign out" tone="ghost" onPress={leave} />
+          </Card>
+        )}
+      </Section>
+
+      <Section title="BEST SCORES">
+        {!games.data ? (
+          games.error ? <Note tone="error">{games.error}</Note> : <Loading />
+        ) : scored.length === 0 ? (
+          <Note>Finish a match and your best score for each game shows up here.</Note>
+        ) : (
+          scored.map((g) => (
+            <View key={g.id} style={[row.row, { padding: 10, borderWidth: 2, borderColor: C.line, backgroundColor: C.bg2 }]}>
+              <GameIcon url={g.iconUrl} size={34} />
+              <T bold lines={1} style={row.grow}>{g.name}</T>
+              <T bold color={C.gold}>{g.best}</T>
+            </View>
+          ))
+        )}
+      </Section>
+
+      <Section title="MAKE YOUR OWN">
+        <Card>
+          <T>Build levels, draw sprites and your own avatar, and set up a creator page on the website. Levels you publish there can be played here by everyone.</T>
+          <Btn label="Open the creator studio" tone="teal" onPress={() => void WebBrowser.openBrowserAsync(`${WEB}/studio`)} />
+        </Card>
+      </Section>
+
+      <T small dim style={{ textAlign: 'center' }}>Project Retro 1.0.0{'\n'}Server {API}</T>
+    </Screen>
+  );
+}

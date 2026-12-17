@@ -1,0 +1,147 @@
+/**
+ * Shared contracts for every game on the platform.
+ *
+ * A game is pure rules: `init` builds a plain-JSON state, `step` advances it one
+ * tick from the players' button masks, and `draw` turns it into draw calls.
+ * Nothing here touches the screen, the network or the clock, so the same code
+ * runs on the server (referee, level checks) and on the phone (prediction).
+ */
+
+/** A level is plain data: a grid of characters plus optional numeric/string props. */
+export interface LevelData {
+  game: string;
+  name: string;
+  w: number;
+  h: number;
+  /** `h` rows of exactly `w` characters. Meaning of each character is per game (see `GameDef.tiles`). */
+  tiles: string[];
+  props?: Record<string, number | string>;
+  /** Optional custom art: replaces the game's sprites of the same name and size for this level. */
+  skin?: LevelSkin;
+}
+
+export interface LevelSkin {
+  /** Extra palette characters used by the custom sprites. Must not reuse the game's characters. */
+  colors?: Record<string, string>;
+  /** Game sprite name → replacement rows with the same dimensions. */
+  sprites: Record<string, string[]>;
+}
+
+/** One entry of a game's tile legend. Drives the level editor palette. */
+export interface TileInfo {
+  ch: string;
+  name: string;
+  /** Sprite shown in the editor for this tile. */
+  sprite?: string;
+  /** Flat colour used when there is no sprite. */
+  color?: string;
+  hint?: string;
+}
+
+export interface InitOpts {
+  level: LevelData;
+  /** Number of player slots in the match (1..maxPlayers). */
+  players: number;
+  seed: number;
+}
+
+export interface GameStatus {
+  over: boolean;
+  /** Co-op: the team won. Versus: there is a winner (see `winner`). */
+  won: boolean;
+  /** One score per player slot. */
+  scores: number[];
+  /** Versus games: winning slot, or -1 for a draw. */
+  winner?: number;
+}
+
+export interface SprOpts {
+  flipX?: boolean;
+  flipY?: boolean;
+  /** Quarter turns clockwise, 0..3. */
+  rot?: number;
+  /** Name of a palette swap from `GameDef.swaps`. */
+  swap?: string;
+}
+
+export interface TextOpts {
+  align?: 'left' | 'center' | 'right';
+  scale?: number;
+}
+
+/** Drawing surface in virtual pixels. Implemented by the runtime (canvas) and by test doubles. */
+export interface Gfx {
+  clear(color: string): void;
+  rect(x: number, y: number, w: number, h: number, color: string): void;
+  spr(id: string, x: number, y: number, opts?: SprOpts): void;
+  text(str: string, x: number, y: number, color?: string, opts?: TextOpts): void;
+}
+
+/** Fields every game state carries. `t` and `sfx` are managed by `stepGame`. */
+export interface BaseState {
+  /** Ticks simulated so far. */
+  t: number;
+  /** Seeded random state. Use the helpers in core.ts, never Math.random. */
+  rng: number;
+  /** Sound names raised during the latest tick. */
+  sfx: string[];
+}
+
+export interface GameDef<S extends BaseState = any> {
+  id: string;
+  name: string;
+  tagline: string;
+  genre: string;
+  /** Short control hints, e.g. "D-PAD move", "A fire". */
+  howTo: string[];
+  minPlayers: number;
+  maxPlayers: number;
+  /** true: players share a goal. false: players compete. */
+  coop: boolean;
+  /** Virtual screen size in pixels. */
+  view: { w: number; h: number };
+
+  /** Character → CSS colour. '.' is always transparent. */
+  palette: Record<string, string>;
+  /** Sprite name → rows of palette characters. */
+  sprites: Record<string, string[]>;
+  /** Named palette swaps: swap name → (character → colour). */
+  swaps?: Record<string, Record<string, string>>;
+  /** Sprite used as the game's icon. */
+  icon: string;
+
+  /** Tile legend for the level editor. */
+  tiles: TileInfo[];
+  /**
+   * Level dimensions in tiles. `w` and `h` are the defaults for a new level;
+   * width may vary between minW and maxW, height between minH and maxH, when given.
+   */
+  levelSize: { w: number; h: number; minW?: number; maxW?: number; minH?: number; maxH?: number };
+  /** Built-in levels. */
+  levels: LevelData[];
+  /** Procedural level from a seed. Must return a level that passes `validate`. */
+  generate(seed: number, difficulty?: number): LevelData;
+  /** Game-specific problems with a level; empty when it is playable. */
+  validate(level: LevelData): string[];
+
+  /**
+   * Build the starting state. Keep it small: it is sent to every player about
+   * twenty times a second. Level tiles that never change belong in `level`
+   * (passed to step and draw), not in the state; store only what changes.
+   */
+  init(o: InitOpts): S;
+  /**
+   * Advance one tick. `inputs[slot]` is that player's button mask. Mutates `s`.
+   * `level` is the level the match was started with; treat it as read-only.
+   */
+  step(s: S, inputs: number[], level: LevelData): void;
+  /** Draw the state for the player in slot `viewer` (each phone has its own camera). */
+  draw(s: S, g: Gfx, viewer: number, level: LevelData): void;
+  status(s: S): GameStatus;
+  /**
+   * Optional computer player: the button mask slot `slot` would press this tick.
+   * Must not change `s` (use values derived from s.t for variety, not the rng).
+   * Required for versus games so they can be practised alone.
+   */
+  bot?(s: S, slot: number, level: LevelData): number;
+}
