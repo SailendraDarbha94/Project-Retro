@@ -14,9 +14,9 @@ function tabIcon(name: IconName) {
   };
 }
 const HomeIcon = tabIcon('home');
-const ProfileIcon = tabIcon('profile');
 const GalleryIcon = tabIcon('gallery');
 const SocialIcon = tabIcon('social');
+const SettingsIcon = tabIcon('gear');
 
 const onTap = { tabPress: () => feel('tap') };
 
@@ -44,9 +44,9 @@ export default function TabsLayout() {
         tabBarBadgeStyle: { backgroundColor: C.coral, color: C.deep, fontFamily: font, fontSize: 10, fontWeight: '700' },
       }}>
       <Tabs.Screen name="index" options={{ title: title('Home'), tabBarAccessibilityLabel: 'Home', tabBarIcon: HomeIcon, tabBarBadge: invites.length || undefined }} />
-      <Tabs.Screen name="profile" options={{ title: title('Profile'), tabBarAccessibilityLabel: 'Profile and settings', tabBarIcon: ProfileIcon }} />
       <Tabs.Screen name="gallery" options={{ title: title('Gallery'), tabBarAccessibilityLabel: 'Gallery', tabBarIcon: GalleryIcon }} />
       <Tabs.Screen name="social" options={{ title: title('Social'), tabBarAccessibilityLabel: 'Social', tabBarIcon: SocialIcon, tabBarBadge: incoming.length || undefined }} />
+      <Tabs.Screen name="settings" options={{ title: title('Settings'), tabBarAccessibilityLabel: 'Settings', tabBarIcon: SettingsIcon }} />
     </Tabs>
   );
 }

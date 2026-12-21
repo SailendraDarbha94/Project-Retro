@@ -50,6 +50,8 @@ img.px { image-rendering: pixelated; }
 .nav .links a { color: var(--ink); padding: 6px 2px; border-bottom: 2px solid transparent; }
 .nav .links a:hover { text-decoration: none; border-color: var(--line); }
 .nav .links a.active { border-color: var(--gold); color: var(--gold); }
+.nav .links .count { margin-left: 7px; padding: 1px 6px; font-size: 11px; font-weight: 700; background: var(--coral); color: #1c0908; border: 2px solid #000; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .nav .who { display: flex; align-items: center; gap: 10px; }
 .nav .who img { width: 28px; height: 28px; border: 2px solid #000; }
 @media (max-width: 720px) {

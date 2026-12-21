@@ -53,7 +53,6 @@ export function PixelText({ text, px = 3, color = C.ink, style }: { text: string
 /** Each icon as a pixel drawing ('.' is empty) and as the phone's own symbol for the smooth look. */
 const ICONS = {
   home: { rows: ['....#....', '...###...', '..#####..', '.#######.', '#########', '.#######.', '.###.###.', '.###.###.', '.###.###.'], symbol: { ios: 'house.fill', android: 'home', web: 'home' } },
-  profile: { rows: ['...###...', '..#####..', '..#####..', '...###...', '.........', '..#####..', '.#######.', '#########', '#########'], symbol: { ios: 'person.fill', android: 'person', web: 'person' } },
   gallery: { rows: ['####.####', '####.####', '####.####', '####.####', '.........', '####.####', '####.####', '####.####', '####.####'], symbol: { ios: 'square.grid.2x2.fill', android: 'grid_view', web: 'grid_view' } },
   social: { rows: ['.##...##.', '####.####', '####.####', '.##...##.', '.........', '####.####', '####.####', '####.####', '####.####'], symbol: { ios: 'person.2.fill', android: 'group', web: 'group' } },
   star: { rows: ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '.#...#.'], symbol: { ios: 'star.fill', android: 'star', web: 'star' } },

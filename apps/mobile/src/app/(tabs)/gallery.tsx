@@ -4,7 +4,7 @@ import { api, type Game, type LevelCard } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { Chips, Loading, Note, Screen, Segmented } from '@/ui/kit';
-import { GameRow, LevelRow } from '@/ui/parts';
+import { GameRow, LevelRow, ProfileButton } from '@/ui/parts';
 
 type Tab = 'games' | 'levels';
 
@@ -33,7 +33,7 @@ export default function Gallery() {
   };
 
   return (
-    <Screen title="Gallery" refreshing={tab === 'games' ? games.refreshing : levels.refreshing} onRefresh={tab === 'games' ? games.pull : levels.pull}>
+    <Screen title="Gallery" right={<ProfileButton />} refreshing={tab === 'games' ? games.refreshing : levels.refreshing} onRefresh={tab === 'games' ? games.pull : levels.pull}>
       <Segmented value={tab} onChange={setTab} options={[['games', 'Games'], ['levels', 'Community levels']]} />
       {tab === 'games' ? (
         !games.data ? (

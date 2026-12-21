@@ -8,7 +8,7 @@ import { feel } from '@/lib/feel';
 import { useLoad } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { ACCENTS, C, useLook } from '@/lib/theme';
-import { Avatar, Btn, Card, Field, GameIcon, IconBtn, Label, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
+import { Avatar, Btn, Card, Field, GameIcon, Label, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
 
 export default function Profile() {
   const { user, update, signOut } = useSession();
@@ -19,8 +19,8 @@ export default function Profile() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = draft ?? user?.displayName ?? '';
-  const gear = <IconBtn icon="gear" label="Settings" onPress={() => router.push('/settings')} />;
-  if (!user) return <Screen title="Profile" right={gear}><Loading /></Screen>;
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  if (!user) return <Screen title="Profile" onBack={back}><Loading /></Screen>;
 
   const save = async (patch: { displayName?: string; accent?: string }) => {
     setSaving(true);
@@ -41,7 +41,7 @@ export default function Profile() {
   const scored = games.data?.games.filter((g) => g.best > 0) ?? [];
 
   return (
-    <Screen title="Profile" right={gear} refreshing={games.refreshing} onRefresh={games.pull}>
+    <Screen title="Profile" onBack={back} refreshing={games.refreshing} onRefresh={games.pull}>
       <Card accent={user.accent}>
         <View style={row.row}>
           <Avatar user={user} size={72} />
@@ -107,13 +107,6 @@ export default function Profile() {
         <Card>
           <T>Build levels, draw sprites and your own avatar, and set up a creator page on the website. Levels you publish there can be played here by everyone.</T>
           <Btn label="Open the creator studio" tone="teal" onPress={() => void WebBrowser.openBrowserAsync(`${WEB}/studio`)} />
-        </Card>
-      </Section>
-
-      <Section title="Settings">
-        <Card>
-          <T>Look, sound, voice chat, vibration, button size and screen rotation.</T>
-          <Btn label="Open settings" tone="ghost" onPress={() => router.push('/settings')} />
         </Card>
       </Section>
     </Screen>

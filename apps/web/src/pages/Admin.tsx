@@ -1,10 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, errText, timeAgo, type LevelCard, type NewsItem, type Tip, type User } from '../api.ts';
 import { useLoad, useToast } from '../ui/bits.tsx';
+import { REPORTS_CHANGED } from '../ui/Layout.tsx';
 import { PixelText } from '../ui/pixel.tsx';
 
 type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports' | 'payments';
+/** Suspending a player or removing a level closes the reports about them, so the count in the top bar is asked again. */
+const recount = () => window.dispatchEvent(new Event(REPORTS_CHANGED));
+
 interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; tipsCents: number; live: { rooms: number; players: number; playing: number } }
 interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
 interface Report {
@@ -39,7 +43,7 @@ function Users({ say }: { say(m: string): void }) {
   const [query, setQuery] = useState('');
   const list = useLoad(() => api<{ users: AdminUser[] }>(`/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`), [query]);
   const set = async (u: AdminUser, body: object, done: string) => {
-    await api(`/admin/users/${u.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); }).catch((e) => say(errText(e)));
+    await api(`/admin/users/${u.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); recount(); }).catch((e) => say(errText(e)));
   };
   return (
     <>
@@ -77,7 +81,7 @@ function LevelsTab({ say }: { say(m: string): void }) {
   const [status, setStatus] = useState('published');
   const list = useLoad(() => api<{ levels: LevelCard[] }>(`/admin/levels?status=${status}`), [status]);
   const set = async (l: LevelCard, body: object, done: string) => {
-    await api(`/admin/levels/${l.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); }).catch((e) => say(errText(e)));
+    await api(`/admin/levels/${l.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); recount(); }).catch((e) => say(errText(e)));
   };
   return (
     <>
@@ -166,7 +170,7 @@ function News({ say }: { say(m: string): void }) {
 
 function Reports({ say }: { say(m: string): void }) {
   const list = useLoad(() => api<{ reports: Report[] }>('/admin/reports'));
-  const act = (path: string, body: object, done: string) => api(path, { method: 'PATCH', body }).then(() => { say(done); list.reload(); }).catch((e) => say(errText(e)));
+  const act = (path: string, body: object, done: string) => api(path, { method: 'PATCH', body }).then(() => { say(done); list.reload(); recount(); }).catch((e) => say(errText(e)));
   if (list.error) return <p className="error">{list.error}</p>;
   if (list.data?.reports.length === 0) return <p className="dim">No open reports.</p>;
   return (
@@ -220,9 +224,12 @@ function Payments() {
 }
 
 export function Admin() {
-  const [tab, setTab] = useState<Tab>('overview');
+  // The tab lives in the address, so the report alert and the count in the top bar can open Reports directly.
+  const [params, setParams] = useSearchParams();
   const [toast, say] = useToast();
   const tabs: [Tab, string][] = [['overview', 'Overview'], ['users', 'Users'], ['levels', 'Levels'], ['news', 'News'], ['reports', 'Reports'], ['payments', 'Tips']];
+  const tab = tabs.find(([t]) => t === params.get('tab'))?.[0] ?? 'overview';
+  const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
   return (
     <div className="wrap">
       <div className="page-head"><PixelText text="ADMIN" px={4} color="var(--gold)" /></div>

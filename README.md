@@ -12,7 +12,7 @@ creators, and one shared rules engine so every device runs exactly the same game
 | `packages/runtime` | The play screen: a canvas page with touch controls for a phone held either way, lobby, results, sound and voices. The phone app shows it in a web view; the level editor uses it for test play. |
 | `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators, PayPal tips, admin API. SQLite file database, no external services needed. |
 | `apps/web` | Creator website: level editor, pixel sprite editor, AI generators, creator pages with tips, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
-| `apps/mobile` | The player app (Expo / React Native): Home, Profile, Gallery and Social tabs, settings, plus the room screen. |
+| `apps/mobile` | The player app (Expo / React Native): Home, Gallery, Social and Settings tabs, the player's profile behind their picture at the top right, plus the room screen. |
 | `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app icon set. |
 
 ## The games
@@ -83,7 +83,7 @@ phone must be on the same network as this computer. In development the app finds
 the computer running the bundler. For a hosted server set `EXPO_PUBLIC_API_URL` (and
 `EXPO_PUBLIC_WEB_URL` for the creator site link).
 
-The app opens as a guest straight away; Profile has "Save my account" to keep friends and scores.
+The app opens as a guest straight away; Profile (your picture, top right) has "Save my account" to keep friends and scores.
 
 Everything the app uses ships inside Expo Go, so no native build is needed while developing. For a
 standalone app use EAS Build, or `npm --prefix apps/mobile run build:ios` locally. The local build
@@ -114,6 +114,14 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   someone in a room you host puts them out of it. Profile has the list of blocked players.
 - **Report** a player or a level from the same places. Reports wait under Admin, Reports on the website,
   where an admin can remove the level, suspend the player, reset their name and picture, or close it.
+  Admins see the number of open reports beside the Admin link on every page.
+- **Report alerts.** Set `REPORT_WEBHOOK_URL` to a Slack or Discord incoming-webhook address and each new
+  report posts one line there: what was reported, the reason, and a link to the reports page. It never
+  says who sent the report. If the chat service is down the report is still saved.
+- **Name filter.** Usernames, display names, bios, link labels, level names, sprite names and tip notes are
+  refused when they contain an offensive word, including common disguises such as `sh1t` or `f.u.c.k`.
+  The word lists are at the top of `apps/server/src/words.ts`. Names that were saved before stay as they
+  are until changed.
 - **Delete** under Profile in the app, or at `/delete-account` on the website, which is the public page app
   stores ask for. It asks for the password and takes effect at once: profile, friends, scores, levels,
   sprites and the creator page go. Reports the person sent stay without their name. The only admin account
@@ -146,8 +154,8 @@ npm --prefix apps/mobile run typecheck
 ```
 
 `npm test` plays every game with computer players and checks determinism, state size, level
-validation and the generators, then the voice format, who in a room may hear whom, and blocking, reporting
-and account deletion. To look at a game without running anything:
+validation and the generators, then the voice format, who in a room may hear whom, blocking, reporting,
+account deletion, the name filter and report alerts. To look at a game without running anything:
 
 ```bash
 npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bot --at 60,600 --out shot.png
@@ -166,7 +174,9 @@ npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bo
 - Difficulty and level length were tuned against the computer players only. Play each game with people and adjust.
 - The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
   vibration, the microphone and how voices share the speaker with the game still need checking on real ones.
-- Reports only show up on the admin page; nobody is notified, so someone has to look there regularly.
-- Names, bios and level names are not checked against a list of banned words.
+- Set `REPORT_WEBHOOK_URL` so someone hears about a report when it is sent; without it, reports only show
+  on the website. The alert has only been checked against a stand-in, so send one test report after setting it.
+- The name filter is a short English word list. It will miss other languages and clever spellings, and
+  cannot see what is drawn in a level or a sprite, so reports still need watching.
 - Suspending a guest does not keep them out: the app can start over as a new guest.
 - A deleted account is still in any backup of `apps/server/data/` made before, until that backup is replaced.

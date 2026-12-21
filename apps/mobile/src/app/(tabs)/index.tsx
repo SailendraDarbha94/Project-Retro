@@ -9,8 +9,8 @@ import { useLoad } from '@/lib/hooks';
 import { createRoom, joinRoom } from '@/lib/play';
 import { useInbox, useSession } from '@/lib/session';
 import { C } from '@/lib/theme';
-import { Avatar, Btn, Card, Field, GameIcon, Loading, Note, Screen, Section, T, Tag } from '@/ui/kit';
-import { InviteRows } from '@/ui/parts';
+import { Btn, Card, Field, GameIcon, Loading, Note, Screen, Section, T, Tag } from '@/ui/kit';
+import { InviteRows, ProfileButton } from '@/ui/parts';
 
 const KIND_COLOR: Record<string, string> = { announcement: C.gold, promo: C.teal };
 
@@ -43,11 +43,7 @@ export default function Home() {
       title="Project Retro"
       refreshing={games.refreshing}
       onRefresh={refresh}
-      right={user ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.navigate('/profile')} hitSlop={8}>
-          <Avatar user={user} size={34} />
-        </Pressable>
-      ) : null}>
+      right={<ProfileButton />}>
       <Card accent={C.gold}>
         <T bold>Got a code from a friend?</T>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-end' }}>

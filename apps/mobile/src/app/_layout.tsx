@@ -52,7 +52,7 @@ export default function RootLayout() {
               <Stack.Screen name="room" options={{ gestureEnabled: false, animation: 'fade', autoHideHomeIndicator: true }} />
               <Stack.Screen name="game/[id]" />
               <Stack.Screen name="account" />
-              <Stack.Screen name="settings" />
+              <Stack.Screen name="profile" />
               <Stack.Screen name="blocked" />
               <Stack.Screen name="delete-account" />
               <Stack.Screen name="join/[code]" options={{ animation: 'none' }} />

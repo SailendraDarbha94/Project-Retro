@@ -156,11 +156,11 @@ export function Btn({ label, onPress, tone = 'gold', small, busy, disabled, styl
 }
 
 /** A square button holding one icon. */
-export function IconBtn({ icon, label, onPress }: { icon: 'back' | 'close' | 'gear' | 'more'; label: string; onPress: () => void }) {
+export function IconBtn({ icon, label, onPress }: { icon: 'back' | 'close' | 'more'; label: string; onPress: () => void }) {
   const s = useStyles();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPressIn={() => feel('tap')} onPress={onPress} hitSlop={12} style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: C.bg3 }]}>
-      <Icon name={icon} px={icon === 'gear' || icon === 'more' ? 2 : 3} color={C.ink} />
+      <Icon name={icon} px={icon === 'more' ? 2 : 3} color={C.ink} />
     </Pressable>
   );
 }
