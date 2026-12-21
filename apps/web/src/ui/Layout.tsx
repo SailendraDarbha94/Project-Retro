@@ -1,10 +1,35 @@
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { api } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { PixelText } from './pixel.tsx';
+
+/** Fired by the admin page after it acts on something, so the count beside the Admin link keeps up. */
+export const REPORTS_CHANGED = 'reports-changed';
+
+/** How many reports wait for an admin: asked on every page change, once a minute, and after an admin acts. */
+function useOpenReports(isAdmin: boolean, path: string): number {
+  const [open, setOpen] = useState(0);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let live = true;
+    const load = () => void api<{ open: number }>('/admin/reports/count').then((r) => live && setOpen(r.open), () => {});
+    load();
+    const timer = setInterval(load, 60_000);
+    window.addEventListener(REPORTS_CHANGED, load);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener(REPORTS_CHANGED, load);
+    };
+  }, [isAdmin, path]);
+  return isAdmin ? open : 0;
+}
 
 export function Layout() {
   const { user, signOut } = useAuth();
   const loc = useLocation();
+  const reports = useOpenReports(!!user?.isAdmin, loc.pathname);
   // The level editor fills the window, so it gets no footer.
   const full = loc.pathname.startsWith('/studio/level/');
   return (
@@ -18,7 +43,11 @@ export function Layout() {
             <NavLink to="/levels">Levels</NavLink>
             <NavLink to="/studio" end>Studio</NavLink>
             {user && !user.isGuest && <NavLink to="/studio/sprites">Sprites</NavLink>}
-            {user?.isAdmin && <NavLink to="/admin">Admin</NavLink>}
+            {user?.isAdmin && (
+              <NavLink to={reports ? '/admin?tab=reports' : '/admin'}>
+                Admin{reports ? <span className="count" title={`${reports} open ${reports === 1 ? 'report' : 'reports'}`}><span className="sr">, </span>{reports}<span className="sr"> open {reports === 1 ? 'report' : 'reports'}</span></span> : null}
+              </NavLink>
+            )}
           </nav>
           {user && !user.isGuest ? (
             <div className="who">

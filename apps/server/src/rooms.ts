@@ -11,6 +11,7 @@ import {
 } from '@retro/engine';
 import { now, one, run } from './db.ts';
 import { blockedPairs, hasBlocked, pairKey } from './safety.ts';
+import { safeName } from './words.ts';
 
 const MAX_MEMBERS = 4;
 /** An empty room is kept this long so dropped players can come back. */
@@ -454,7 +455,8 @@ function onMessage(conn: Conn, msg: C2S, deps: RoomDeps): void {
       conn.user = { id: u.id, name: u.name.toUpperCase().slice(0, 14), guest: false };
     } else {
       if (!deps.allowGuests) return send(conn, { y: 'err', msg: 'SIGN IN TO PLAY.', fatal: true });
-      const name = String(msg.guest ?? 'PLAYER').replace(/[^\w \-!?.]/g, '').trim().toUpperCase().slice(0, 14) || 'PLAYER';
+      const typed = String(msg.guest ?? 'PLAYER').replace(/[^\w \-!?.]/g, '').trim().toUpperCase().slice(0, 14) || 'PLAYER';
+      const name = safeName(typed, 'PLAYER');
       const gid = String(msg.gid ?? '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 16) || Math.random().toString(36).slice(2, 12);
       // The colon keeps these apart from account ids, which never contain one.
       conn.user = { id: `guest:${gid}`, name, guest: true };

@@ -13,6 +13,8 @@ export const env = {
   webOrigin: process.env.WEB_ORIGIN || 'http://localhost:5173',
   allowGuests: process.env.ALLOW_GUESTS !== '0',
   anthropicKey: process.env.ANTHROPIC_API_KEY || '',
+  /** Where to post a line about each new report, such as a Slack or Discord incoming webhook. Empty for none. */
+  reportWebhook: (process.env.REPORT_WEBHOOK_URL || '').trim(),
   paypal: {
     env: process.env.PAYPAL_ENV === 'live' ? 'live' : 'sandbox',
     clientId: process.env.PAYPAL_CLIENT_ID || '',

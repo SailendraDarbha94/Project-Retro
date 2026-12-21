@@ -7,8 +7,10 @@ import { all, now, one, run } from './db.ts';
 import { env } from './env.ts';
 import { amountText, captureOrder, createOrder, paypalEnabled } from './paypal.ts';
 import { blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
+import { reportAlert } from './alerts.ts';
 import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
+import { clean, safeName } from './words.ts';
 
 export const api = Router();
 
@@ -20,7 +22,7 @@ const ip = (req: Request) => req.ip ?? 'unknown';
 function checkUsername(v: unknown): string {
   const s = str(v, 'Username', 20, 3);
   if (!/^[a-zA-Z0-9_]+$/.test(s)) throw bad('Username may use letters, numbers and underscores only');
-  return s;
+  return clean(s, 'username');
 }
 
 function newSession(userId: string): string {
@@ -39,7 +41,7 @@ api.post('/auth/register', wrap((req, res) => {
   rateLimit(`reg:${ip(req)}`, 10, 60_000);
   const username = checkUsername(req.body.username);
   const password = str(req.body.password, 'Password', 200, 8);
-  const display = optStr(req.body.displayName, 'Display name', 24) || username;
+  const display = clean(optStr(req.body.displayName, 'Display name', 24) || username);
   if (one('SELECT 1 FROM users WHERE username = ?', username)) throw bad('That username is taken.');
   const id = newId();
   run('INSERT INTO users (id, username, pass_hash, display_name, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
@@ -98,19 +100,26 @@ api.patch('/me', wrap((req, res) => {
   const b = req.body ?? {};
   const display = optStr(b.displayName, 'Display name', 24);
   const bio = optStr(b.bio, 'Bio', 280);
+  // Only what is being changed is checked, so an older name does not get in the way of saving something else.
   if (display !== undefined) {
     if (!display) throw bad('Display name is required');
+    if (display !== me.display_name) clean(display);
     run('UPDATE users SET display_name = ? WHERE id = ?', display, me.id);
   }
-  if (bio !== undefined) run('UPDATE users SET bio = ? WHERE id = ?', bio, me.id);
+  if (bio !== undefined) {
+    if (bio !== me.bio) clean(bio, 'bio');
+    run('UPDATE users SET bio = ? WHERE id = ?', bio, me.id);
+  }
   if (b.accent !== undefined) {
     if (!isColor(b.accent)) throw bad('Accent must be a colour like #f2c14e');
     run('UPDATE users SET accent = ? WHERE id = ?', b.accent.toLowerCase(), me.id);
   }
   if (b.links !== undefined) {
     if (!Array.isArray(b.links) || b.links.length > 6) throw bad('Up to six links');
+    const had = new Set((JSON.parse(me.links || '[]') as { label: string }[]).map((l) => l.label));
     const links = b.links.map((l: any) => {
       const label = str(l?.label, 'Link label', 30);
+      if (!had.has(label)) clean(label, 'link label');
       const url = str(l?.url, 'Link URL', 200);
       if (!/^https?:\/\//i.test(url)) throw bad('Links must start with http:// or https://');
       return { label, url };
@@ -339,17 +348,19 @@ api.delete('/blocks/:userId', wrap((req, res) => {
 }));
 
 /** Reports go to the moderators, who see them on the website's admin page. */
-function sendReport(req: Request, about: { levelId: number } | { user: UserRow }): void {
+function sendReport(req: Request, about: { level: { id: number; name: string } } | { user: UserRow }): void {
   const me = auth(req);
   rateLimit(`rep:${me.id}`, 10, 60_000);
   rateLimit(`repday:${me.id}`, 40, 86_400_000);
   const reason = str(req.body.reason, 'Reason', 300);
-  if ('levelId' in about) {
-    run('INSERT INTO reports (level_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?)', about.levelId, me.id, reason, now());
+  if ('level' in about) {
+    run('INSERT INTO reports (level_id, reporter_id, reason, created_at) VALUES (?, ?, ?, ?)', about.level.id, me.id, reason, now());
+    reportAlert(`the level "${about.level.name}"`, reason);
   } else {
     if (about.user.id === me.id) throw bad('That is you.');
     // The name as it was when reported, in case it is changed before anyone looks.
     run('INSERT INTO reports (user_id, reporter_id, reason, seen_name, created_at) VALUES (?, ?, ?, ?, ?)', about.user.id, me.id, reason, about.user.display_name, now());
+    reportAlert(`the player @${about.user.username}`, reason);
   }
 }
 
@@ -451,7 +462,7 @@ function readLevel(body: any): { game: GameDef; level: LevelData } {
   if (JSON.stringify(lv).length > 200_000) throw bad('Level is too large');
   const level: LevelData = {
     game: game.id,
-    name: str(lv.name, 'Level name', 40),
+    name: clean(str(lv.name, 'Level name', 40), 'level name'),
     w: int(lv.w, 'Width', 1, 600),
     h: int(lv.h, 'Height', 1, 600),
     tiles: lv.tiles,
@@ -552,6 +563,7 @@ api.post('/levels/:id/publish', wrap((req, res) => {
   if (!game) throw bad('Unknown game');
   const errors = validateLevel(game, JSON.parse(row.data));
   if (errors.length) return res.status(400).json({ error: `Fix these before publishing: ${errors.join('; ')}`, errors });
+  clean(row.name, 'level name');
   run("UPDATE levels SET status = 'published', updated_at = ? WHERE id = ?", now(), row.id);
   run('UPDATE users SET is_creator = 1 WHERE id = ?', me.id);
   res.json({ ok: true });
@@ -581,9 +593,9 @@ api.post('/levels/:id/like', wrap((req, res) => {
 
 api.post('/levels/:id/report', wrap((req, res) => {
   auth(req);
-  const id = Number(req.params.id) || 0;
-  if (!one("SELECT 1 FROM levels WHERE id = ? AND status = 'published'", id)) throw new HttpError(404, 'Level not found.');
-  sendReport(req, { levelId: id });
+  const level = one<{ id: number; name: string }>("SELECT id, name FROM levels WHERE id = ? AND status = 'published'", Number(req.params.id) || 0);
+  if (!level) throw new HttpError(404, 'Level not found.');
+  sendReport(req, { level });
   res.json({ ok: true });
 }));
 
@@ -716,7 +728,7 @@ api.post('/assets', wrap((req, res) => {
   if (n >= 500) throw bad('You have reached the limit of 500 sprites.');
   const sprite = cleanSprite(req.body.sprite);
   const r = run('INSERT INTO assets (creator_id, name, data, is_public, created_at) VALUES (?, ?, ?, ?, ?)',
-    me.id, str(req.body.name, 'Name', 40), JSON.stringify(sprite), req.body.isPublic ? 1 : 0, now());
+    me.id, clean(str(req.body.name, 'Name', 40), 'sprite name'), JSON.stringify(sprite), req.body.isPublic ? 1 : 0, now());
   res.json({ id: r.id });
 }));
 
@@ -725,7 +737,7 @@ api.put('/assets/:id', wrap((req, res) => {
   const a = one<AssetRow>('SELECT * FROM assets WHERE id = ?', Number(req.params.id) || 0);
   if (!a || a.creator_id !== me.id) throw new HttpError(404, 'Sprite not found.');
   const sprite = cleanSprite(req.body.sprite);
-  run('UPDATE assets SET name = ?, data = ?, is_public = ?, created_at = ? WHERE id = ?', str(req.body.name, 'Name', 40), JSON.stringify(sprite), req.body.isPublic ? 1 : 0, now(), a.id);
+  run('UPDATE assets SET name = ?, data = ?, is_public = ?, created_at = ? WHERE id = ?', clean(str(req.body.name, 'Name', 40), 'sprite name'), JSON.stringify(sprite), req.body.isPublic ? 1 : 0, now(), a.id);
   res.json({ ok: true });
 }));
 
@@ -769,7 +781,7 @@ api.post('/ai/level', wrap(async (req, res) => {
   const prompt = str(req.body.prompt, 'Description', 600, 3);
   const difficulty = req.body.difficulty === undefined ? 2 : int(req.body.difficulty, 'Difficulty', 1, 5);
   const r = await aiLevel(game, prompt, difficulty);
-  res.json({ level: r.value, source: r.source, note: r.note ?? null });
+  res.json({ level: { ...r.value, name: safeName(r.value.name, 'New level') }, source: r.source, note: r.note ?? null });
 }));
 
 api.post('/ai/sprite', wrap(async (req, res) => {
@@ -778,7 +790,7 @@ api.post('/ai/sprite', wrap(async (req, res) => {
   const w = req.body.w === undefined ? 16 : int(req.body.w, 'Width', 4, 32);
   const h = req.body.h === undefined ? 16 : int(req.body.h, 'Height', 4, 32);
   const r = await aiSprite(prompt, w, h);
-  res.json({ name: r.value.name, sprite: r.value.sprite, source: r.source, note: r.note ?? null });
+  res.json({ name: safeName(r.value.name, 'Sprite'), sprite: r.value.sprite, source: r.source, note: r.note ?? null });
 }));
 
 // ---------------------------------------------------------------- tips (PayPal)
@@ -819,7 +831,7 @@ api.post('/tips', wrap(async (req, res) => {
   if (!creator.paypal_email || (me && hasBlocked(creator.id, me.id))) throw bad('This creator has not turned on tips.');
   if (me && me.id === creator.id) throw bad('You cannot tip yourself.');
   const amount = int(req.body.amountCents, 'Amount', TIP_MIN, TIP_MAX);
-  const note = optStr(req.body.note, 'Note', 140) ?? '';
+  const note = clean(optStr(req.body.note, 'Note', 140) ?? '', 'note');
   const ref = newId(12);
   const order = await createOrder({
     ref,
@@ -971,6 +983,12 @@ api.get('/admin/reports', wrap((req, res) => {
       user: r.user_id === null ? null : { ...personCard(getUser(r.user_id)), seenName: r.seen_name },
     })),
   });
+}));
+
+/** For the count beside the Admin link, which every page asks for. */
+api.get('/admin/reports/count', wrap((req, res) => {
+  admin(req);
+  res.json({ open: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'")!.n });
 }));
 
 api.patch('/admin/reports/:id', wrap((req, res) => {
