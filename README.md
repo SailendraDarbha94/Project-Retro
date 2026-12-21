@@ -12,7 +12,7 @@ creators, and one shared rules engine so every device runs exactly the same game
 | `packages/runtime` | The play screen: a canvas page with touch controls for a phone held either way, lobby, results, sound and voices. The phone app shows it in a web view; the level editor uses it for test play. |
 | `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators, PayPal tips, admin API. SQLite file database, no external services needed. |
 | `apps/web` | Creator website: level editor, pixel sprite editor, AI generators, creator pages with tips, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
-| `apps/mobile` | The player app (Expo / React Native): Home, Profile, Gallery and Social tabs, settings, plus the room screen. |
+| `apps/mobile` | The player app (Expo / React Native): Home, Gallery, Social and Settings tabs, the player's profile behind their picture at the top right, plus the room screen. |
 | `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app icon set. |
 
 ## The games
@@ -83,7 +83,7 @@ phone must be on the same network as this computer. In development the app finds
 the computer running the bundler. For a hosted server set `EXPO_PUBLIC_API_URL` (and
 `EXPO_PUBLIC_WEB_URL` for the creator site link).
 
-The app opens as a guest straight away; Profile has "Save my account" to keep friends and scores.
+The app opens as a guest straight away; Profile (your picture, top right) has "Save my account" to keep friends and scores.
 
 Everything the app uses ships inside Expo Go, so no native build is needed while developing. For a
 standalone app use EAS Build, or `npm --prefix apps/mobile run build:ios` locally. The local build

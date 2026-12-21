@@ -17,6 +17,17 @@ export function players(g: Pick<Game, 'minPlayers' | 'maxPlayers' | 'coop'>): st
   return `${n} players, ${g.coop ? 'co-op' : 'versus'}`;
 }
 
+/** The player's own picture, at the top right of every tab. Opens their profile. */
+export function ProfileButton() {
+  const { user } = useSession();
+  if (!user) return null;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPressIn={() => feel('tap')} onPress={() => router.navigate('/profile')} hitSlop={10} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+      <Avatar user={user} size={34} />
+    </Pressable>
+  );
+}
+
 /** Game invites from friends, with join and dismiss. Shown on Home and Social. */
 export function InviteRows({ invites }: { invites: Invite[] }) {
   const inbox = useInbox();

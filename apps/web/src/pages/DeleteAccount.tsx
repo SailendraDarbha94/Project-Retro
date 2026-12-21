@@ -52,7 +52,7 @@ export function DeleteAccount() {
             ) : (
               <>
                 <Link className="btn" to="/login?next=%2Fdelete-account">Sign in to delete your account</Link>
-                <p className="dim small" style={{ margin: 0 }}>In the app: open Profile, then Delete my account. That is also the way to delete a guest profile, which has no password.</p>
+                <p className="dim small" style={{ margin: 0 }}>In the app: tap your picture at the top right, then Delete my account. That is also the way to delete a guest profile, which has no password.</p>
               </>
             )}
           </>

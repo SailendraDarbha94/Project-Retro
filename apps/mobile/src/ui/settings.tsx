@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import type { ReactNode } from 'react';
 import { Alert, Linking } from 'react-native';
 
 import { API } from '@/lib/api';
@@ -6,8 +7,8 @@ import { useMicPermission } from '@/lib/mic';
 import { DEFAULTS, setSettings, useSettings } from '@/lib/settings';
 import { Btn, Card, Label, Level, Screen, Section, Segmented, T, Toggle } from './kit';
 
-/** The settings, shown as a screen from Profile and as a sheet over a room. Every change applies at once. */
-export function SettingsView({ onBack }: { onBack: () => void }) {
+/** The settings, shown as a tab and as a sheet over a room. Every change applies at once. */
+export function SettingsView({ onBack, right }: { onBack?: () => void; right?: ReactNode }) {
   const set = useSettings();
   const mic = useMicPermission();
 
@@ -18,7 +19,7 @@ export function SettingsView({ onBack }: { onBack: () => void }) {
     ]);
 
   return (
-    <Screen title="Settings" onBack={onBack}>
+    <Screen title="Settings" onBack={onBack} right={right}>
       <Section title="Look">
         <Card>
           <Segmented value={set.look} onChange={(look) => setSettings({ look })} options={[['pixel', 'Pixel'], ['smooth', 'Smooth']]} />

@@ -8,7 +8,7 @@ import { joinRoom } from '@/lib/play';
 import { useInbox, useSession } from '@/lib/session';
 import { C, useLook } from '@/lib/theme';
 import { Avatar, Btn, Card, Chips, Field, IconBtn, Line, Loading, Note, Screen, Section, Segmented, T, row } from '@/ui/kit';
-import { InviteRows } from '@/ui/parts';
+import { InviteRows, ProfileButton } from '@/ui/parts';
 import { aboutPerson, useSafety } from '@/ui/safety';
 
 type Tab = 'friends' | 'leaderboard';
@@ -241,7 +241,7 @@ export default function Social() {
     setRefreshing(false);
   };
   return (
-    <Screen title="Social" refreshing={refreshing} onRefresh={tab === 'friends' ? pull : undefined}>
+    <Screen title="Social" right={<ProfileButton />} refreshing={refreshing} onRefresh={tab === 'friends' ? pull : undefined}>
       <Segmented value={tab} onChange={setTab} options={[['friends', 'Friends'], ['leaderboard', 'Leaderboard']]} />
       {tab === 'friends' ? <Friends /> : <Leaderboard />}
     </Screen>
