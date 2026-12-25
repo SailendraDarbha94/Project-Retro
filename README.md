@@ -88,6 +88,11 @@ the computer running the bundler. For a hosted server set `EXPO_PUBLIC_API_URL` 
 
 The app opens as a guest straight away; Profile (your picture, top right) has "Save my account" to keep friends and scores.
 
+A saved account can change its password under Profile in the app, or on the creator site under Profile
+(`/studio/profile`). It asks for the current password and signs the account out everywhere else, so other
+phones and browsers need the new one. A phone that is in a room at that moment plays on with the connection
+it has and is turned away the next time it connects.
+
 Everything the app uses ships inside Expo Go, so no native build is needed while developing. For a
 standalone app use EAS Build, or `npm --prefix apps/mobile run build:ios` locally. The local build
 needs a newer Xcode than 26.2: with Swift 6.2.3 it stops in `expo-modules-jsi` (Expo SDK 58) with
@@ -158,9 +163,9 @@ npm --prefix apps/mobile run typecheck
 
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation and the generators, then the voice format, who in a room may hear whom, blocking, reporting,
-account deletion, the name filter and report alerts, and what hosting relies on: the health check, the
-website's pages beside the API, the start check, backups, the first admin and stopping. To look at a game
-without running anything:
+account deletion, changing a password, the name filter and report alerts, and what hosting relies on: the
+health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
+To look at a game without running anything:
 
 ```bash
 npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bot --at 60,600 --out shot.png
@@ -315,3 +320,6 @@ EXPO_PUBLIC_WEB_URL=https://retro.example.com
 - The name filter is a short English word list. It will miss other languages and clever spellings, and
   cannot see what is drawn in a level or a sprite, so reports still need watching.
 - Suspending a guest does not keep them out: the app can start over as a new guest.
+- A forgotten password cannot be recovered. Accounts have no email address and nobody, an admin included,
+  can reset one, so that waits until an email service is added. Until then a player who forgets theirs has
+  to start a new account.

@@ -54,6 +54,7 @@ export default function RootLayout() {
               <Stack.Screen name="account" />
               <Stack.Screen name="profile" />
               <Stack.Screen name="blocked" />
+              <Stack.Screen name="change-password" />
               <Stack.Screen name="delete-account" />
               <Stack.Screen name="join/[code]" options={{ animation: 'none' }} />
             </Stack>
