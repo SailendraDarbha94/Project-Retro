@@ -2,9 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errText } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { SupportEmail } from '../ui/legal.tsx';
 import { PixelText } from '../ui/pixel.tsx';
 
-/** Open to everyone, because app stores ask for a public page that explains how to delete an account. */
+/**
+ * Open to everyone, because app stores ask for a public page where an account can be deleted without
+ * going back to the app. An account signs in and deletes itself here. A guest profile has no password to
+ * sign in with, so the page also gives the address to write to, and an admin then deletes it under Admin, Users.
+ */
 export function DeleteAccount() {
   const { user, signOut } = useAuth();
   const [password, setPassword] = useState('');
@@ -52,9 +57,18 @@ export function DeleteAccount() {
             ) : (
               <>
                 <Link className="btn" to="/login?next=%2Fdelete-account">Sign in to delete your account</Link>
-                <p className="dim small" style={{ margin: 0 }}>In the app: tap your picture at the top right, then Delete my account. That is also the way to delete a guest profile, which has no password.</p>
+                <p className="dim small" style={{ margin: 0 }}>In the app: tap your picture at the top right, then Delete my account. For a guest profile the button reads Delete this profile.</p>
               </>
             )}
+            <div className="notice by-mail">
+              <b>A guest profile, or you cannot sign in?</b>
+              <p>
+                A guest profile has no password, so you cannot sign in to it here. Write to <SupportEmail /> and we will delete it for you. Tell us
+                its name: the one that starts with @ under your picture in the app, for example @player_123456.
+              </p>
+              <p>The same address is for an account whose password you have lost.</p>
+              <p className="dim small">We write back when it is done. We may ask a question first, to be sure the profile is yours.</p>
+            </div>
           </>
         )}
       </div>

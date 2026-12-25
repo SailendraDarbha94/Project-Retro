@@ -98,6 +98,8 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 13px; cur
 .notice.warn { border-color: var(--gold); }
 .notice.bad { border-color: var(--coral); }
 .notice.good { border-color: var(--green); }
+.notice.by-mail p { margin: 6px 0 0; }
+.notice.by-mail a { text-decoration: underline; overflow-wrap: anywhere; }
 
 /* ---------- cards */
 .card { background: var(--bg2); border: 2px solid #000; box-shadow: 4px 4px 0 #0009, inset 0 0 0 2px var(--line); padding: 18px; }
@@ -175,7 +177,7 @@ table.tbl td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical
 .doc a { text-decoration: underline; }
 .doc > :last-child { margin-bottom: 0; }
 .doc .lead { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
-.doc .unset { color: var(--coral); font-weight: 700; }
+.unset { color: var(--coral); font-weight: 700; }
 .notice.draft { border-width: 3px; font-size: 14px; margin: 14px 0 18px; }
 .notice.draft b { color: var(--gold); text-transform: uppercase; letter-spacing: 0.04em; }
 @media (max-width: 560px) { .doc { margin: 24px auto; padding: 18px 16px; } }
