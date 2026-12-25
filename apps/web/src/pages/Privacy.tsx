@@ -1,0 +1,151 @@
+import { Link } from 'react-router-dom';
+import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.tsx';
+
+/**
+ * Open to everyone: app stores ask for a public privacy policy. Each statement here describes what the
+ * server and the apps do today, so a change to what is stored, sent on or deleted needs a change here too.
+ */
+export function Privacy() {
+  return (
+    <LegalPage title="PRIVACY POLICY" dated>
+      <p>
+        This policy says what Project Retro stores about you, why, who else gets to see it and how to have it deleted. Project Retro is the
+        phone app, this website and the game server behind them. It is run by <OperatorName /> (&quot;we&quot;).
+      </p>
+
+      <h2>In short</h2>
+      <ul>
+        <li>An account is a username and a password. We do not ask for your real name or a phone number, and for an email address only if you choose to receive tips as a creator.</li>
+        <li>Voice chat is passed on live to the people in your room. It is never recorded or stored.</li>
+        <li>There are no ads, and no analytics or tracking tools, in the app or on this website.</li>
+        <li>You can delete your account yourself at any time, and it is gone at once.</li>
+      </ul>
+
+      <h2>What we store, and why</h2>
+      <h3>Your profile</h3>
+      <ul>
+        <li>Your username, and your password in a scrambled form that cannot be turned back into the password. These sign you in.</li>
+        <li>Your display name and colour and, if you add them, a picture you drew, a short text about yourself and up to six links. These are what other players see of you.</li>
+        <li>When the profile was made and when you were last active. The second is how friends can tell that you are online.</li>
+        <li>Whether the profile is a guest, a creator or an admin, and whether it is suspended.</li>
+      </ul>
+      <h3>Playing</h3>
+      <ul>
+        <li>Your friends and friend requests, game invites sent by you or to you, and the players you have blocked.</li>
+        <li>For each match you finish on a built-in or community level: the game and level, your score, how many played, whether you won, and when. This fills the leaderboards and your best scores.</li>
+        <li>The games you starred and the community levels you liked.</li>
+      </ul>
+      <h3>Making things</h3>
+      <ul>
+        <li>The levels and sprites you make on this website, as drafts or published, with their names and how often each level was played and liked.</li>
+      </ul>
+      <h3>Reports</h3>
+      <ul>
+        <li>A report holds who or what was reported, the reason given, when, the account that sent it and, for a report about a player, the name that player was showing at the time.</li>
+        <li>Only moderators see reports, including who sent them. The person reported is not told who it was.</li>
+      </ul>
+      <h3>Tips</h3>
+      <ul>
+        <li>If you are a creator and turn on tips: the PayPal email address you enter. It is never shown publicly. It is passed to PayPal with each tip so that the money reaches you.</li>
+        <li>For each tip that is started: the amount and currency, PayPal&apos;s reference for the payment, whether it went through, when, the creator it is for, the note if one was written, and the supporter&apos;s account if they were signed in. The creator sees the amount, the note and the supporter&apos;s display name, or &quot;A supporter&quot; if they were not signed in.</li>
+        <li>We never receive card or bank details. Those stay with PayPal.</li>
+      </ul>
+      <h3>Keeping you signed in and the server safe</h3>
+      <ul>
+        <li>A random sign-in key for each device you sign in on, kept on our server and on that device. It is removed when you sign out, and when the account is suspended or deleted.</li>
+        <li>Like any online service, our server sees the internet address (IP address) your device connects from. Our software holds it in memory for about ten minutes at most, to slow down floods of repeated attempts such as password guessing. It does not save it.</li>
+        <li>When something goes wrong, the server writes a short technical note about the fault to its log.</li>
+      </ul>
+
+      <h2>What we never store</h2>
+      <ul>
+        <li><b>Your voice.</b> While your talk button is on, your phone sends what you say to our server, which passes it straight on to the other people in your room who have voices switched on. It is not recorded, saved or listened to. That is also why a report about voice chat depends on you describing what you heard.</li>
+        <li><b>The microphone when you are not talking.</b> It is on only while your talk button is on, and never while the app is in the background.</li>
+        <li><b>Who you are outside the game.</b> The app does not ask for your real name, phone number, age, contacts, photos or location, and it uses no advertising ID.</li>
+        <li><b>What you type into the AI generators.</b> It is passed on, as described below, and not kept by us.</li>
+        <li><b>Cookies.</b> This website sets none.</li>
+      </ul>
+
+      <h2>What stays on your device</h2>
+      <ul>
+        <li><b>In the app:</b> your sign-in key, in the phone&apos;s secure storage; your settings for the look, sound, voice chat, vibration, controls and rotation; and a list of up to twelve players you were last in a room with, so that you can still add, block or report them afterwards. The app erases that list when you delete your account in it.</li>
+        <li><b>On this website:</b> your sign-in key, in the browser&apos;s storage for this site. Signing out removes it.</li>
+        <li><b>On the play screen:</b> a random number, kept while the screen is open, so that a dropped connection can get its seat back.</li>
+      </ul>
+
+      <h2>Who else receives data</h2>
+      <ul>
+        <li><b>Other players and visitors.</b> Other players can see your username, display name, picture and colour: in rooms, in search, and on leaderboards next to your scores. Your page on this website is public. It also shows your text about yourself, your links, when you joined, your published levels and the sprites you shared. Friends, and anyone with a friend request waiting between you, can see whether you are online and which room you are in.</li>
+        <li><b>PayPal</b>, for tips only. When someone tips a creator, we send PayPal the creator&apos;s PayPal email address, display name and username, and the amount. The supporter then pays on PayPal&apos;s own pages, under PayPal&apos;s own privacy policy. We do not send PayPal the supporter&apos;s Project Retro name or their note.</li>
+        <li><b>An AI service</b>, for the generators only. When a creator asks for a level or a sprite from a description, the description they typed is sent to Claude, an AI service run by Anthropic, together with the rules of the game or the size of the sprite. Nothing about the account is sent, and Anthropic handles the description under its own terms. Where the AI service is not set up, a built-in generator answers instead and nothing leaves our server.</li>
+        <li><b>Our moderators&apos; chat.</b> When a report comes in, one line about it may be posted to a private Slack or Discord chat that our moderators use: the level&apos;s name or the player&apos;s username, the reason given, and a link to the reports page. It never says who sent the report.</li>
+        <li><b>Our hosting company.</b> The server and its database run on computers we rent. The company that runs them stores the data for us and can see the internet addresses that connect.</li>
+      </ul>
+      <p>We do not sell data about you, and we do not give it to advertisers. We may have to hand data over where the law requires it.</p>
+
+      <h2>How long we keep it</h2>
+      <ul>
+        <li><b>Your profile and everything attached to it:</b> until you delete your account. We do not remove profiles for being unused, and that includes guest profiles.</li>
+        <li><b>Sign-in keys:</b> until you sign out, or the account is suspended or deleted.</li>
+        <li><b>Game invites:</b> they stop showing after 30 minutes, or sooner if the room closes. The record itself goes when it is dismissed, when a newer invite from the same friend replaces it, or when either account is deleted.</li>
+        <li><b>Reports:</b> kept after they are closed, as a record for the moderators. A report is erased when the account or the level it is about is deleted.</li>
+        <li><b>Tips:</b> kept so that creators can see what they received, and erased when the creator&apos;s account is deleted.</li>
+        <li><b>A level that a moderator removed:</b> hidden, not erased. It is erased together with its creator&apos;s account.</li>
+        <li><b>Rooms and voice:</b> nothing is kept. A room lives only in the server&apos;s memory and is gone shortly after the last player leaves.</li>
+        <li><b>Backups:</b> a backup copy of the database made before you deleted something still contains it, until that backup is replaced by a newer one.</li>
+      </ul>
+
+      <h2>Deleting your account</h2>
+      <p>
+        In the app, tap your picture at the top right, then Delete my account. On this website, use the <Link to="/delete-account">delete account page</Link>.
+        You are asked for your password. A guest profile has none: delete it in the app, where the button reads Delete this profile.
+      </p>
+      <p>
+        It takes effect at once. Gone are your profile and everything attached to it: your name and picture, your page, your friends, scores,
+        invites, blocks, stars and likes, every level and sprite you made, including published ones, the list of tips you received, and any reports
+        about you.
+      </p>
+      <p>
+        Two things stay. Reports you sent are kept without your name on them. Tips you gave stay on the creator&apos;s list as an amount from
+        &quot;A supporter&quot;, with your note removed. Money already paid through PayPal is not affected, and PayPal keeps its own records.
+      </p>
+      <p>
+        If you cannot sign in, for example because you lost your password or the account is suspended, write to <SupportEmail /> and we will help
+        you have it deleted.
+      </p>
+
+      <h2>Guests</h2>
+      <p>
+        The app gives you a guest profile the first time it opens, so that you can play straight away. It has a made-up name such as
+        &quot;Player 1234&quot; and no password, and it is stored on our server like any other profile, so everything above applies to it. Save my
+        account turns it into an account with a username and password, and keeps its friends and scores.
+      </p>
+      <p>
+        A guest profile can only be reached from the phone it was made on. If you sign in to a different account on that phone, or the app&apos;s
+        data is lost, the guest profile stays on our server but can no longer be opened. To avoid leaving one behind, delete it first: tap your
+        picture at the top right, then Delete this profile.
+      </p>
+      <p>
+        Someone who joins a room without any profile gives only the name they type. It is held in memory while they are in the room and nothing is
+        saved. They can listen but not talk, and their scores are not kept.
+      </p>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li>See and change your profile in the app, behind your picture at the top right, and on this website under Studio.</li>
+        <li>Switch voice chat off in the app&apos;s settings, or refuse the microphone. You can then still listen.</li>
+        <li>Block a player, so that you no longer hear or find each other. The <Link to="/terms">terms</Link> say how.</li>
+        <li>Delete your account, as described above.</li>
+        <li>Ask us what we hold about you, or ask us to correct it, at <SupportEmail />. Depending on where you live, the law may give you further rights over your data. Write to the same address to use them.</li>
+      </ul>
+
+      <h2>Changes</h2>
+      <p>When this policy changes, the new text is put on this page and the date at the top changes with it.</p>
+
+      <h2>Contact</h2>
+      <p>
+        <OperatorName />, <LegalRegion />. Write to <SupportEmail />, or see the <Link to="/contact">contact page</Link>.
+      </p>
+    </LegalPage>
+  );
+}

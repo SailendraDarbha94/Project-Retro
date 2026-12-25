@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { errText } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { PixelText } from '../ui/pixel.tsx';
@@ -55,6 +55,12 @@ export function Login() {
           </label>
           {error && <p className="error small" role="alert">{error}</p>}
           <button className="btn block" disabled={busy}>{busy ? 'One moment...' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
+          {mode === 'new' && (
+            // Each opens in its own tab, so what was typed into the form is still there afterwards.
+            <p className="dim small" style={{ margin: 0 }}>
+              By creating an account you agree to the <Link to="/terms" target="_blank">terms</Link> and the <Link to="/privacy" target="_blank">privacy policy</Link>.
+            </p>
+          )}
         </form>
       </div>
     </div>
