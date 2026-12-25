@@ -80,6 +80,7 @@ export default function Profile() {
         ) : (
           <Card>
             <T>Signed in as @{user.username}.</T>
+            <Btn label="Change password" tone="ghost" onPress={() => router.push('/change-password')} />
             <Btn label="Sign out" tone="ghost" onPress={leave} />
           </Card>
         )}
