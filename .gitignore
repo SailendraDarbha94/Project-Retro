@@ -8,3 +8,7 @@ dist/
 apps/server/data/
 ios/
 android/
+# Database files and backups of them, wherever they are written. They hold accounts.
+*.db
+*.db-wal
+*.db-shm

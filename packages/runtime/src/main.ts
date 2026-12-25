@@ -290,6 +290,9 @@ function onMessage(msg: S2C): void {
       break;
     case 'err':
       if (msg.fatal) {
+        // The stay is over and the reason goes on screen. A server that is restarting closes the connection
+        // straight after saying so: leave the reason up rather than cover it with an attempt to reconnect.
+        closing = true;
         stopTalking();
         voices.clear();
         predictor = null;
