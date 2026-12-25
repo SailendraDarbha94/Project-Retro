@@ -11,7 +11,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import type { C2S, RoomState, S2C } from '@retro/engine';
 
 const { api } = await import('./api.ts');
-const { userForToken } = await import('./auth.ts');
+const { roomPlayer } = await import('./auth.ts');
 const { env } = await import('./env.ts');
 const { one, run } = await import('./db.ts');
 const { handleSocket } = await import('./rooms.ts');
@@ -127,13 +127,7 @@ export class FakeSocket extends EventEmitter {
 /** Connect and open a room, or join one by its code. */
 export function enter(who: Person | 'no account' = person(), code?: string, guestName = 'X'): FakeSocket {
   const ws = new FakeSocket();
-  handleSocket(ws as never, {
-    allowGuests: true,
-    userForToken: (t) => {
-      const u = userForToken(t);
-      return u && { id: u.id, name: u.display_name };
-    },
-  });
+  handleSocket(ws as never, { allowGuests: true, userForToken: roomPlayer });
   ws.say(who === 'no account' ? { y: 'hello', guest: guestName, gid: `g${++count}` } : { y: 'hello', token: who.token });
   ws.say(code ? { y: 'join', code } : { y: 'create' });
   return ws;

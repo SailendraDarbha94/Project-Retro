@@ -20,6 +20,8 @@ export interface UserRow {
   created_at: number;
   /** Where tips for this creator are paid. Private. */
   paypal_email: string;
+  /** When this profile agreed to the terms, or 0. */
+  terms_at: number;
 }
 
 function tokenOf(req: Request): string {
@@ -56,6 +58,19 @@ export function sessionToken(req: Request): string {
   return tokenOf(req);
 }
 
+/**
+ * Whether this profile has agreed to the terms. An account agrees when it is made: the forms say so
+ * under their button. A guest profile is made without a question, so that the app can open at once, and
+ * is asked the first time it wants to show or tell other players something of its own.
+ */
+export const agreedToTerms = (u: UserRow): boolean => !u.is_guest || u.terms_at > 0;
+
+/** The player behind a sign-in key as a room needs to know them, or null when the key is not known. */
+export function roomPlayer(token: string): { id: string; name: string; canTalk: boolean } | null {
+  const u = userForToken(token);
+  return u && { id: u.id, name: u.display_name, canTalk: agreedToTerms(u) };
+}
+
 function safeLinks(json: string): { label: string; url: string }[] {
   try {
     const v = JSON.parse(json);
@@ -90,5 +105,5 @@ export function privateUser(u: UserRow) {
   } catch {
     avatar = null;
   }
-  return { ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, avatar, paypalEmail: u.paypal_email };
+  return { ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, agreedToTerms: agreedToTerms(u), avatar, paypalEmail: u.paypal_email };
 }

@@ -9,6 +9,7 @@ import { useLoad } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { ACCENTS, C, useLook } from '@/lib/theme';
 import { Avatar, Btn, Card, Field, GameIcon, Label, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
+import { TermsSheet } from '@/ui/terms';
 
 export default function Profile() {
   const { user, update, signOut } = useSession();
@@ -18,6 +19,7 @@ export default function Profile() {
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const name = draft ?? user?.displayName ?? '';
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   if (!user) return <Screen title="Profile" onBack={back}><Loading /></Screen>;
@@ -33,6 +35,8 @@ export default function Profile() {
     }
     setSaving(false);
   };
+  // A guest has not been shown the terms yet. Other players see this name, so the terms come first.
+  const saveName = () => (user.agreedToTerms ? void save({ displayName: name.trim() }) : setAsking(true));
   const leave = () =>
     Alert.alert('Sign out?', 'This phone goes back to a fresh guest profile. Your account stays safe and you can sign in again any time.', [
       { text: 'Cancel', style: 'cancel' },
@@ -58,7 +62,7 @@ export default function Profile() {
           <View style={{ flex: 1 }}>
             <Field label="Name shown in rooms" value={name} onChangeText={setDraft} maxLength={24} autoCapitalize="words" returnKeyType="done" />
           </View>
-          <Btn label="Save" onPress={() => save({ displayName: name.trim() })} busy={saving} disabled={!name.trim() || name.trim() === user.displayName} />
+          <Btn label="Save" onPress={saveName} busy={saving} disabled={!name.trim() || name.trim() === user.displayName} />
         </View>
         <Label>Your colour</Label>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -110,6 +114,7 @@ export default function Profile() {
           <Btn label="Open the creator studio" tone="teal" onPress={() => void WebBrowser.openBrowserAsync(`${WEB}/studio`)} />
         </Card>
       </Section>
+      <TermsSheet about={asking ? 'name' : null} onClose={() => setAsking(false)} onAgreed={() => void save({ displayName: name.trim() })} />
     </Screen>
   );
 }

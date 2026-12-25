@@ -2,11 +2,11 @@
 import { Router, type Request } from 'express';
 import { GAMES, gameInfo, getGame, validateLevel, type GameDef, type LevelData } from '@retro/engine';
 import { aiConfigured, aiLevel, aiSprite } from './ai.ts';
-import { admin, auth, maybeAuth, privateUser, publicUser, sessionToken, type UserRow } from './auth.ts';
+import { admin, agreedToTerms, auth, maybeAuth, privateUser, publicUser, sessionToken, type UserRow } from './auth.ts';
 import { all, now, one, run, tx } from './db.ts';
 import { env } from './env.ts';
 import { amountText, captureOrder, createOrder, paypalEnabled } from './paypal.ts';
-import { blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
+import { agreedInRooms, blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
 import { reportAlert } from './alerts.ts';
 import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
@@ -37,6 +37,16 @@ function getUser(id: string): UserRow {
   return u;
 }
 
+/**
+ * For whatever puts a player's own words, pictures or levels in front of other people. A guest profile
+ * was made without being shown the terms, so it has to agree to them first. Rooms hold back its voice
+ * for the same reason. Playing, listening, adding friends, blocking and reporting are never held back.
+ */
+function mayPost(me: UserRow): UserRow {
+  if (!agreedToTerms(me)) throw new HttpError(403, 'Agree to the terms first.');
+  return me;
+}
+
 api.post('/auth/register', wrap((req, res) => {
   rateLimit(`reg:${ip(req)}`, 10, 60_000);
   const username = checkUsername(req.body.username);
@@ -44,8 +54,9 @@ api.post('/auth/register', wrap((req, res) => {
   const display = clean(optStr(req.body.displayName, 'Display name', 24) || username);
   if (one('SELECT 1 FROM users WHERE username = ?', username)) throw bad('That username is taken.');
   const id = newId();
-  run('INSERT INTO users (id, username, pass_hash, display_name, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)',
-    id, username, hashPassword(password), display, now(), now());
+  // The form says under its button that creating an account means agreeing to the terms.
+  run('INSERT INTO users (id, username, pass_hash, display_name, created_at, last_seen, terms_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    id, username, hashPassword(password), display, now(), now(), now());
   res.json({ token: newSession(id), user: privateUser(getUser(id)) });
 }));
 
@@ -59,7 +70,10 @@ api.post('/auth/login', wrap((req, res) => {
   res.json({ token: newSession(u.id), user: privateUser(u) });
 }));
 
-/** Instant account so a new player can start at once; they can set a name and password later. */
+/**
+ * Instant profile so a new player can start at once; they can set a name and password later. It has
+ * not agreed to the terms yet: see mayPost.
+ */
 api.post('/auth/guest', wrap((req, res) => {
   rateLimit(`guest:${ip(req)}`, 10, 60_000);
   const id = newId();
@@ -82,7 +96,20 @@ api.post('/auth/claim', wrap((req, res) => {
   const password = str(req.body.password, 'Password', 200, 8);
   if (one('SELECT 1 FROM users WHERE username = ? AND id != ?', username, me.id)) throw bad('That username is taken.');
   const display = me.display_name.startsWith('Player ') ? username : me.display_name;
-  run('UPDATE users SET username = ?, pass_hash = ?, display_name = ?, is_guest = 0 WHERE id = ?', username, hashPassword(password), display, me.id);
+  // Saving an account means agreeing to the terms, as its form says. A guest who agreed earlier keeps that date.
+  run('UPDATE users SET username = ?, pass_hash = ?, display_name = ?, is_guest = 0, terms_at = CASE WHEN terms_at = 0 THEN ? ELSE terms_at END WHERE id = ?',
+    username, hashPassword(password), display, now(), me.id);
+  res.json({ user: privateUser(getUser(me.id)) });
+}));
+
+/**
+ * Agree to the terms. The app asks a guest for this the first time they want to choose a name or talk
+ * in a room. Asking twice changes nothing: the first date stays.
+ */
+api.post('/me/terms', wrap((req, res) => {
+  const me = auth(req);
+  if (!me.terms_at) run('UPDATE users SET terms_at = ? WHERE id = ?', now(), me.id);
+  agreedInRooms(me.id);
   res.json({ user: privateUser(getUser(me.id)) });
 }));
 
@@ -100,6 +127,8 @@ api.patch('/me', wrap((req, res) => {
   const b = req.body ?? {};
   const display = optStr(b.displayName, 'Display name', 24);
   const bio = optStr(b.bio, 'Bio', 280);
+  // A colour says nothing; a name, a text, links and a picture do.
+  if (display !== undefined || bio !== undefined || b.links !== undefined || b.avatar !== undefined) mayPost(me);
   // Only what is being changed is checked, so an older name does not get in the way of saving something else.
   if (display !== undefined) {
     if (!display) throw bad('Display name is required');
@@ -275,6 +304,7 @@ function personCard(u: UserRow) {
   return { id: u.id, username: u.username, displayName: u.display_name, accent: u.accent, avatarUrl: `/api/users/${u.id}/avatar.png` };
 }
 
+/** For accepted friends only: it tells whether someone is online and which room they are in. */
 function friendCard(u: UserRow) {
   const room = roomOfUser(u.id);
   return {
@@ -295,7 +325,9 @@ api.get('/friends', wrap((req, res) => {
   const outgoing = all<UserRow>("SELECT u.* FROM friends f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? AND f.status = 'pending' ORDER BY f.created_at DESC", me.id);
   const cards = friends.map(friendCard).sort((a, b) => Number(b.online) - Number(a.online));
   const blocked = all<{ blocked_id: string }>('SELECT blocked_id FROM blocks WHERE user_id = ?', me.id).map((r) => r.blocked_id);
-  res.json({ friends: cards, incoming: incoming.map(friendCard), outgoing: outgoing.map(friendCard), blocked });
+  // A request that is still waiting shows who it is and nothing else. Otherwise asking anyone at all
+  // would be a way to see when they are online and to get the code of the room they are in.
+  res.json({ friends: cards, incoming: incoming.map(personCard), outgoing: outgoing.map(personCard), blocked });
 }));
 
 api.post('/friends/request', wrap((req, res) => {
@@ -564,7 +596,7 @@ api.get('/levels/:id', wrap((req, res) => {
 }));
 
 api.post('/levels', wrap((req, res) => {
-  const me = auth(req);
+  const me = mayPost(auth(req));
   rateLimit(`lvl:${me.id}`, 60, 60_000);
   const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM levels WHERE creator_id = ? AND status != 'removed'", me.id)!.n;
   if (n >= 500) throw bad('You have reached the limit of 500 levels.');
@@ -575,7 +607,8 @@ api.post('/levels', wrap((req, res) => {
 }));
 
 api.put('/levels/:id', wrap((req, res) => {
-  const { row } = ownLevel(req);
+  const { me, row } = ownLevel(req);
+  mayPost(me);
   const { game, level } = readLevel(req.body);
   if (game.id !== row.game) throw bad('A level cannot move to another game.');
   const errors = validateLevel(game, level);
@@ -587,6 +620,7 @@ api.put('/levels/:id', wrap((req, res) => {
 
 api.post('/levels/:id/publish', wrap((req, res) => {
   const { me, row } = ownLevel(req);
+  mayPost(me);
   const game = getGame(row.game);
   if (!game) throw bad('Unknown game');
   const errors = validateLevel(game, JSON.parse(row.data));
@@ -750,7 +784,7 @@ api.get('/assets', wrap((req, res) => {
 }));
 
 api.post('/assets', wrap((req, res) => {
-  const me = auth(req);
+  const me = mayPost(auth(req));
   rateLimit(`asset:${me.id}`, 60, 60_000);
   const n = one<{ n: number }>('SELECT COUNT(*) AS n FROM assets WHERE creator_id = ?', me.id)!.n;
   if (n >= 500) throw bad('You have reached the limit of 500 sprites.');
@@ -761,7 +795,7 @@ api.post('/assets', wrap((req, res) => {
 }));
 
 api.put('/assets/:id', wrap((req, res) => {
-  const me = auth(req);
+  const me = mayPost(auth(req));
   const a = one<AssetRow>('SELECT * FROM assets WHERE id = ?', Number(req.params.id) || 0);
   if (!a || a.creator_id !== me.id) throw new HttpError(404, 'Sprite not found.');
   const sprite = cleanSprite(req.body.sprite);

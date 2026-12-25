@@ -18,6 +18,7 @@ export function Terms() {
       <h2>Your account</h2>
       <ul>
         <li>The app starts you off as a guest. Saving an account takes a username and a password of at least eight characters.</li>
+        <li>A guest can play and listen at once. Before a guest chooses a name or talks in a room, the app asks them to agree to these terms.</li>
         <li>An account has no email address, so a forgotten password cannot be recovered. Keep yours somewhere safe.</li>
         <li>You can change your password in your profile, in the app and on this website. Every other device signed in to the account is then signed out.</li>
         <li>You are responsible for what is done with your account. Do not share your password, and do not use someone else&apos;s account.</li>
@@ -45,6 +46,7 @@ export function Terms() {
         <li>The rules for voice are the rules for everything else here: no insults, threats, slurs, sexual talk or bullying.</li>
         <li>You can silence everyone with the speaker button in a room, switch voice chat off in the app&apos;s settings, or block one player.</li>
         <li>Someone who is in a room without a profile can listen but not talk, because they could not be blocked or reported.</li>
+        <li>A guest who has not agreed to these terms yet can also listen but not talk. The app asks the first time they press the talk button.</li>
       </ul>
 
       <h2>What is not tolerated</h2>

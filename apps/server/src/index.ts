@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { GAMES } from '@retro/engine';
 import { createApp } from './app.ts';
-import { userForToken } from './auth.ts';
+import { roomPlayer } from './auth.ts';
 import { db } from './db.ts';
 import { env } from './env.ts';
 import { endAllRooms, handleSocket } from './rooms.ts';
@@ -18,13 +18,7 @@ server.on('upgrade', (req, socket, head) => {
   const path = new URL(req.url ?? '/', 'http://localhost').pathname;
   if (path !== '/ws' || stopping) return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) =>
-    handleSocket(ws, {
-      allowGuests: env.allowGuests,
-      userForToken: (token) => {
-        const u = userForToken(token);
-        return u ? { id: u.id, name: u.display_name } : null;
-      },
-    }),
+    handleSocket(ws, { allowGuests: env.allowGuests, userForToken: roomPlayer }),
   );
 });
 

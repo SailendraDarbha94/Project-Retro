@@ -27,7 +27,10 @@ const VOICE_BACKLOG_BYTES = 48_000;
 interface User {
   id: string;
   name: string;
+  /** Here without a profile, under a name they typed. */
   guest: boolean;
+  /** May speak in the room. See Room.voice for who may not. */
+  canTalk: boolean;
 }
 
 interface Conn {
@@ -391,11 +394,12 @@ class Room {
 
   /**
    * Voices are passed straight on to the others in the room. Nothing is recorded or kept.
-   * Someone playing without an account could not be blocked or reported, so they cannot speak either.
+   * Two kinds of player can listen but not speak. Someone without a profile could not be blocked or
+   * reported. A guest profile that has not agreed to the terms yet has not been told the rules for voice.
    */
   voice(conn: Conn, d: unknown): void {
     const m = this.members.find((x) => x.conn === conn);
-    if (!m || m.user.guest || !isVoiceFrame(d)) return;
+    if (!m || !m.user.canTalk || !isVoiceFrame(d)) return;
     const t = Date.now();
     conn.voiceLeft = Math.min(VOICE_BURST, conn.voiceLeft + (t - conn.voiceAt) * VOICE_REFILL_PER_MS);
     conn.voiceAt = t;
@@ -423,8 +427,8 @@ class Room {
 // ---------------------------------------------------------------- connections
 
 export interface RoomDeps {
-  /** Resolve a session token to a user, or null. */
-  userForToken(token: string): { id: string; name: string } | null;
+  /** Resolve a session token to a user, or null. `canTalk` is false for a guest profile that has not agreed to the terms. */
+  userForToken(token: string): { id: string; name: string; canTalk: boolean } | null;
   allowGuests: boolean;
 }
 
@@ -469,14 +473,14 @@ function onMessage(conn: Conn, msg: C2S, deps: RoomDeps): void {
     if (typeof msg.token === 'string' && msg.token) {
       const u = deps.userForToken(msg.token);
       if (!u) return send(conn, { y: 'err', msg: 'PLEASE SIGN IN AGAIN.', fatal: true });
-      conn.user = { id: u.id, name: u.name.toUpperCase().slice(0, 14), guest: false };
+      conn.user = { id: u.id, name: u.name.toUpperCase().slice(0, 14), guest: false, canTalk: u.canTalk };
     } else {
       if (!deps.allowGuests) return send(conn, { y: 'err', msg: 'SIGN IN TO PLAY.', fatal: true });
       const typed = String(msg.guest ?? 'PLAYER').replace(/[^\w \-!?.]/g, '').trim().toUpperCase().slice(0, 14) || 'PLAYER';
       const name = safeName(typed, 'PLAYER');
       const gid = String(msg.gid ?? '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 16) || Math.random().toString(36).slice(2, 12);
       // The colon keeps these apart from account ids, which never contain one.
-      conn.user = { id: `guest:${gid}`, name, guest: true };
+      conn.user = { id: `guest:${gid}`, name, guest: true, canTalk: false };
     }
     return send(conn, { y: 'welcome', id: conn.user.id, name: conn.user.name, guest: conn.user.guest });
   }
@@ -594,6 +598,13 @@ export function endAllRooms(why: string): number {
   // 1012 is the WebSocket code for a server that is restarting.
   for (const c of [...conns]) c.ws.close(1012, 'restarting');
   return told;
+}
+
+/** A guest profile has just agreed to the terms: it may talk at once, in the room it is already in. */
+export function agreedInRooms(userId: string): void {
+  for (const c of conns) if (c.user?.id === userId) c.user.canTalk = true;
+  // A seat keeps the player as they were when they sat down, which can be an older connection's copy.
+  for (const r of rooms.values()) for (const m of r.members) if (m.user.id === userId) m.user.canTalk = true;
 }
 
 /** The account is gone or suspended: take the person out of every room and stop them opening another. */

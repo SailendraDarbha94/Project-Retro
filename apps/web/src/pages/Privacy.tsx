@@ -28,6 +28,7 @@ export function Privacy() {
         <li>Your display name and colour and, if you add them, a picture you drew, a short text about yourself and up to six links. These are what other players see of you.</li>
         <li>When the profile was made and when you were last active. The second is how friends can tell that you are online.</li>
         <li>Whether the profile is a guest, a creator or an admin, and whether it is suspended.</li>
+        <li>When you agreed to the <Link to="/terms">terms</Link>.</li>
       </ul>
       <h3>Playing</h3>
       <ul>
@@ -75,7 +76,7 @@ export function Privacy() {
 
       <h2>Who else receives data</h2>
       <ul>
-        <li><b>Other players and visitors.</b> Other players can see your username, display name, picture and colour: in rooms, in search, and on leaderboards next to your scores. Your page on this website is public. It also shows your text about yourself, your links, when you joined, your published levels and the sprites you shared. Friends, and anyone with a friend request waiting between you, can see whether you are online and which room you are in.</li>
+        <li><b>Other players and visitors.</b> Other players can see your username, display name, picture and colour: in rooms, in search, and on leaderboards next to your scores. Your page on this website is public. It also shows your text about yourself, your links, when you joined, your published levels and the sprites you shared. Your friends can see whether you are online and which room you are in. Someone whose friend request is still waiting cannot: until it is accepted, the request shows each of you only the other&apos;s username, display name, picture and colour.</li>
         <li><b>PayPal</b>, for tips only. When someone tips a creator, we send PayPal the creator&apos;s PayPal email address, display name and username, and the amount. The supporter then pays on PayPal&apos;s own pages, under PayPal&apos;s own privacy policy. We do not send PayPal the supporter&apos;s Project Retro name or their note.</li>
         <li><b>An AI service</b>, for the generators only. When a creator asks for a level or a sprite from a description, the description they typed is sent to Claude, an AI service run by Anthropic, together with the rules of the game or the size of the sprite. Nothing about the account is sent, and Anthropic handles the description under its own terms. Where the AI service is not set up, a built-in generator answers instead and nothing leaves our server.</li>
         <li><b>Our moderators&apos; chat.</b> When a report comes in, one line about it may be posted to a private Slack or Discord chat that our moderators use: the level&apos;s name or the player&apos;s username, the reason given, and a link to the reports page. It never says who sent the report.</li>
@@ -119,6 +120,10 @@ export function Privacy() {
         The app gives you a guest profile the first time it opens, so that you can play straight away. It has a made-up name such as
         &quot;Player 1234&quot; and no password, and it is stored on our server like any other profile, so everything above applies to it. Save my
         account turns it into an account with a username and password, and keeps its friends and scores.
+      </p>
+      <p>
+        A guest can play and listen at once. The first time a guest wants to change that name or talk in a room, the app asks them to agree to
+        the <Link to="/terms">terms</Link>. Until they have, our server keeps the made-up name and does not pass their voice on.
       </p>
       <p>
         A guest profile can only be reached from the phone it was made on. If you sign in to a different account on that phone, or the app&apos;s
