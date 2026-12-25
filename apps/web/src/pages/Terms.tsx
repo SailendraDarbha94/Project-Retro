@@ -19,6 +19,7 @@ export function Terms() {
       <ul>
         <li>The app starts you off as a guest. Saving an account takes a username and a password of at least eight characters.</li>
         <li>An account has no email address, so a forgotten password cannot be recovered. Keep yours somewhere safe.</li>
+        <li>You can change your password in your profile, in the app and on this website. Every other device signed in to the account is then signed out.</li>
         <li>You are responsible for what is done with your account. Do not share your password, and do not use someone else&apos;s account.</li>
         <li>You can <Link to="/delete-account">delete your account</Link> at any time.</li>
       </ul>

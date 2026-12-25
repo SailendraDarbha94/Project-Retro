@@ -52,7 +52,7 @@ export function Privacy() {
       </ul>
       <h3>Keeping you signed in and the server safe</h3>
       <ul>
-        <li>A random sign-in key for each device you sign in on, kept on our server and on that device. It is removed when you sign out, and when the account is suspended or deleted.</li>
+        <li>A random sign-in key for each device you sign in on, kept on our server and on that device. It is removed when you sign out, and when the account is suspended or deleted. Changing your password removes the keys of every other device and keeps the one on the device you changed it on.</li>
         <li>Like any online service, our server sees the internet address (IP address) your device connects from. Our software holds it in memory for about ten minutes at most, to slow down floods of repeated attempts such as password guessing. It does not save it.</li>
         <li>When something goes wrong, the server writes a short technical note about the fault to its log.</li>
       </ul>
@@ -86,7 +86,7 @@ export function Privacy() {
       <h2>How long we keep it</h2>
       <ul>
         <li><b>Your profile and everything attached to it:</b> until you delete your account. We do not remove profiles for being unused, and that includes guest profiles.</li>
-        <li><b>Sign-in keys:</b> until you sign out, or the account is suspended or deleted.</li>
+        <li><b>Sign-in keys:</b> until you sign out, or the account is suspended or deleted. Changing your password ends the sign-ins on every other device.</li>
         <li><b>Game invites:</b> they stop showing after 30 minutes, or sooner if the room closes. The record itself goes when it is dismissed, when a newer invite from the same friend replaces it, or when either account is deleted.</li>
         <li><b>Reports:</b> kept after they are closed, as a record for the moderators. A report is erased when the account or the level it is about is deleted.</li>
         <li><b>Tips:</b> kept so that creators can see what they received, and erased when the creator&apos;s account is deleted.</li>
@@ -133,6 +133,7 @@ export function Privacy() {
       <h2>Your choices</h2>
       <ul>
         <li>See and change your profile in the app, behind your picture at the top right, and on this website under Studio.</li>
+        <li>Change your password in the same two places. Every other device signed in to the account is then signed out.</li>
         <li>Switch voice chat off in the app&apos;s settings, or refuse the microphone. You can then still listen.</li>
         <li>Block a player, so that you no longer hear or find each other. The <Link to="/terms">terms</Link> say how.</li>
         <li>Delete your account, as described above.</li>
