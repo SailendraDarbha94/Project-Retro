@@ -73,6 +73,9 @@ export function Layout() {
               <NavLink to="/levels">Community levels</NavLink>
               <NavLink to="/studio">Creator studio</NavLink>
               <NavLink to="/delete-account">Delete account</NavLink>
+              <NavLink to="/privacy">Privacy</NavLink>
+              <NavLink to="/terms">Terms</NavLink>
+              <NavLink to="/contact">Contact</NavLink>
             </span>
           </div>
         </footer>

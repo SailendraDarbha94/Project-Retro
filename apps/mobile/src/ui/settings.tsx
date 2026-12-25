@@ -5,6 +5,7 @@ import { Alert, Linking } from 'react-native';
 import { API } from '@/lib/api';
 import { useMicPermission } from '@/lib/mic';
 import { DEFAULTS, setSettings, useSettings } from '@/lib/settings';
+import { openSite } from '@/lib/site';
 import { Btn, Card, Label, Level, Screen, Section, Segmented, T, Toggle } from './kit';
 
 /** The settings, shown as a tab and as a sheet over a room. Every change applies at once. */
@@ -74,6 +75,15 @@ export function SettingsView({ onBack, right }: { onBack?: () => void; right?: R
       </Section>
 
       <Btn label="Reset all settings" tone="ghost" onPress={reset} />
+
+      <Section title="About">
+        <Card>
+          <Btn label="Privacy policy" tone="ghost" hint="Opens the Project Retro website" onPress={() => openSite('/privacy')} />
+          <Btn label="Terms" tone="ghost" hint="Opens the Project Retro website" onPress={() => openSite('/terms')} />
+          <Btn label="Contact" tone="ghost" hint="Opens the Project Retro website" onPress={() => openSite('/contact')} />
+          <T small dim>These open on the Project Retro website.</T>
+        </Card>
+      </Section>
       <T small dim style={{ textAlign: 'center' }}>Project Retro {Constants.expoConfig?.version ?? ''}{'\n'}Server {API}</T>
     </Screen>
   );

@@ -136,6 +136,28 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   cannot be deleted.
 - Players in a room without an account can listen but not speak, since they could not be blocked or reported.
 
+### Privacy, terms and contact
+
+The website has three public pages that need no sign-in: `/privacy`, `/terms` and `/contact`. They are linked
+from the website's footer, from under both sign-up forms (Create account on the website, Save my account in
+the app) and from About at the bottom of the app's settings, which opens them in the in-app browser.
+
+The pages name whoever runs this copy of Project Retro. Copy `apps/web/.env.example` to `apps/web/.env` and set:
+
+- `VITE_OPERATOR_NAME`: the person or company responsible for the service.
+- `VITE_SUPPORT_EMAIL`: the address players write to.
+- `VITE_LEGAL_REGION`: the country or state whose law the terms fall under.
+
+They are read when the website is built or `npm run web` starts, so build or start again after changing them.
+Setting them on the running server changes nothing. `npm run build` reads the same file; the container is
+given them as build arguments instead, as [Hosting](#hosting) shows. While one is missing, the pages show a
+placeholder such as "[operator name not set]" in its place, and the privacy policy and the terms open with a
+note that they are a draft.
+
+The texts describe what the code does: what is stored, what is passed on and to whom, and what deleting an
+account removes. When that changes, change `apps/web/src/pages/Privacy.tsx` and `Terms.tsx` with it, and the
+date in `apps/web/src/ui/legal.tsx`.
+
 ## Optional services
 
 Copy `apps/server/.env.example` to `apps/server/.env`.
@@ -228,6 +250,10 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 
 - With `NODE_ENV=production` the server refuses to start while `WEB_ORIGIN` is unset or still a localhost
   address, and says so.
+- The website has three settings of its own, for the privacy, terms and contact pages:
+  `VITE_OPERATOR_NAME`, `VITE_SUPPORT_EMAIL` and `VITE_LEGAL_REGION`. They are read by `npm run build`, not
+  by the running server, so they do not belong in this table: put them in `apps/web/.env` before building,
+  or pass them to the container build as below. See [Privacy, terms and contact](#privacy-terms-and-contact).
 - `npm run seed` refuses to run when `NODE_ENV` is `production`, `WEB_ORIGIN` is a public address or
   `PAYPAL_ENV` is `live`, so the demo accounts (one is an admin, and the passwords are public) cannot be
   created there. It cannot tell a server with none of these set from a development machine. Start with a
@@ -250,7 +276,10 @@ After that, an admin can give or remove admin access under Admin, Users.
 website, and keeps only what the server needs to run.
 
 ```bash
-docker build -t project-retro .
+docker build -t project-retro \
+  --build-arg VITE_OPERATOR_NAME="Example Operator" \
+  --build-arg VITE_SUPPORT_EMAIL="help@example.com" \
+  --build-arg VITE_LEGAL_REGION="Exampleland" .
 ```
 
 ```bash
@@ -259,6 +288,9 @@ docker run -d --name retro -p 4000:4000 -v retro-data:/data -e WEB_ORIGIN=https:
 
 - `NODE_ENV=production`, `PORT=4000` and `DB_FILE=/data/retro.db` are already set. Pass the other
   settings with `-e` or through the host. `.env` files are not copied into the image.
+- The three build arguments name whoever runs this copy on the privacy, terms and contact pages. They are
+  built into the website, so `-e` on `docker run` cannot set them: build the image again to change one.
+  Without them the image still builds, and those pages show placeholders and say they are a draft.
 - **The volume.** The database is the only thing that has to outlive the container. Mount lasting storage
   at `/data`; without it, accounts and levels go when the container is replaced. The server runs as the
   image's `node` user (id 1000), not as root, so that storage must be writable by user 1000. A volume
@@ -323,3 +355,6 @@ EXPO_PUBLIC_WEB_URL=https://retro.example.com
 - A forgotten password cannot be recovered. Accounts have no email address and nobody, an admin included,
   can reset one, so that waits until an email service is added. Until then a player who forgets theirs has
   to start a new account.
+- The privacy policy and the terms are drafts. Set the three operator settings (in `apps/web/.env`, or as
+  build arguments for the container) and have both texts reviewed by a lawyer before release. Until the
+  settings are filled in, both pages say so at the top.

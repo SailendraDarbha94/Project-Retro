@@ -4,15 +4,18 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider, RequireUser } from './auth.tsx';
 import { Layout } from './ui/Layout.tsx';
 import { Admin } from './pages/Admin.tsx';
+import { Contact } from './pages/Contact.tsx';
 import { Creator } from './pages/Creator.tsx';
 import { DeleteAccount } from './pages/DeleteAccount.tsx';
 import { Landing } from './pages/Landing.tsx';
 import { LevelEditor } from './pages/LevelEditor.tsx';
 import { Levels } from './pages/Levels.tsx';
 import { Login } from './pages/Login.tsx';
+import { Privacy } from './pages/Privacy.tsx';
 import { ProfileSettings } from './pages/ProfileSettings.tsx';
 import { Sprites } from './pages/Sprites.tsx';
 import { Studio } from './pages/Studio.tsx';
+import { Terms } from './pages/Terms.tsx';
 import { TipReturn } from './pages/TipReturn.tsx';
 import './styles.css';
 
@@ -27,6 +30,9 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/levels" element={<Levels />} />
             <Route path="/c/:username" element={<Creator />} />
             <Route path="/delete-account" element={<DeleteAccount />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/terms" element={<Terms />} />
+            <Route path="/contact" element={<Contact />} />
             <Route path="/tip/return" element={<TipReturn />} />
             <Route path="/studio" element={<RequireUser><Studio /></RequireUser>} />
             <Route path="/studio/sprites" element={<RequireUser><Sprites /></RequireUser>} />

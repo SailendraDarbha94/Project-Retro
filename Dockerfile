@@ -17,6 +17,12 @@ COPY tsconfig.base.json ./
 COPY packages packages
 COPY apps/server apps/server
 COPY apps/web apps/web
+# Who runs this copy, shown on the privacy, terms and contact pages. The website reads these while it is
+# built, so they are given to the build (--build-arg) and cannot be changed in the running container.
+# Left out, those pages show placeholders and say they are a draft.
+ARG VITE_OPERATOR_NAME
+ARG VITE_SUPPORT_EMAIL
+ARG VITE_LEGAL_REGION
 RUN npm run build
 
 # ---------------------------------------------------------------- the server and what it needs to run
