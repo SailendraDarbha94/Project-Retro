@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS users (
   is_admin INTEGER NOT NULL DEFAULT 0,
   banned INTEGER NOT NULL DEFAULT 0,
   last_seen INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  terms_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
@@ -148,6 +149,8 @@ CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
 // Columns added after the first schema.
 const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
 if (!userCols.some((c) => c.name === 'paypal_email')) db.exec("ALTER TABLE users ADD COLUMN paypal_email TEXT NOT NULL DEFAULT ''");
+// When the profile agreed to the terms. Profiles from before this was recorded keep 0: see agreedToTerms in auth.ts.
+if (!userCols.some((c) => c.name === 'terms_at')) db.exec('ALTER TABLE users ADD COLUMN terms_at INTEGER NOT NULL DEFAULT 0');
 
 // Reports were about levels only at first. SQLite cannot loosen a column, so the table is copied into its new shape.
 const reportCols = db.prepare('PRAGMA table_info(reports)').all() as { name: string }[];

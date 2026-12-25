@@ -1,23 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Text } from 'react-native';
 
 import { errText } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { openSite, type SitePage } from '@/lib/site';
-import { C } from '@/lib/theme';
 import { Btn, Card, Field, Note, Screen, Segmented, T } from '@/ui/kit';
+import { SiteLink } from '@/ui/terms';
 
 type Mode = 'claim' | 'signin';
-
-/** A link inside a sentence. It takes its lettering from the sentence around it, so it suits both looks. */
-function SiteLink({ to, children }: { to: SitePage; children: string }) {
-  return (
-    <Text accessibilityRole="link" accessibilityHint="Opens the Project Retro website" onPress={() => openSite(to)} style={{ color: C.gold, textDecorationLine: 'underline' }}>
-      {children}
-    </Text>
-  );
-}
 
 export default function Account() {
   const params = useLocalSearchParams<{ mode?: string }>();

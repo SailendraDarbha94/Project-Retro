@@ -100,6 +100,8 @@ export interface Me extends Person {
   isGuest: boolean;
   isCreator: boolean;
   isAdmin: boolean;
+  /** False only for a guest who has not agreed to the terms yet. Until then the server refuses their name and their voice. */
+  agreedToTerms: boolean;
 }
 
 export interface RoomSummary {

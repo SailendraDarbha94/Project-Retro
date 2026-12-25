@@ -88,6 +88,11 @@ the computer running the bundler. For a hosted server set `EXPO_PUBLIC_API_URL` 
 
 The app opens as a guest straight away; Profile (your picture, top right) has "Save my account" to keep friends and scores.
 
+A guest plays and listens at once, without being asked anything. The first time a guest changes their name
+or presses the talk button, the app asks them to agree to the terms, once. Until then the server keeps the
+made-up name and does not pass their voice on (`mayPost` in `apps/server/src/api.ts`, `voice` in
+`apps/server/src/rooms.ts`). Saving an account counts as agreeing, as its form says.
+
 A saved account can change its password under Profile in the app, or on the creator site under Profile
 (`/studio/profile`). It asks for the current password and signs the account out everywhere else, so other
 phones and browsers need the new one. A phone that is in a room at that moment plays on with the connection
@@ -134,13 +139,17 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   stores ask for. It asks for the password and takes effect at once: profile, friends, scores, levels,
   sprites and the creator page go. Reports the person sent stay without their name. The only admin account
   cannot be deleted.
-- Players in a room without an account can listen but not speak, since they could not be blocked or reported.
+- Players in a room without a profile can listen but not speak, since they could not be blocked or reported.
+  A guest who has not agreed to the terms yet can listen but not speak either.
+- Friends see whether you are online and which room you are in. A friend request that is still waiting
+  shows each side who the other is and nothing more.
 
 ### Privacy, terms and contact
 
 The website has three public pages that need no sign-in: `/privacy`, `/terms` and `/contact`. They are linked
 from the website's footer, from under both sign-up forms (Create account on the website, Save my account in
-the app) and from About at the bottom of the app's settings, which opens them in the in-app browser.
+the app), from the sheet that asks a guest to agree to the terms, and from About at the bottom of the app's
+settings. The app opens them in the in-app browser.
 
 The pages name whoever runs this copy of Project Retro. Copy `apps/web/.env.example` to `apps/web/.env` and set:
 
@@ -185,7 +194,8 @@ npm --prefix apps/mobile run typecheck
 
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation and the generators, then the voice format, who in a room may hear whom, blocking, reporting,
-account deletion, changing a password, the name filter and report alerts, and what hosting relies on: the
+account deletion, changing a password, the name filter and report alerts, what a friend request shows,
+agreeing to the terms, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
 To look at a game without running anything:
 
@@ -246,7 +256,7 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent. |
 | `ANTHROPIC_API_KEY` | For the AI generators. Without it the built-in generators are used. |
 | `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_CURRENCY` | For creator tips. `PAYPAL_ENV=live` takes real payments. Without the id and secret, tipping is off. |
-| `ALLOW_GUESTS` | `0` to require an account for joining a room. |
+| `ALLOW_GUESTS` | `0` to turn away anyone who joins a room without a profile, which is only possible on the play page opened in a browser. The app always has a profile, a guest one at least, so it is not affected. |
 
 - With `NODE_ENV=production` the server refuses to start while `WEB_ORIGIN` is unset or still a localhost
   address, and says so.

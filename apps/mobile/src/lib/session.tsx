@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { ApiError, api, errText, getToken, loadToken, saveToken, type Friend, type Invite, type Me } from './api';
+import { ApiError, api, errText, getToken, loadToken, saveToken, type Friend, type Invite, type Me, type Person } from './api';
 import { feel } from './feel';
 import { forgetMet } from './met';
 
@@ -22,6 +22,8 @@ interface Session {
   /** The server stopped accepting this session: the account was deleted, suspended or signed out elsewhere. */
   expired(): void;
   update(patch: { displayName?: string; accent?: string }): Promise<void>;
+  /** Record that this player agrees to the terms. A guest is asked before choosing a name or talking in a room. */
+  agreeToTerms(): Promise<void>;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -120,6 +122,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async update(patch) {
       setUser((await api<{ user: Me }>('/me', { method: 'PATCH', body: patch })).user);
     },
+    async agreeToTerms() {
+      setUser((await api<{ user: Me }>('/me/terms', { body: {} })).user);
+    },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -134,8 +139,9 @@ export function useSession(): Session {
 
 interface Inbox {
   friends: Friend[];
-  incoming: Friend[];
-  outgoing: Friend[];
+  /** Requests waiting for an answer. Until one is accepted, neither side is told whether the other is online or where. */
+  incoming: Person[];
+  outgoing: Person[];
   invites: Invite[];
   /** Ids of the players this player has blocked. */
   blocked: string[];
@@ -150,7 +156,7 @@ const InboxCtx = createContext<Inbox | null>(null);
 
 async function fetchInbox(): Promise<InboxData> {
   const [f, i] = await Promise.all([
-    api<{ friends: Friend[]; incoming: Friend[]; outgoing: Friend[]; blocked: string[] }>('/friends'),
+    api<{ friends: Friend[]; incoming: Person[]; outgoing: Person[]; blocked: string[] }>('/friends'),
     api<{ invites: Invite[] }>('/invites'),
   ]);
   return { ...f, invites: i.invites, loaded: true };

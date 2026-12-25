@@ -18,6 +18,7 @@ import { ANY_WAY_UP, Avatar, Btn, IconBtn, Line, Loading, Note, Sheet, T, row } 
 import { PixelText } from '@/ui/pixel';
 import { SafetyBody } from '@/ui/safety';
 import { SettingsView } from '@/ui/settings';
+import { TermsSheet } from '@/ui/terms';
 
 const PLAY_URL = `${API}/play/`;
 
@@ -76,16 +77,16 @@ function readPlayers(v: unknown): { id: string; name: string }[] {
 export default function Room() {
   const { user } = useSession();
   // Opened from an invite link, the app may still be fetching the player's profile (the gate covers this).
-  return user ? <RoomView userId={user.id} name={user.displayName} /> : <View style={{ flex: 1, backgroundColor: C.deep }} />;
+  return user ? <RoomView userId={user.id} name={user.displayName} mayTalk={user.agreedToTerms} /> : <View style={{ flex: 1, backgroundColor: C.deep }} />;
 }
 
-function RoomView({ userId, name }: { userId: string; name: string }) {
+function RoomView({ userId, name, mayTalk }: { userId: string; name: string; mayTalk: boolean }) {
   const params = useLocalSearchParams<{ action?: string; code?: string; game?: string; level?: string; community?: string }>();
   const insets = useSafeAreaInsets();
   const wide = useWide();
   const settings = useSettings();
   const [code, setCode] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'invite' | 'settings' | 'people' | null>(null);
+  const [sheet, setSheet] = useState<'invite' | 'settings' | 'people' | 'terms' | null>(null);
   /** Everyone met in this room, so someone who leaves in a hurry can still be reported. */
   const [mates, setMates] = useState<RoomMate[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -179,8 +180,14 @@ function RoomView({ userId, name }: { userId: string; name: string }) {
         break;
       }
       case 'talk':
-        if (m.on === true && getSettings().voiceOn) mic.talk(Number(m.n) || 1);
-        else mic.hush();
+        if (m.on !== true || !getSettings().voiceOn) mic.hush();
+        else if (mayTalk) mic.talk(Number(m.n) || 1);
+        else {
+          // A guest who has not agreed to the terms yet is asked now, before the microphone is. The server
+          // would not pass their voice on anyway. Ending the press puts the page's talk button back at rest.
+          tell({ type: 'mic-off', n: Number(m.n) || 1 });
+          setSheet('terms');
+        }
         break;
       case 'pref':
         // The speaker button in a room is the only setting the page changes by itself.
@@ -243,6 +250,7 @@ function RoomView({ userId, name }: { userId: string; name: string }) {
       <Sheet open={sheet === 'people'} title="In this room" onClose={() => setSheet(null)}>
         <PeopleBody mates={mates} chosen={chosen} onChoose={setChosen} onDone={() => setSheet(null)} />
       </Sheet>
+      <TermsSheet about={sheet === 'terms' ? 'voice' : null} onClose={() => setSheet(null)} />
       <Modal visible={sheet === 'settings'} animationType="slide" onRequestClose={() => setSheet(null)} statusBarTranslucent supportedOrientations={ANY_WAY_UP}>
         {sheet === 'settings' ? <SettingsView onBack={() => setSheet(null)} /> : null}
       </Modal>
