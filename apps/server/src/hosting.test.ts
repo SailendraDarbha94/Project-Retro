@@ -54,7 +54,7 @@ test('the health check answers without a sign-in and tells nothing private', asy
 // ---------------------------------------------------------------- the website beside the API
 
 test('any page of the website can be opened directly or refreshed, and is never kept by the browser', async () => {
-  for (const path of ['/', '/admin?tab=reports', '/delete-account', '/c/pixel_pat', '/studio/level/12', '/tip/return?token=abc', '/no/such/page']) {
+  for (const path of ['/', '/admin?tab=reports', '/delete-account', '/privacy', '/terms', '/contact', '/c/pixel_pat', '/studio/level/12', '/tip/return?token=abc', '/no/such/page']) {
     const r = await fetchFrom(hosted, path);
     assert.equal(r.status, 200, path);
     assert.equal(r.text, PAGE, path);
