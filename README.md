@@ -103,6 +103,13 @@ standalone app use EAS Build, or `npm --prefix apps/mobile run build:ios` locall
 needs a newer Xcode than 26.2: with Swift 6.2.3 it stops in `expo-modules-jsi` (Expo SDK 58) with
 `sending 'slot' risks causing data races`.
 
+A standalone build asks the phone for only what the app uses. `apps/mobile/app.json` leaves out two things
+that Expo's template and libraries would add: on Android, reading and writing shared storage and drawing
+over other apps (`android.blockedPermissions`), and on iPhone the Face ID text of the secure storage
+library (`faceIDPermission` set to `false`), which is only needed when a stored value is locked behind
+Face ID. Neither changes anything in Expo Go. `npx expo config --type introspect` in `apps/mobile` shows
+what a build would declare.
+
 ### Settings and voice
 
 Settings live on the phone (`apps/mobile/src/lib/settings.ts`): look, volumes, voice chat, vibration,
