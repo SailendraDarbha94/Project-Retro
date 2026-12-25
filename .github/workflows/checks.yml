@@ -1,0 +1,78 @@
+# The project's checks, run by GitHub on every pull request and on main after each merge.
+# They are the commands under "Checks" in README.md, run on a fresh copy of the code with nothing
+# installed beforehand. Nothing here builds the app, and nothing runs on a phone.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The checks only read the code.
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run that is still going for it. Runs on main are never
+# replaced, so every merge gets its own result.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  root:
+    name: Games, server and website
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install
+        id: install
+        run: npm ci
+      - name: Tests
+        run: npm test
+      # Runs even when a test failed, so one run shows everything that is wrong.
+      - name: Type check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run typecheck
+
+  # The phone app has its own install. It runs on every pull request, not only when apps/mobile
+  # changed, because the app also reads code from packages/engine.
+  mobile:
+    name: Phone app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Install
+        id: install
+        run: npm ci
+      # Expo writes the list of the app's screens to files that are not kept in git. Without them
+      # the type check lets a link to a screen that does not exist through.
+      - name: List the app's screens for the type check
+        id: routes
+        run: npx expo customize tsconfig.json
+      - name: Type check
+        if: ${{ !cancelled() && steps.routes.outcome == 'success' }}
+        run: npx tsc --noEmit
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx expo lint
