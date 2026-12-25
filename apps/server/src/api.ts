@@ -3,7 +3,7 @@ import { Router, type Request } from 'express';
 import { GAMES, gameInfo, getGame, validateLevel, type GameDef, type LevelData } from '@retro/engine';
 import { aiConfigured, aiLevel, aiSprite } from './ai.ts';
 import { admin, auth, maybeAuth, privateUser, publicUser, sessionToken, type UserRow } from './auth.ts';
-import { all, now, one, run } from './db.ts';
+import { all, now, one, run, tx } from './db.ts';
 import { env } from './env.ts';
 import { amountText, captureOrder, createOrder, paypalEnabled } from './paypal.ts';
 import { blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
@@ -140,12 +140,40 @@ api.patch('/me', wrap((req, res) => {
 }));
 
 /**
+ * Changing the password and deleting the account both ask for the current password. They share one
+ * allowance for each account, so neither can be used to guess it.
+ */
+const passwordAsked = (me: UserRow) => rateLimit(`pass:${me.id}`, 10, 10 * 60_000);
+
+/**
+ * Change the password of the signed-in account. Every other sign-in to the account ends, so one that
+ * was stolen stops working; the one that asked carries on. A room already open on another device is
+ * left alone: rooms look at the sign-in only when a connection starts, so that device plays on and is
+ * turned away the next time it connects.
+ */
+api.post('/me/password', wrap((req, res) => {
+  const me = auth(req);
+  if (me.is_guest) throw bad('A guest profile has no password yet. Save your account first to choose one.');
+  passwordAsked(me);
+  const current = str(req.body?.current, 'Current password', 200);
+  if (!checkPassword(current, me.pass_hash)) throw new HttpError(403, 'That password is not right.');
+  const next = str(req.body?.next, 'New password', 200, 8);
+  if (next === current) throw bad('The new password must be different from the current one.');
+  const hash = hashPassword(next);
+  const signedOutElsewhere = tx(() => {
+    run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, me.id);
+    return run('DELETE FROM sessions WHERE user_id = ? AND token != ?', me.id, sessionToken(req)).changes;
+  });
+  res.json({ ok: true, signedOutElsewhere });
+}));
+
+/**
  * Delete the signed-in account for good. A real account needs its password again, so a phone left
  * unlocked is not enough; a guest never had one to give.
  */
 api.post('/me/delete', wrap((req, res) => {
   const me = auth(req);
-  rateLimit(`del:${me.id}`, 10, 10 * 60_000);
+  passwordAsked(me);
   if (!me.is_guest && !checkPassword(str(req.body?.password, 'Password', 200), me.pass_hash)) throw new HttpError(403, 'That password is not right.');
   if (me.is_admin && one<{ n: number }>('SELECT COUNT(*) AS n FROM users WHERE is_admin = 1')!.n === 1) {
     throw bad('You are the only admin. Make someone else an admin first.');

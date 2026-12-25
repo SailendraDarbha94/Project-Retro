@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
   type GestureResponderEvent, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
@@ -165,7 +165,10 @@ export function IconBtn({ icon, label, onPress }: { icon: 'back' | 'close' | 'mo
   );
 }
 
-export function Field({ label, style, ...rest }: TextInputProps & { label?: string }) {
+/** The text input inside a Field: what a `ref` on one reaches, so a form can move on to its next field. */
+export type FieldInput = ComponentRef<typeof TextInput>;
+
+export function Field({ label, style, ...rest }: TextInputProps & { label?: string; ref?: Ref<FieldInput> }) {
   const s = useStyles();
   return (
     <View style={{ gap: 6 }}>

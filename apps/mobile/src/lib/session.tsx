@@ -17,6 +17,8 @@ interface Session {
   signOut(): Promise<void>;
   /** Delete this account for good, then start over as a fresh guest. Guests have no password to give. */
   deleteAccount(password?: string): Promise<void>;
+  /** Change this account's password. Everywhere else it was signed in is signed out; resolves to how many sign-ins that was. */
+  changePassword(current: string, next: string): Promise<number>;
   /** The server stopped accepting this session: the account was deleted, suspended or signed out elsewhere. */
   expired(): void;
   update(patch: { displayName?: string; accent?: string }): Promise<void>;
@@ -110,6 +112,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         forgetMet();
         await startOver();
       }),
+    async changePassword(current, next) {
+      // This phone keeps its session, so there is nothing to save again.
+      return (await api<{ signedOutElsewhere: number }>('/me/password', { body: { current, next } })).signedOutElsewhere;
+    },
     expired,
     async update(patch) {
       setUser((await api<{ user: Me }>('/me', { method: 'PATCH', body: patch })).user);
