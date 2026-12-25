@@ -192,6 +192,19 @@ npm run typecheck
 npm --prefix apps/mobile run typecheck
 ```
 
+```bash
+npm --prefix apps/mobile run lint
+```
+
+GitHub runs all four on every pull request, and on `main` after each merge, from a fresh copy of the code
+(`.github/workflows/checks.yml`). The result shows at the bottom of the pull request. Nothing there builds
+the app or runs it on a phone.
+
+On a fresh copy of the repository, run `npx expo customize tsconfig.json` in `apps/mobile` before the app's
+type check, as GitHub does. It writes the list of the app's screens, which is not kept in git and is
+otherwise only written when the bundler starts. Without that list the type check lets a link to a screen
+that does not exist through.
+
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation and the generators, then the voice format, who in a room may hear whom, blocking, reporting,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
