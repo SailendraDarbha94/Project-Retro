@@ -1,50 +1,22 @@
 import './env.ts';
+import './start-check.ts';
 import { createServer } from 'node:http';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import cors from 'cors';
-import express, { type NextFunction, type Request, type Response } from 'express';
 import { WebSocketServer } from 'ws';
 import { GAMES } from '@retro/engine';
-import { api } from './api.ts';
+import { createApp } from './app.ts';
 import { userForToken } from './auth.ts';
+import { db } from './db.ts';
 import { env } from './env.ts';
-import { handleSocket } from './rooms.ts';
-import { HttpError } from './util.ts';
+import { endAllRooms, handleSocket } from './rooms.ts';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const runtimeDir = join(here, '..', '..', '..', 'packages', 'runtime', 'dist');
-
-const app = express();
-app.disable('x-powered-by');
-app.set('trust proxy', 1);
-// Auth is a bearer token, never a cookie, so any origin may call the API.
-app.use(cors({ origin: true, maxAge: 600 }));
-app.use(express.json({ limit: '300kb' }));
-
-app.use('/api', api);
-app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
-
-// The game console (lobby + match), loaded by the mobile app's WebView and by the level editor.
-if (existsSync(runtimeDir)) app.use('/play', express.static(runtimeDir, { maxAge: 0 }));
-else app.use('/play', (_req, res) => res.status(503).send('Game runtime is not built. Run: npm run build:runtime'));
-
-app.get('/', (_req, res) => res.json({ name: 'Project Retro server', games: GAMES.map((g) => g.id) }));
-
-app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
-  if ((err as any)?.type === 'entity.too.large') return res.status(413).json({ error: 'Request is too large.' });
-  if ((err as any)?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Request body is not valid JSON.' });
-  console.error(err);
-  res.status(500).json({ error: 'Something went wrong on the server.' });
-});
-
+const app = createApp();
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+let stopping = false;
+
 server.on('upgrade', (req, socket, head) => {
   const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-  if (path !== '/ws') return socket.destroy();
+  if (path !== '/ws' || stopping) return socket.destroy();
   wss.handleUpgrade(req, socket, head, (ws) =>
     handleSocket(ws, {
       allowGuests: env.allowGuests,
@@ -57,5 +29,53 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 server.listen(env.port, () => {
+  const { play, website } = app.locals.serves as { play: boolean; website: boolean };
   console.log(`Project Retro server on http://localhost:${env.port}  (${GAMES.length} games)`);
+  if (!play) console.log('The play page is not built, so rooms cannot be opened yet. Run: npm run build');
+  if (!website) console.log('The website is not built, so only the API and the play page are served. Run: npm run build');
 });
+
+// ---------------------------------------------------------------- stopping
+
+/** A stop may take this long at most. Hosts wait only a few seconds after asking before they kill the process. */
+const STOP_LIMIT_MS = 4000;
+/** How long players' connections get to close by themselves once they have been told. */
+const SOCKET_GRACE_MS = 1000;
+
+/**
+ * Asked to stop, by the host for a new version or by Ctrl-C: take no new connections, tell players in rooms,
+ * let requests that are already running finish, then close the database and leave.
+ */
+function stop(signal: string): void {
+  if (stopping) return;
+  stopping = true;
+  console.log(`${signal} received, shutting down.`);
+  const leave = (code: number) => {
+    try {
+      db.close();
+    } catch (e) {
+      console.error('The database did not close cleanly.', e);
+    }
+    process.exit(code);
+  };
+  setTimeout(() => {
+    console.error(`Still busy after ${STOP_LIMIT_MS / 1000} seconds, leaving anyway.`);
+    leave(1);
+  }, STOP_LIMIT_MS).unref();
+
+  server.close(() => {
+    console.log('Stopped.');
+    leave(0);
+  });
+  // A connection is closed as soon as it has nothing running, which for some is only once their request is answered.
+  setInterval(() => server.closeIdleConnections(), 100).unref();
+  const told = endAllRooms('THE SERVER IS RESTARTING. TRY AGAIN IN A MINUTE.');
+  if (told) console.log(`Told ${told} ${told === 1 ? 'player' : 'players'} in rooms that the server is restarting.`);
+  // A phone that has gone quiet never answers the goodbye, and the server cannot finish closing without it.
+  setTimeout(() => {
+    for (const ws of wss.clients) ws.terminate();
+  }, SOCKET_GRACE_MS).unref();
+}
+
+process.on('SIGTERM', () => stop('SIGTERM'));
+process.on('SIGINT', () => stop('SIGINT'));

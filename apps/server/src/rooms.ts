@@ -206,6 +206,23 @@ class Room {
     rooms.delete(this.code);
   }
 
+  /** End the room for everyone at once, giving those still connected the reason. Returns how many were told. */
+  end(why: string): number {
+    this.stopLoop();
+    if (this.emptyTimer) clearTimeout(this.emptyTimer);
+    this.emptyTimer = null;
+    rooms.delete(this.code);
+    let told = 0;
+    for (const m of this.members) {
+      if (!m.conn) continue;
+      m.conn.room = null;
+      send(m.conn, { y: 'err', msg: why, fatal: true });
+      told++;
+    }
+    this.members = [];
+    return told;
+  }
+
   // ------------------------------------------------------------ lobby
 
   choose(conn: Conn, gameId: string, pick: LevelPick): void {
@@ -565,6 +582,18 @@ export function blocksChanged(userId: string, otherId: string): void {
     r.checkBlocks();
     if (r.hostId === userId && r.closedTo(otherId)) r.remove(otherId, 'YOU ARE NO LONGER IN THIS ROOM.');
   }
+}
+
+/**
+ * The server is stopping. Rooms live in this process, so every one of them ends with it: the players are
+ * told why, matches stop where they are, and every connection is closed. Returns how many players were told.
+ */
+export function endAllRooms(why: string): number {
+  let told = 0;
+  for (const r of [...rooms.values()]) told += r.end(why);
+  // 1012 is the WebSocket code for a server that is restarting.
+  for (const c of [...conns]) c.ws.close(1012, 'restarting');
+  return told;
 }
 
 /** The account is gone or suspended: take the person out of every room and stop them opening another. */

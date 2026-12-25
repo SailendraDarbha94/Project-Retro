@@ -10,7 +10,10 @@ if (process.env.ANTHROPIC_API_KEY === '') delete process.env.ANTHROPIC_API_KEY;
 
 export const env = {
   port: Number(process.env.PORT) || 4000,
-  webOrigin: process.env.WEB_ORIGIN || 'http://localhost:5173',
+  /** True on a hosted server, where NODE_ENV is production. */
+  production: process.env.NODE_ENV?.trim().toLowerCase() === 'production',
+  /** The website's public address, without a slash at the end, as links are built by adding a path to it. */
+  webOrigin: (process.env.WEB_ORIGIN?.trim() || 'http://localhost:5173').replace(/\/+$/, ''),
   allowGuests: process.env.ALLOW_GUESTS !== '0',
   anthropicKey: process.env.ANTHROPIC_API_KEY || '',
   /** Where to post a line about each new report, such as a Slack or Discord incoming webhook. Empty for none. */
