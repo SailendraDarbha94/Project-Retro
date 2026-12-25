@@ -7,6 +7,8 @@
     "dev": "tsx watch --clear-screen=false src/index.ts",
     "start": "tsx src/index.ts",
     "seed": "tsx src/seed.ts",
+    "backup": "tsx src/backup.ts",
+    "admin": "tsx src/admin.ts",
     "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {
@@ -14,6 +16,7 @@
     "@retro/engine": "*",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "tsx": "^4.23.15",
     "ws": "^8.18.0",
     "zod": "^4.6.7"
   },

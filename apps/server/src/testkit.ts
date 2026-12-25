@@ -5,9 +5,9 @@
 process.env.DB_FILE = ':memory:';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { createServer, request } from 'node:http';
+import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
 import { duplexPair } from 'node:stream';
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import type { C2S, RoomState, S2C } from '@retro/engine';
 
 const { api } = await import('./api.ts');
@@ -79,6 +79,26 @@ export async function ok(who: Person | null, method: string, path: string, body?
   const r = await call(who, method, path, body);
   assert.equal(r.status, 200, `${method} ${path}: ${JSON.stringify(r.body)}`);
   return r.body;
+}
+
+// ---------------------------------------------------------------- any page or file
+
+const servers = new WeakMap<Express, Server>();
+
+/** One GET (or other) request to an express app, such as the one in app.ts, with the whole answer as text. No port is opened. */
+export function fetchFrom(from: Express, path: string, method = 'GET'): Promise<{ status: number; headers: IncomingHttpHeaders; text: string }> {
+  if (!servers.has(from)) servers.set(from, createServer(from));
+  return new Promise((done, fail) => {
+    const [near, far] = duplexPair();
+    servers.get(from)!.emit('connection', far);
+    const req = request({ method, path, createConnection: () => near as never }, (res) => {
+      let text = '';
+      res.on('data', (d) => (text += d));
+      res.on('end', () => done({ status: res.statusCode!, headers: res.headers, text }));
+    });
+    req.on('error', fail);
+    req.end();
+  });
 }
 
 // ---------------------------------------------------------------- rooms

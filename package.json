@@ -10,6 +10,9 @@
   ],
   "scripts": {
     "build:runtime": "npm run build -w @retro/runtime",
+    "build:web": "npm run build -w @retro/web",
+    "build": "npm run build:runtime && npm run build:web",
+    "start": "exec node --import tsx apps/server/src/index.ts",
     "server": "npm run dev -w @retro/server",
     "web": "npm run dev -w @retro/web",
     "mobile": "npm --prefix apps/mobile run start",

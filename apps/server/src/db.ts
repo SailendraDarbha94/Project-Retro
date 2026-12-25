@@ -1,14 +1,22 @@
-/** SQLite storage. One file under apps/server/data; schema is created on first run. */
+/** SQLite storage. One file, under apps/server/data unless DB_FILE names another; schema is created on first run. */
 import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
+import { dbFile } from './db-file.ts';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const file = process.env.DB_FILE ?? join(here, '..', 'data', 'retro.db');
-if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+const file = dbFile();
 
-export const db = new DatabaseSync(file);
+function open(): DatabaseSync {
+  try {
+    if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+    return new DatabaseSync(file);
+  } catch (e) {
+    // SQLite's own words for this ("unable to open database file") name neither the file nor the usual cause.
+    throw new Error(`Cannot open the database at ${file}. Its folder must be writable by the user the server runs as.`, { cause: e });
+  }
+}
+
+export const db = open();
 // secure_delete: what a player deletes is overwritten in the file, not just marked as free space.
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
 

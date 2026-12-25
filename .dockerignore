@@ -1,0 +1,16 @@
+# Left out of the image: the phone app, anything installed or built on this computer (the image installs
+# and builds its own), the database and backups of it, settings files that may hold secrets, and the
+# git history.
+.git
+.claude
+apps/mobile
+apps/server/data
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.log
+**/.DS_Store

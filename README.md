@@ -10,7 +10,7 @@ creators, and one shared rules engine so every device runs exactly the same game
 |---|---|
 | `packages/engine` | The games and everything they share: fixed 60 Hz simulation, seeded randomness, sprites as text grids, bitmap font, level validation and generators, netcode (server-authoritative with client prediction). |
 | `packages/runtime` | The play screen: a canvas page with touch controls for a phone held either way, lobby, results, sound and voices. The phone app shows it in a web view; the level editor uses it for test play. |
-| `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators, PayPal tips, admin API. SQLite file database, no external services needed. |
+| `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators, PayPal tips, admin API. SQLite file database, no external services needed. Also serves the play page and, once it is built, the website. |
 | `apps/web` | Creator website: level editor, pixel sprite editor, AI generators, creator pages with tips, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
 | `apps/mobile` | The player app (Expo / React Native): Home, Gallery, Social and Settings tabs, the player's profile behind their picture at the top right, plus the room screen. |
 | `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app icon set. |
@@ -63,7 +63,10 @@ npm run web
 
 The server is on http://localhost:4000 and the creator site on http://localhost:5173. `npm run seed`
 adds demo accounts (listed in `apps/server/src/seed.ts`), sample levels, scores and news; it is safe
-to run again.
+to run again. This is the setup for development, where the website runs separately so that it reloads as
+you edit. On a real server one process serves everything: see [Hosting](#hosting). Once `npm run build`
+has been run, port 4000 shows that built copy of the website as well; the one on 5173 is the one you are
+editing.
 
 ### The phone app
 
@@ -180,21 +183,154 @@ npm --prefix apps/mobile run typecheck
 
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation and the generators, then the voice format, who in a room may hear whom, blocking, reporting,
-account deletion, changing a password, the name filter and report alerts. To look at a game without running anything:
+account deletion, changing a password, the name filter and report alerts, and what hosting relies on: the
+health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
+To look at a game without running anything:
 
 ```bash
 npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bot --at 60,600 --out shot.png
 ```
 
+## Hosting
+
+One process serves everything on one port: the API at `/api`, the play page at `/play`, the sockets at
+`/ws` and the creator website everywhere else. It needs Node 22 or newer and somewhere lasting to keep one
+database file. Nothing here is tied to a particular host: use the container, or plain Node.
+
+### Build and start
+
+```bash
+npm ci
+```
+
+```bash
+npm run build
+```
+
+```bash
+npm start
+```
+
+`npm run build` builds the play page and the website. `npm start` runs the server, which serves both
+builds. Every website page can be opened directly or refreshed (`/admin?tab=reports`, `/delete-account`,
+`/c/<username>`). Until the website is built, `/` shows only the server's name and list of games.
+
+- **No compile step.** The server runs its TypeScript directly through `tsx`, as it does in development.
+  That has caused no problem, so it stays; `tsx` is listed as something the server needs to run.
+- **One expected warning.** At the start Node prints `ExperimentalWarning: SQLite is an experimental
+  feature`. That is its notice about the database module built into Node, which the server has used from
+  the beginning.
+- **Health.** `GET /healthz` answers 200 with `{"ok":true}` when the database can be read, and 503 when it
+  cannot. Point the host's health check at it.
+- **Stopping.** On SIGTERM or SIGINT the server takes no new connections, tells players in rooms that it
+  is restarting, lets requests that are running finish, closes the database and exits. If something is
+  still running after four seconds it exits anyway. Rooms and matches are in memory, so a restart ends
+  them; everything else is in the database.
+- **Under a process manager,** `npm start` passes the stop signal on to the server. To leave npm out, run
+  `node --import tsx apps/server/src/index.ts` from the repository folder, which is all `npm start` does.
+  On Windows use `npm run start -w @retro/server` instead.
+
+### Settings
+
+Set these in the host's own settings, or in `apps/server/.env` on a plain Node server (copy
+`apps/server/.env.example`).
+
+| Setting | On a hosted server |
+|---|---|
+| `NODE_ENV` | `production`. The container sets it. |
+| `WEB_ORIGIN` | The public address of the site, such as `https://retro.example.com`. Links in report alerts and the pages PayPal sends supporters back to are built from it. |
+| `PORT` | The port to listen on. 4000 unless the host sets another. |
+| `DB_FILE` | Where the database file is kept: a full path on storage that survives restarts and new versions. Unset, it is `apps/server/data/retro.db`; in the container it is `/data/retro.db`. |
+| `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent. |
+| `ANTHROPIC_API_KEY` | For the AI generators. Without it the built-in generators are used. |
+| `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_CURRENCY` | For creator tips. `PAYPAL_ENV=live` takes real payments. Without the id and secret, tipping is off. |
+| `ALLOW_GUESTS` | `0` to require an account for joining a room. |
+
+- With `NODE_ENV=production` the server refuses to start while `WEB_ORIGIN` is unset or still a localhost
+  address, and says so.
+- `npm run seed` refuses to run when `NODE_ENV` is `production`, `WEB_ORIGIN` is a public address or
+  `PAYPAL_ENV` is `live`, so the demo accounts (one is an admin, and the passwords are public) cannot be
+  created there. It cannot tell a server with none of these set from a development machine. Start with a
+  fresh database too: one that was seeded during development already has those accounts.
+
+### The first admin
+
+A new database has no admin, so nobody can open the Admin pages or act on reports. Create an account on
+the website, then name it on the server:
+
+```bash
+npm run admin -w @retro/server -- <username>
+```
+
+After that, an admin can give or remove admin access under Admin, Users.
+
+### The container
+
+`Dockerfile` makes one image from Node 22 slim: it installs with `npm ci`, builds the play page and the
+website, and keeps only what the server needs to run.
+
+```bash
+docker build -t project-retro .
+```
+
+```bash
+docker run -d --name retro -p 4000:4000 -v retro-data:/data -e WEB_ORIGIN=https://retro.example.com project-retro
+```
+
+- `NODE_ENV=production`, `PORT=4000` and `DB_FILE=/data/retro.db` are already set. Pass the other
+  settings with `-e` or through the host. `.env` files are not copied into the image.
+- **The volume.** The database is the only thing that has to outlive the container. Mount lasting storage
+  at `/data`; without it, accounts and levels go when the container is replaced. The server runs as the
+  image's `node` user (id 1000), not as root, so that storage must be writable by user 1000. A volume
+  Docker makes itself is; a disk or folder attached by a host may need its owner changed.
+- The image's health check calls `/healthz`. A host that brings its own check should use the same path.
+- Commands run inside it, for example `docker exec retro npm run admin -w @retro/server -- <username>`.
+
+### Backups
+
+```bash
+npm run backup -w @retro/server -- <file>
+```
+
+writes a complete copy of the database while the server keeps running, using SQLite's `VACUUM INTO`, so
+the copy never holds a half-finished write. It refuses to write over a file that is already there. A name
+without a folder lands where the command was typed. In the container, write it to the volume
+(`docker exec retro npm run backup -w @retro/server -- /data/backup-1.db`) and then move it off that
+machine: a backup kept beside the database is lost with it.
+
+- To restore, stop the server, put the backup where `DB_FILE` points (removing any `-wal` and `-shm`
+  files left beside the old database) and start it again.
+- A deleted account is still in any backup made before, until that backup is replaced.
+
+### HTTPS in front
+
+The server speaks plain HTTP and expects a proxy in front of it that holds the certificate, which is what
+hosts provide (on your own machine, Caddy or nginx). The proxy must pass WebSocket connections through to
+`/ws`. `trust proxy` is already set for one proxy, so rate limits count the visitor's address and not the
+proxy's. The server does not compress what it sends; leave that to the proxy. Everything has to be
+reached over HTTPS: the phone app allows plain HTTP to local addresses only, for development.
+
+### One server process
+
+Rooms, matches and rate limits live in the server's memory and everything else in one SQLite file, so
+exactly one server process is assumed. Do not run several copies or let the host add more under load:
+players on different copies could not join each other's rooms.
+
+### The phone app
+
+The app is given the server's address when it is built, in two settings. With one process serving
+everything they are the same address:
+
+```bash
+EXPO_PUBLIC_API_URL=https://retro.example.com
+EXPO_PUBLIC_WEB_URL=https://retro.example.com
+```
+
+`EXPO_PUBLIC_API_URL` is where the app finds the API, the play page and the sockets.
+`EXPO_PUBLIC_WEB_URL` is the website, which the app opens for the creator studio.
+
 ## Before going live
 
-- Set `NODE_ENV=production` and `WEB_ORIGIN` to the creator site's address. `npm run seed` then refuses to
-  run, so the demo accounts (one is an admin, and the passwords are public) cannot be created there. It
-  cannot tell a server with neither set from a development machine. Start with a fresh database too: one
-  that was seeded during development already has those accounts.
-- Serve everything over HTTPS; the app allows plain HTTP to local addresses for development only.
-- Put the server behind a process manager and back up `apps/server/data/`.
-- Rate limits and sessions are in memory or SQLite; one server process is assumed.
 - Friend and invite updates reach the app by polling every few seconds; push notifications are not set up.
 - Difficulty and level length were tuned against the computer players only. Play each game with people and adjust.
 - The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
@@ -207,6 +343,5 @@ npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bo
 - A forgotten password cannot be recovered. Accounts have no email address and nobody, an admin included,
   can reset one, so that waits until an email service is added. Until then a player who forgets theirs has
   to start a new account.
-- A deleted account is still in any backup of `apps/server/data/` made before, until that backup is replaced.
 - The privacy policy and the terms are drafts. Set the three operator settings in `apps/web/.env` and have both
   texts reviewed by a lawyer before release. Until the settings are filled in, both pages say so at the top.
