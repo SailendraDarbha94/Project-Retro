@@ -99,7 +99,8 @@ export function Privacy() {
       <h2>Deleting your account</h2>
       <p>
         In the app, tap your picture at the top right, then Delete my account. On this website, use the <Link to="/delete-account">delete account page</Link>.
-        You are asked for your password. A guest profile has none: delete it in the app, where the button reads Delete this profile.
+        You are asked for your password. A guest profile has none: delete it in the app, where the button reads Delete this profile, or write to
+        us as described below.
       </p>
       <p>
         It takes effect at once. Gone are your profile and everything attached to it: your name and picture, your page, your friends, scores,
@@ -111,8 +112,9 @@ export function Privacy() {
         &quot;A supporter&quot;, with your note removed. Money already paid through PayPal is not affected, and PayPal keeps its own records.
       </p>
       <p>
-        If you cannot sign in, for example because you lost your password or the account is suspended, write to <SupportEmail /> and we will help
-        you have it deleted.
+        If you cannot sign in, for example because you lost your password or the account is suspended, or you want a guest profile deleted
+        without opening the app, write to <SupportEmail /> and tell us the name that starts with @ on your profile. We will delete it for you, and
+        may ask a question first to be sure that it is yours.
       </p>
 
       <h2>Guests</h2>
@@ -128,7 +130,8 @@ export function Privacy() {
       <p>
         A guest profile can only be reached from the phone it was made on. If you sign in to a different account on that phone, or the app&apos;s
         data is lost, the guest profile stays on our server but can no longer be opened. To avoid leaving one behind, delete it first: tap your
-        picture at the top right, then Delete this profile.
+        picture at the top right, then Delete this profile. If one is left behind and you still know its name, write to us and we will delete
+        it, as described above.
       </p>
       <p>
         Someone who joins a room without any profile gives only the name they type. It is held in memory while they are in the room and nothing is

@@ -954,8 +954,12 @@ api.get('/admin/stats', wrap((req, res) => {
 
 api.get('/admin/users', wrap((req, res) => {
   admin(req);
-  const q = req.query.q ? `%${String(req.query.q).replace(/[%_]/g, '').slice(0, 30)}%` : null;
-  const rows = all<UserRow>(`SELECT * FROM users${q ? ' WHERE username LIKE ? OR display_name LIKE ?' : ''} ORDER BY created_at DESC LIMIT 100`, ...(q ? [q, q] : []));
+  // A name is looked for as it was typed. The @ that the apps show before a username is left out, and an
+  // underscore stands for itself: every guest is called player_ and six digits, and that is the name a
+  // person gives when they write in about their profile.
+  const typed = req.query.q ? String(req.query.q).trim().replace(/^@/, '').slice(0, 30) : '';
+  const q = typed ? `%${typed.replace(/[!%_]/g, '!$&')}%` : null;
+  const rows = all<UserRow>(`SELECT * FROM users${q ? " WHERE username LIKE ? ESCAPE '!' OR display_name LIKE ? ESCAPE '!'" : ''} ORDER BY created_at DESC LIMIT 100`, ...(q ? [q, q] : []));
   res.json({ users: rows.map((u) => ({ ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, banned: !!u.banned, lastSeen: u.last_seen })) });
 }));
 
@@ -978,6 +982,22 @@ api.patch('/admin/users/:id', wrap((req, res) => {
   if (b.resetProfile === true) {
     run("UPDATE users SET display_name = ?, bio = '', avatar = '', links = '[]' WHERE id = ?", `Player ${Math.floor(1000 + Math.random() * 9000)}`, u.id);
   }
+  res.json({ ok: true });
+}));
+
+/**
+ * Delete someone's account for them, after they asked for it at the support address. That is the way
+ * out for a guest profile on a phone that no longer has the app, which has no password to sign in with
+ * on the website, and for an account whose owner cannot sign in. It removes exactly what deleting it
+ * yourself removes.
+ */
+api.delete('/admin/users/:id', wrap((req, res) => {
+  const me = admin(req);
+  const u = getUser(req.params.id);
+  if (u.id === me.id) throw bad('Delete your own account under Profile, where it asks for your password.');
+  if (u.is_admin) throw bad('Remove their admin access first.');
+  deleteAccount(u.id);
+  removeFromRooms(u.id, 'THIS ACCOUNT WAS DELETED.');
   res.json({ ok: true });
 }));
 

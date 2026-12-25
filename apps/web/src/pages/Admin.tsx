@@ -45,10 +45,16 @@ function Users({ say }: { say(m: string): void }) {
   const set = async (u: AdminUser, body: object, done: string) => {
     await api(`/admin/users/${u.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); recount(); }).catch((e) => say(errText(e)));
   };
+  // For someone who wrote to the support address: a guest profile cannot sign in on the website to delete itself.
+  const remove = async (u: AdminUser) => {
+    const sure = `Delete @${u.username} for good? Their name and picture, friends, scores, levels and sprites go at once, and nobody can bring them back. Do this only when the person asked for it.`;
+    if (!window.confirm(sure)) return;
+    await api(`/admin/users/${u.id}`, { method: 'DELETE' }).then(() => { say(`@${u.username} was deleted`); list.reload(); recount(); }).catch((e) => say(errText(e)));
+  };
   return (
     <>
       <form className="row" style={{ marginBottom: 14 }} onSubmit={(e: FormEvent) => { e.preventDefault(); setQuery(q.trim()); }}>
-        <input style={{ maxWidth: 280 }} placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input style={{ maxWidth: 280 }} placeholder="Search by name or @username" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn small ghost">Search</button>
       </form>
       <div className="table-scroll">
@@ -66,6 +72,7 @@ function Users({ say }: { say(m: string): void }) {
                     <button className="btn small ghost" onClick={() => set(u, { isCreator: !u.isCreator }, u.isCreator ? 'Creator badge removed' : 'Marked as creator')}>{u.isCreator ? 'Uncreator' : 'Creator'}</button>
                     <button className="btn small ghost" onClick={() => window.confirm(`${u.isAdmin ? 'Remove admin access from' : 'Give admin access to'} ${u.username}?`) && set(u, { isAdmin: !u.isAdmin }, 'Admin access changed')}>{u.isAdmin ? 'Unadmin' : 'Admin'}</button>
                     <button className={`btn small ${u.banned ? 'ghost' : 'danger'}`} onClick={() => window.confirm(`${u.banned ? 'Restore' : 'Suspend'} ${u.username}?`) && set(u, { banned: !u.banned }, u.banned ? 'Account restored' : 'Account suspended')}>{u.banned ? 'Restore' : 'Suspend'}</button>
+                    <button className="btn small danger" onClick={() => remove(u)}>Delete</button>
                   </div>
                 </td>
               </tr>

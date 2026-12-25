@@ -77,6 +77,48 @@ test('the only admin cannot leave the platform without one', async () => {
   run('UPDATE users SET is_admin = 0 WHERE id = ?', second.id);
 });
 
+test('an admin can delete an account for someone who wrote in, such as a guest who has no password to sign in with', async () => {
+  const [admin, other, guest, friend] = [person({ admin: true }), person({ admin: true }), person({ guest: true }), person()];
+  // The name the app shows a guest, next to two that differ only where the underscore is.
+  run("UPDATE users SET username = 'player_480215' WHERE id = ?", guest.id);
+  run("UPDATE users SET username = 'playerx480215' WHERE id = ?", friend.id);
+  run("UPDATE users SET username = 'player480215' WHERE id = ?", other.id);
+  await befriend(guest, { ...friend, username: 'playerx480215' });
+  score(guest, 5);
+  const theirs = await publish(friend);
+  await ok(guest, 'POST', `/levels/${theirs}/report`, { reason: 'Broken' });
+  await ok(friend, 'POST', `/users/${guest.id}/report`, { reason: 'Rude name' });
+  const ws = enter(guest);
+
+  // The admin finds the profile by that name, typed with or without its @, and nobody else with it.
+  const find = async (q: string) => (await ok(admin, 'GET', `/admin/users?q=${encodeURIComponent(q)}`)).users.map((u: { id: string }) => u.id);
+  assert.deepEqual(await find('@player_480215'), [guest.id]);
+  assert.deepEqual(await find(' player_480215 '), [guest.id]);
+  assert.deepEqual((await find('480215')).sort(), [guest.id, friend.id, other.id].sort());
+  assert.deepEqual(await find('100%'), []);
+
+  // Only an admin may, never on themselves and not on another admin.
+  assert.equal((await call(null, 'DELETE', `/admin/users/${guest.id}`)).status, 401);
+  assert.equal((await call(friend, 'DELETE', `/admin/users/${guest.id}`)).status, 403);
+  assert.deepEqual(await call(admin, 'DELETE', `/admin/users/${admin.id}`), { status: 400, body: { error: 'Delete your own account under Profile, where it asks for your password.' } });
+  assert.deepEqual(await call(admin, 'DELETE', `/admin/users/${other.id}`), { status: 400, body: { error: 'Remove their admin access first.' } });
+  assert.equal((await call(admin, 'DELETE', '/admin/users/nobody')).status, 404);
+  assert.equal(rowsIn('users', 'id IN (?, ?, ?)', admin.id, other.id, guest.id), 3);
+
+  // It removes what deleting it yourself removes, and puts the player out of their room.
+  await ok(admin, 'DELETE', `/admin/users/${guest.id}`);
+  assert.equal(ws.fatal(), 'THIS ACCOUNT WAS DELETED.');
+  assert.equal((await call(guest, 'GET', '/me')).status, 401);
+  for (const [table, column] of [['users', 'id'], ['sessions', 'user_id'], ['friends', 'user_id'], ['friends', 'friend_id'], ['scores', 'user_id'], ['reports', 'reporter_id'], ['reports', 'user_id']]) {
+    assert.equal(rowsIn(table, `${column} = ?`, guest.id), 0, `${table}.${column}`);
+  }
+  assert.equal(rowsIn('reports', 'level_id = ? AND reporter_id IS NULL', String(theirs)), 1);
+  assert.deepEqual((await ok(friend, 'GET', '/friends')).friends, []);
+  assert.deepEqual(await find('player_480215'), []);
+  assert.equal((await call(admin, 'DELETE', `/admin/users/${guest.id}`)).status, 404);
+  run('UPDATE users SET is_admin = 0 WHERE id IN (?, ?)', admin.id, other.id);
+});
+
 test('deleting an account in the middle of a match takes that player out and leaves the match running', async (t) => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
   const [host, gone] = [person(), person()];

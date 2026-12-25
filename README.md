@@ -103,6 +103,13 @@ standalone app use EAS Build, or `npm --prefix apps/mobile run build:ios` locall
 needs a newer Xcode than 26.2: with Swift 6.2.3 it stops in `expo-modules-jsi` (Expo SDK 58) with
 `sending 'slot' risks causing data races`.
 
+A standalone build asks the phone for only what the app uses. `apps/mobile/app.json` leaves out two things
+that Expo's template and libraries would add: on Android, reading and writing shared storage and drawing
+over other apps (`android.blockedPermissions`), and on iPhone the Face ID text of the secure storage
+library (`faceIDPermission` set to `false`), which is only needed when a stored value is locked behind
+Face ID. Neither changes anything in Expo Go. `npx expo config --type introspect` in `apps/mobile` shows
+what a build would declare.
+
 ### Settings and voice
 
 Settings live on the phone (`apps/mobile/src/lib/settings.ts`): look, volumes, voice chat, vibration,
@@ -139,6 +146,13 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   stores ask for. It asks for the password and takes effect at once: profile, friends, scores, levels,
   sprites and the creator page go. Reports the person sent stay without their name. The only admin account
   cannot be deleted.
+- **Deleting for someone who writes in.** A guest profile has no password, so it cannot sign in on the
+  website, and Google Play wants deletion to be possible without going back to the app. The delete page
+  therefore also gives the support address (`VITE_SUPPORT_EMAIL`) and asks for the name that starts with
+  @ on the profile, such as `@player_123456`. An admin finds that name under Admin, Users on the website
+  and presses Delete, which removes exactly what the person's own delete would. It is refused for another
+  admin and for the admin's own account. Whether the request really comes from the profile's owner is for
+  whoever answers the mail to judge: a guest profile has nothing to prove it with.
 - Players in a room without a profile can listen but not speak, since they could not be blocked or reported.
   A guest who has not agreed to the terms yet can listen but not speak either.
 - Friends see whether you are online and which room you are in. A friend request that is still waiting
