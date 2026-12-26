@@ -9,8 +9,10 @@ import {
 } from '@retro/engine';
 import { Audio } from './audio';
 import { Controls } from './controls';
+import { $, h, type Kid } from './dom';
 import { CanvasGfx, artCanvas, iconCanvas } from './gfx';
 import { UI_ICONS } from './icons';
+import { partyAction, partyColumn, partyGameNo, partyResultLines, partyStage } from './party';
 import { VoicePlayer } from './voice';
 
 interface Boot {
@@ -23,6 +25,8 @@ interface Boot {
   level?: number;
   /** Id of a community level to open a new room on. */
   community?: number;
+  /** Open the new room as a party night: several games in a row. */
+  party?: boolean;
   /** The player's settings, see Prefs. */
   prefs?: unknown;
   /** The host app can record the microphone for us. */
@@ -33,25 +37,6 @@ type OverMsg = Extract<S2C, { y: 'over' }>;
 interface CommunityLevel { id: number; name: string; creator: string; plays: number }
 
 // ---------------------------------------------------------------- helpers
-
-const $ = (id: string) => document.getElementById(id)!;
-
-type Kid = Node | string | null | undefined | false;
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, unknown> | null, ...kids: Kid[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  if (attrs) {
-    for (const [k, v] of Object.entries(attrs)) {
-      if (v == null || v === false) continue;
-      if (k === 'class') el.className = String(v);
-      else if (k === 'style') el.setAttribute('style', String(v));
-      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v as EventListener);
-      else if (k in el) (el as any)[k] = v;
-      else el.setAttribute(k, String(v));
-    }
-  }
-  for (const kid of kids) if (kid) el.append(kid);
-  return el;
-}
 
 function readBoot(): Boot {
   const w = (window as any).__RETRO__ ?? {};
@@ -65,6 +50,7 @@ function readBoot(): Boot {
     game: w.game,
     level: w.level,
     community: Number(w.community) || undefined,
+    party: w.party === true || q.get('party') === '1',
     // In a browser the look can be tried from the address, for checking layouts.
     prefs: w.prefs ?? Object.fromEntries(q),
     mic: w.mic === true,
@@ -115,6 +101,8 @@ let rejoining = false;
 /** Game the app asked for when it opened a new room (the host can still change it in the lobby). */
 let wantGame: string | undefined;
 let wantPick: LevelPick | undefined;
+/** The app asked for the new room to be a party night. */
+let wantParty = false;
 let game: GameDef | null = null;
 let predictor: Predictor | null = null;
 let clock = new TickClock();
@@ -142,7 +130,8 @@ function toast(text: string): void {
   el.textContent = text;
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.add('hidden'), 1800);
+  // A longer message, such as a game of a party night giving way to another, stays up long enough to be read.
+  toastTimer = window.setTimeout(() => el.classList.add('hidden'), Math.max(1800, text.length * 55));
 }
 
 /** True inside the phone app's web view or the level editor's frame, where the host owns the screens around a match. */
@@ -235,6 +224,8 @@ function onMessage(msg: S2C): void {
         wantGame = undefined;
         wantPick = undefined;
       }
+      if (wantParty && room.host === me?.id && room.phase === 'lobby' && !room.party) send({ y: 'party', do: 'on' });
+      wantParty = false;
       renderRoomLabel();
       renderVoiceUi();
       if (room.phase === 'lobby') {
@@ -242,6 +233,7 @@ function onMessage(msg: S2C): void {
         hideOverlay();
         renderLobby();
         show('lobby');
+        cheerNight();
       } else if (screen === 'game' && !$('overlay').classList.contains('hidden') && lastOver) {
         renderNetResults(lastOver);
       }
@@ -386,15 +378,22 @@ function renderLobby(): void {
   if (!r) return;
   const g = getGame(r.game) ?? GAMES[0];
   const isHost = me?.id === r.host;
+  const night = r.party;
   const body = $('lobby-body');
-  const keepScroll = body.scrollTop;
-  const keepGames = body.querySelector('.games')?.scrollLeft ?? 0;
-  loadCommunity(g.id);
+  // Between the games of a party night and at its end, the standings come before the room itself.
+  const view = night ? partyStage(night) : 'one';
+  const keepScroll = view === lobbyView ? body.scrollTop : 0;
+  const keepGames = view === lobbyView ? body.querySelector('.games')?.scrollLeft ?? 0 : 0;
+  lobbyView = view;
+  body.classList.toggle('night', view === 'between' || view === 'final');
+  if (!night) loadCommunity(g.id);
+  /** Every game seats up to four, and a party night plays several of them. */
+  const seats = night ? 4 : g.maxPlayers;
 
   const slots = [];
   for (let i = 0; i < 4; i++) {
     const p = r.players.find((x) => x.slot === i);
-    if (!p) slots.push(h('div', { class: 'slot empty' }, i < g.maxPlayers ? 'OPEN' : '-'));
+    if (!p) slots.push(h('div', { class: 'slot empty' }, i < seats ? 'OPEN' : '-'));
     else {
       // Another player's seat opens the app's sheet for blocking or reporting them.
       const open = inApp && !p.guest && p.id !== me?.id ? () => toApp({ type: 'people', id: p.id }) : null;
@@ -438,6 +437,13 @@ function renderLobby(): void {
     levels.push(h('div', { class: 'slot' }, h('div', { class: 'who' }, r.levelName)));
   }
 
+  // The host chooses between one game at a time and a party night, until the night's first game has started.
+  const modes = isHost && (view === 'one' || view === 'setup')
+    ? h('div', { class: 'diff modes' },
+        h('button', { class: 'small' + (night ? '' : ' sel'), 'aria-pressed': String(!night), onclick: () => night && send({ y: 'party', do: 'off' }) }, 'ONE GAME'),
+        h('button', { class: 'small' + (night ? ' sel' : ''), 'aria-pressed': String(!!night), onclick: () => !night && send({ y: 'party', do: 'on' }) }, 'PARTY NIGHT'))
+    : null;
+
   body.replaceChildren(h('div', { class: 'col' },
     h('div', { class: 'codebox' },
       h('div', { class: 'label' }, 'ROOM CODE'),
@@ -447,7 +453,7 @@ function renderLobby(): void {
         h('button', { class: 'small', onclick: () => copyCode(r.code) }, 'COPY CODE'),
       ),
     ),
-    h('h2', null, `PLAYERS ${r.players.length}/${g.maxPlayers}`),
+    h('h2', null, `PLAYERS ${r.players.length}/${seats}`),
     h('div', { class: 'slots' }, ...slots),
   ), h('div', { class: 'col' },
     h('h2', null, isHost ? 'PICK A GAME' : 'GAME'),
@@ -457,19 +463,42 @@ function renderLobby(): void {
     h('div', { class: 'levels' }, ...levels),
     h('div', { class: 'howto' }, ...g.howTo.map((t) => h('div', null, t))),
   ));
+  // On a party night its list of games, or its standings, stand where one game and its level are chosen.
+  const choices = body.lastElementChild!;
+  if (night) choices.replaceChildren(...partyColumn({ room: r, night, isHost, smooth: prefs.look === 'smooth', send, toast, redraw: renderLobby }));
+  if (modes) choices.prepend(modes);
   body.scrollTop = keepScroll;
   const gamesEl = body.querySelector('.games');
   if (gamesEl) gamesEl.scrollLeft = keepGames;
 
   const count = r.players.filter((p) => p.on).length;
-  const problem = count < g.minPlayers ? `NEEDS ${g.minPlayers}+ PLAYERS` : r.players.length > g.maxPlayers ? `MAX ${g.maxPlayers} PLAYERS` : '';
+  const go = night
+    ? partyAction(night, count)
+    : { label: 'START GAME', msg: { y: 'start' } as C2S, problem: count < g.minPlayers ? `NEEDS ${g.minPlayers}+ PLAYERS` : r.players.length > g.maxPlayers ? `MAX ${g.maxPlayers} PLAYERS` : '' };
   $('lobby-footer').replaceChildren(
     h('div', { class: 'emotes' }, ...EMOTES.map((e, i) => h('button', { class: 'small', onclick: () => send({ y: 'emote', e: i }) }, e))),
     isHost
-      ? h('button', { class: 'primary', disabled: !!problem, onclick: () => send({ y: 'start' }) }, problem || 'START GAME')
-      : h('p', { class: 'wait' }, 'WAITING FOR THE HOST TO START...'),
+      ? h('button', { class: 'primary', disabled: !!go.problem, onclick: () => send(go.msg) }, go.problem || go.label)
+      : h('p', { class: 'wait' }, view === 'final' ? 'WAITING FOR THE HOST...' : 'WAITING FOR THE HOST TO START...'),
     h('button', { class: 'ghost small', onclick: () => { send({ y: 'leave' }); leaveToApp(); } }, 'LEAVE ROOM'),
   );
+}
+
+/** Which lobby was drawn last: for one game, or a stage of a party night. A new one starts at its top. */
+let lobbyView = '';
+/** The night whose end has been announced on this phone, so that it sounds once. */
+let cheered = '';
+
+/** The moment a party night ends: a fanfare for whoever won it, and the other tune for the rest. */
+function cheerNight(): void {
+  const night = room?.party;
+  if (!room || !night || partyStage(night) !== 'final') return void (cheered = '');
+  const key = room.code + night.games.map((g) => g.game).join();
+  if (cheered === key) return;
+  cheered = key;
+  const won = night.table.some((row) => row.place === 1 && row.id === me?.id);
+  audio.play(won ? 'win' : 'lose');
+  buzz(won ? 'good' : 'bad', 0);
 }
 
 function copyCode(code: string): void {
@@ -557,7 +586,9 @@ function renderRoomLabel(): void {
   el.classList.toggle('link', link);
   el.disabled = !link;
   el.setAttribute('aria-label', link ? `People in room ${room!.code}` : el.textContent ?? '');
-  if (room) el.replaceChildren(...(link ? [icon('people')] : [h('i', null, 'ROOM ')]), room.code);
+  // On a party night the label also says which game of the night this is.
+  const gameNo = room && room.phase !== 'lobby' ? partyGameNo(room).replace(' OF ', '/') : '';
+  if (room) el.replaceChildren(...(link ? [icon('people')] : [h('i', null, 'ROOM ')]), room.code, gameNo && h('i', null, `  ${gameNo}`));
 }
 
 /** Change a setting from a button on this page, and have the app remember it. */
@@ -752,6 +783,18 @@ function renderNetResults(msg: OverMsg): void {
         )
       : h('p', null, 'WAITING FOR THE HOST...'),
   );
+  if (msg.party && r?.party) {
+    // A game of a party night is played once. What it was worth is shown here, and the standings in the lobby.
+    const last = r.phase === 'results' && r.party.done >= r.party.games.length;
+    $('overlay').replaceChildren(
+      h('p', { class: 'label' }, `PARTY NIGHT: ${partyGameNo(r)}`),
+      h('h1', null, title),
+      ...partyResultLines(msg.scores, names, msg.party),
+      isHost
+        ? h('div', { class: 'stack' }, h('button', { class: 'primary', onclick: () => send({ y: 'lobby' }) }, last ? 'WHO WON THE NIGHT?' : 'STANDINGS AND NEXT GAME'))
+        : h('p', null, 'WAITING FOR THE HOST...'),
+    );
+  }
   $('overlay').classList.remove('hidden');
   const mine = msg.coop ? msg.won : msg.winner === mySlot;
   if (resultsFor !== msg) buzz(mine ? 'good' : 'bad', 0);
@@ -818,6 +861,7 @@ function frame(): void {
     if (predictor.state) game.draw(predictor.state, gfx, Math.max(0, mySlot), predictor.level);
     else {
       gfx.clear('#0c0d14');
+      if (room?.party) gfx.text(partyGameNo(room), game.view.w / 2, game.view.h / 2 - 20, '#8b8fa8', { align: 'center' });
       gfx.text('GET READY', game.view.w / 2, game.view.h / 2 - 4, '#f2c14e', { align: 'center' });
     }
   } else if (local) {
@@ -872,6 +916,7 @@ if (boot.action === 'embed') {
   if (boot.action === 'create') {
     want = { y: 'create' };
     wantGame = boot.game;
+    wantParty = boot.party === true;
     if (boot.community) wantPick = { kind: 'community', id: boot.community };
   }
   else if (boot.action === 'join' && boot.code) want = { y: 'join', code: boot.code.toUpperCase() };
