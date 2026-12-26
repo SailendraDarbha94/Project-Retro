@@ -122,7 +122,7 @@ export function Landing() {
             <div className="card">
               <PixelText className="num" text="3" px={6} />
               <h3>Play, then play another</h3>
-              <p className="small dim" style={{ marginTop: 6 }}>The host starts the match. Afterwards the room stays open: next level, rematch or a different game, same crew.</p>
+              <p className="small dim" style={{ marginTop: 6 }}>The host starts the match. Afterwards the room stays open: next level, rematch or a different game, same crew. Or make it a party night: several games in a row, and the points add up to one winner.</p>
             </div>
           </div>
         </div>

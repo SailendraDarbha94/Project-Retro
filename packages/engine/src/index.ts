@@ -18,6 +18,7 @@ export * from './protocol.ts';
 export * from './platform.ts';
 export * from './voice.ts';
 export * from './prefs.ts';
+export * from './party.ts';
 
 /** Every game on the platform, in catalogue order. */
 export const GAMES: GameDef[] = [tanks, swarm, boom, neon, island, bounce, lift, racer, rift, bigtop];

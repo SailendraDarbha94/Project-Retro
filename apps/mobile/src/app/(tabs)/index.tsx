@@ -6,7 +6,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { api, timeAgo, type Game, type NewsItem } from '@/lib/api';
 import { feel } from '@/lib/feel';
 import { useLoad } from '@/lib/hooks';
-import { createRoom, joinRoom } from '@/lib/play';
+import { createPartyRoom, createRoom, joinRoom } from '@/lib/play';
 import { useInbox, useSession } from '@/lib/session';
 import { C } from '@/lib/theme';
 import { Btn, Card, Field, GameIcon, Loading, Note, Screen, Section, T, Tag } from '@/ui/kit';
@@ -69,6 +69,12 @@ export default function Home() {
         <View style={{ height: 2, backgroundColor: C.line, marginVertical: 4 }} />
         <Btn label="Create a room" tone="teal" onPress={() => createRoom()} />
         <T small dim>You get a four-letter code to share. Up to four friends can join from anywhere.</T>
+      </Card>
+
+      <Card accent={C.teal}>
+        <T bold>Party night</T>
+        <T small dim>Several games in a row with the same friends. The points from each game add up to one winner at the end.</T>
+        <Btn label="Start a party night" onPress={createPartyRoom} hint="Opens a room with a list of games and shows a code to share" />
       </Card>
 
       {inbox.invites.length > 0 ? (

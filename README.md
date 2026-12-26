@@ -37,6 +37,33 @@ A game is one file in `packages/engine/src/games/` exporting a `GameDef`, regist
 `packages/engine/src/index.ts`. Levels are plain text grids, which is what the editor, the
 generators and the AI all read and write.
 
+### Party night
+
+A room can play several games in a row, with the points from each adding up to one winner. The host
+switches the lobby from One game to Party night, or opens a room that way from the app's Home tab.
+
+- **The list.** Three, five, seven or all ten games, drawn so that co-op and versus games take turns and no
+  game comes up twice. Before the first game the host can shuffle the list or change any entry. Each game is
+  played once, on one of its built-in levels: any level of a versus game, one of the first three of a co-op
+  game, as the later ones are long and hard for a mixed group.
+- **Points.** The games keep score on very different scales, so a night counts places and never adds their
+  scores together. Every game gives 5, 3, 2 and 1 points for first to fourth place. In a versus game the
+  winner the game names is first and the rest go by score. In a co-op game each player is placed by their own
+  score, and everyone gets 2 more when the team wins. Players level on score share the better place.
+- **Between games** the room is back in its lobby, which shows the standings, the next game and how to play
+  it. The host starts each game. After the last one the lobby names the winner: most points, and between
+  players level on points, whoever was first in more games. Players level on both share the night.
+- **Coming and going.** A night starts with two players or more. Someone who joins later starts with no
+  points and plays from the next game. Someone whose connection drops keeps their seat and what that game
+  gives them. Someone who leaves the room during a game gets nothing for it, keeps what they had, and picks up
+  from there if they come back. If one player is left, a game that needs two (Boom Room, Neon Trails) gives
+  its turn to a game that is not in the list, or is dropped when all ten are in it.
+- **Nothing is stored.** A night lives in the server's memory like the room it belongs to, so a restart ends
+  it. Each of its games still counts for the leaderboard like any other match on a built-in level.
+
+How a night is drawn and what a game is worth are in `packages/engine/src/party.ts`; one room's night is
+kept by `apps/server/src/party.ts`.
+
 ## Run it
 
 Needs Node 22 or newer.
@@ -220,7 +247,8 @@ otherwise only written when the bundler starts. Without that list the type check
 that does not exist through.
 
 `npm test` plays every game with computer players and checks determinism, state size, level
-validation and the generators, then the voice format, who in a room may hear whom, blocking, reporting,
+validation and the generators, then party night (the list of games, the points, whole nights played in a
+room), the voice format, who in a room may hear whom, blocking, reporting,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 agreeing to the terms, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
