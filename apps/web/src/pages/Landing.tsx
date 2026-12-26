@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { BTN, GAMES, LocalSim, type GameDef } from '@retro/engine';
 import { CanvasGfx } from '@retro/runtime/src/gfx.ts';
 import { api, timeAgo, type LevelCard, type NewsItem } from '../api.ts';
-import { LevelCardView, useLoad } from '../ui/bits.tsx';
+import { LevelCardView, StoreLinks, useLoad, useStores } from '../ui/bits.tsx';
 import { GameIcon, PixelText } from '../ui/pixel.tsx';
 
 /** Buttons for a seat with no computer player: wander and fire, decided from the tick alone. */
@@ -65,6 +65,7 @@ function Attract() {
 export function Landing() {
   const featured = useLoad(() => api<{ levels: LevelCard[] }>('/levels?limit=8'));
   const news = useLoad(() => api<{ news: NewsItem[] }>('/news'));
+  const stores = useStores();
   return (
     <>
       <section className="hero">
@@ -116,8 +117,8 @@ export function Landing() {
             </div>
             <div className="card">
               <PixelText className="num" text="2" px={6} />
-              <h3>Share the code</h3>
-              <p className="small dim" style={{ marginTop: 6 }}>Friends type the code, or tap your invite from their friends list. No one needs to be in the same room, or the same country.</p>
+              <h3>Share the invite</h3>
+              <p className="small dim" style={{ marginTop: 6 }}>Friends tap the link you send, type the code, or tap your invite in their friends list. No one needs to be in the same room, or the same country.</p>
             </div>
             <div className="card">
               <PixelText className="num" text="3" px={6} />
@@ -177,11 +178,11 @@ export function Landing() {
         <div className="wrap">
           <div className="card" style={{ display: 'grid', gap: 16 }}>
             <PixelText text="GET THE APP" px={4} color="var(--gold)" />
-            <p className="dim" style={{ maxWidth: '60ch' }}>Project Retro runs on iPhone and Android. Store listings are on the way; until then the app is installed from a development build.</p>
-            <div className="row">
-              <span className="badge-soon">Coming soon to<b>App Store</b></span>
-              <span className="badge-soon">Coming soon to<b>Google Play</b></span>
-            </div>
+            <p className="dim" style={{ maxWidth: '60ch' }}>
+              Project Retro runs on iPhone and Android.
+              {stores && !(stores.ios && stores.android) && ' Store listings are on the way; until then the app is installed from a development build.'}
+            </p>
+            <StoreLinks stores={stores} />
           </div>
         </div>
       </section>
