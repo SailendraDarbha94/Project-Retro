@@ -81,10 +81,12 @@ export default function Room() {
 }
 
 function RoomView({ userId, name, mayTalk }: { userId: string; name: string; mayTalk: boolean }) {
-  const params = useLocalSearchParams<{ action?: string; code?: string; game?: string; level?: string; community?: string; party?: string }>();
+  const params = useLocalSearchParams<{ action?: string; code?: string; game?: string; level?: string; community?: string }>();
   const insets = useSafeAreaInsets();
   const wide = useWide();
   const settings = useSettings();
+  /** '1' when the Home tab opened this room for a party night. Only a room made here starts that way. */
+  const { party } = useLocalSearchParams<{ party?: string }>();
   const [code, setCode] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'invite' | 'settings' | 'people' | 'terms' | null>(null);
   /** Everyone met in this room, so someone who leaves in a hurry can still be reported. */
@@ -114,7 +116,7 @@ function RoomView({ userId, name, mayTalk }: { userId: string; name: string; may
     game: params.game ? String(params.game).slice(0, 40) : undefined,
     level: Number(params.level) || 0,
     community: Number(params.community) || undefined,
-    party: params.party === '1' || undefined,
+    party: (action === 'create' && party === '1') || undefined,
     prefs: getSettings(),
     mic: Platform.OS !== 'web',
   })}; true;`;
