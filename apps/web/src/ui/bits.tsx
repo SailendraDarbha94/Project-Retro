@@ -1,7 +1,7 @@
 /** Small shared pieces: modal, toast, level card, async-data hook. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { errText, type LevelCard } from '../api.ts';
+import { api, errText, type LevelCard } from '../api.ts';
 
 export function Modal({ children, onClose, wide }: { children: ReactNode; onClose(): void; wide?: boolean }) {
   useEffect(() => {
@@ -67,6 +67,31 @@ export function LevelCardView({ level, children }: { level: LevelCard; children?
         </div>
         {children && <div className="row" style={{ marginTop: 'auto', paddingTop: 6, gap: 8 }}>{children}</div>}
       </div>
+    </div>
+  );
+}
+
+/** Where the app can be got. A store it is not in yet is null. Undefined until the server has answered. */
+export interface Stores {
+  ios: string | null;
+  android: string | null;
+}
+
+export function useStores(): Stores | undefined {
+  const app = useLoad(() => api<{ stores: Stores }>('/app'));
+  // If the server cannot say, show what is true without it: no store to point to.
+  return app.data?.stores ?? (app.loading ? undefined : { ios: null, android: null });
+}
+
+/** One button or one "coming soon" for each store. The addresses come from the server's settings, so the page never invents one. */
+export function StoreLinks({ stores }: { stores: Stores | undefined }) {
+  if (!stores) return null;
+  const store = (name: string, url: string | null) =>
+    url ? <a className="badge-store" href={url}>Get it on<b>{name}</b></a> : <span className="badge-soon">Coming soon to<b>{name}</b></span>;
+  return (
+    <div className="row">
+      {store('App Store', stores.ios)}
+      {store('Google Play', stores.android)}
     </div>
   );
 }

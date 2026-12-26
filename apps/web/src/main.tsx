@@ -7,6 +7,7 @@ import { Admin } from './pages/Admin.tsx';
 import { Contact } from './pages/Contact.tsx';
 import { Creator } from './pages/Creator.tsx';
 import { DeleteAccount } from './pages/DeleteAccount.tsx';
+import { Join } from './pages/Join.tsx';
 import { Landing } from './pages/Landing.tsx';
 import { LevelEditor } from './pages/LevelEditor.tsx';
 import { Levels } from './pages/Levels.tsx';
@@ -30,6 +31,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/levels" element={<Levels />} />
             <Route path="/c/:username" element={<Creator />} />
             <Route path="/delete-account" element={<DeleteAccount />} />
+            <Route path="/join/:code" element={<Join />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/contact" element={<Contact />} />

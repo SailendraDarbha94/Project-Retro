@@ -18,6 +18,13 @@ export const env = {
   anthropicKey: process.env.ANTHROPIC_API_KEY || '',
   /** Where to post a line about each new report, such as a Slack or Discord incoming webhook. Empty for none. */
   reportWebhook: (process.env.REPORT_WEBHOOK_URL || '').trim(),
+  /** What lets an invite link open the app, and where the app can be got. All empty until the store accounts exist. See app-links.ts. */
+  app: {
+    appleTeamId: (process.env.APPLE_TEAM_ID || '').trim(),
+    androidCerts: (process.env.ANDROID_CERT_SHA256 || '').trim(),
+    appStoreUrl: (process.env.APP_STORE_URL || '').trim(),
+    playStoreUrl: (process.env.PLAY_STORE_URL || '').trim(),
+  },
   paypal: {
     env: process.env.PAYPAL_ENV === 'live' ? 'live' : 'sandbox',
     clientId: process.env.PAYPAL_CLIENT_ID || '',

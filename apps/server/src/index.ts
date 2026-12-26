@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 import { GAMES } from '@retro/engine';
 import { createApp } from './app.ts';
+import { readAppLinks } from './app-links.ts';
 import { roomPlayer } from './auth.ts';
 import { db } from './db.ts';
 import { env } from './env.ts';
@@ -27,6 +28,14 @@ server.listen(env.port, () => {
   console.log(`Project Retro server on http://localhost:${env.port}  (${GAMES.length} games)`);
   if (!play) console.log('The play page is not built, so rooms cannot be opened yet. Run: npm run build');
   if (!website) console.log('The website is not built, so only the API and the play page are served. Run: npm run build');
+  // Which phones an invite link opens the app on. Said on a hosted server, and anywhere a setting for it is wrong.
+  const links = readAppLinks(env.app);
+  for (const problem of links.problems) console.error(problem);
+  if (env.production) {
+    console.log(links.on.length
+      ? `Invite links can open the app on: ${links.on.join(', ')}.`
+      : 'Invite links open the website only. Set APPLE_TEAM_ID and ANDROID_CERT_SHA256 once the store accounts exist. See "Invite links" in README.md.');
+  }
 });
 
 // ---------------------------------------------------------------- stopping

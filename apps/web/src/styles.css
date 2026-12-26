@@ -141,6 +141,16 @@ label.check { display: flex; gap: 8px; align-items: center; font-size: 13px; cur
 @media (max-width: 760px) { .features { grid-template-columns: 1fr; } }
 .badge-soon { display: inline-flex; flex-direction: column; border: 2px solid var(--line); padding: 8px 14px; color: var(--dim); font-size: 12px; background: var(--deep); }
 .badge-soon b { color: var(--ink); font-size: 15px; }
+.badge-store { display: inline-flex; flex-direction: column; border: 2px solid #000; padding: 8px 14px; color: #17130a; font-size: 12px; background: var(--gold); box-shadow: 0 4px 0 #000; }
+.badge-store:hover { text-decoration: none; filter: brightness(1.08); }
+.badge-store b { font-size: 15px; }
+
+/* ---------- the page an invite link opens */
+.code-box.big { gap: 8px; margin: 0; }
+.code-box.big span { width: 56px; height: 64px; font-size: 30px; }
+.join .btn.block { padding: 15px 16px; font-size: 16px; }
+.join hr { width: 100%; border: 0; border-top: 2px solid var(--line); margin: 4px 0; }
+@media (max-width: 560px) { .narrow.join { margin: 24px auto; } }
 
 /* ---------- level and sprite cards */
 .level-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
