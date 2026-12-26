@@ -3,7 +3,8 @@
  *
  * Checks, per game: art is well formed, built-in and generated levels validate,
  * the simulation never throws, state stays plain JSON, the rules are
- * deterministic, and prediction through the netcode matches the server.
+ * deterministic, prediction through the netcode matches the server, and the
+ * computer player finishes matches and plays the seats the server gives it.
  */
 import { AIR, FP, GAMES, Predictor, SOLID, ServerSim, TICK_MS, moveBody, onGround, rnd32, stepGame, validateLevel, type Body } from './index.ts';
 import { FONT } from './font.ts';
@@ -121,6 +122,34 @@ function checkNetcode(g: GameDef, players: number): void {
 }
 
 /**
+ * A room where one person plays and the computer has the other seats. The server must press for each of
+ * those seats exactly what the game's computer player would, tick by tick, show it in its snapshots, and
+ * take no buttons for them from anyone else.
+ */
+function checkComputerSeats(g: GameDef): void {
+  const level = g.levels[0];
+  const players = g.maxPlayers;
+  const seats = Array.from({ length: players - 1 }, (_, i) => i + 1);
+  const server = new ServerSim(g, { level, players, seed: 77 }, 0, seats);
+  const plain = g.init({ level, players, seed: 77 });
+  const r = { rng: 5 };
+  let held = 0;
+  for (let tick = 1; tick <= 900; tick++) {
+    if (rnd32(r) % 20 === 0) {
+      held = rnd32(r) & 0x3f;
+      server.input(0, tick, held, tick);
+    }
+    for (const slot of seats) server.input(slot, tick, 0x3f, tick);
+    server.advanceTo(tick * TICK_MS + 1);
+    const inputs = [held, ...seats.map((slot) => g.bot(plain, slot, level) & 0x7f)];
+    stepGame(g, plain, inputs, level);
+    if (server.state.t !== tick) return fail(`computer seats: server at tick ${server.state.t}, expected ${tick}`);
+    if (server.snapshot().in.join() !== inputs.join()) return fail(`computer seats: snapshot at tick ${tick} holds ${server.snapshot().in}, the computer player pressed ${inputs}`);
+  }
+  if (JSON.stringify(server.state) !== JSON.stringify(plain)) fail('computer seats: the server did not play them as the computer player would');
+}
+
+/**
  * `npm test` checks every registered game. To check one game file that is not
  * registered yet: `npx tsx packages/engine/src/selftest.ts --file path/to/game.ts`
  * (the file must export exactly one GameDef).
@@ -186,25 +215,32 @@ for (const g of await gamesToTest()) {
       fail(`netcode with ${players}p threw: ${(e as Error).stack}`);
     }
   }
-  if (!g.coop && !g.bot) fail('versus games need a bot so they can be practised alone');
-  if (g.bot) {
-    // A bot must be a pure function of the state, and a full table of bots must be able to finish a match.
-    const players = g.coop ? g.minPlayers : g.maxPlayers;
-    const level = g.levels[0];
-    const s = g.init({ level, players, seed: 5 });
-    let finished = false;
-    for (let i = 0; i < 60 * 60 * 6 && !finished; i++) {
-      const before = i % 200 === 0 ? JSON.stringify(s) : '';
-      const inputs = Array.from({ length: players }, (_, slot) => g.bot!(s, slot, level) | 0);
-      if (before && JSON.stringify(s) !== before) {
-        fail('bot changed the state');
-        break;
+  if (typeof g.bot !== 'function') fail('every game needs a computer player: a host can fill the empty seats of a room with them');
+  else {
+    // A computer player must be a pure function of the state, and must be able to finish a match: with as
+    // few players as the game allows where they are a team, and with every seat taken.
+    for (const players of new Set([g.coop ? g.minPlayers : g.maxPlayers, g.maxPlayers])) {
+      const level = g.levels[0];
+      const s = g.init({ level, players, seed: 5 });
+      let finished = false;
+      for (let i = 0; i < 60 * 60 * 6 && !finished; i++) {
+        const before = i % 200 === 0 ? JSON.stringify(s) : '';
+        const inputs = Array.from({ length: players }, (_, slot) => g.bot(s, slot, level) | 0);
+        if (before && JSON.stringify(s) !== before) {
+          fail('bot changed the state');
+          break;
+        }
+        stepGame(g, s, inputs, level);
+        finished = g.status(s).over;
       }
-      stepGame(g, s, inputs, level);
-      finished = g.status(s).over;
+      if (!finished) fail(`${players} bot(s) did not finish a match within six minutes`);
+      else console.log(`  ${players} bot(s) finished a match in ${Math.round(s.t / 60)}s` + (g.coop ? (g.status(s).won ? ' (won)' : ' (lost)') : ''));
     }
-    if (!finished) fail('bots did not finish a match within six minutes');
-    else console.log(`  bots finished a match in ${Math.round(s.t / 60)}s` + (g.coop ? (g.status(s).won ? ' (won)' : ' (lost)') : ''));
+    try {
+      checkComputerSeats(g);
+    } catch (e) {
+      fail(`computer seats threw: ${(e as Error).stack}`);
+    }
   }
   // Idle players must not crash or finish the game instantly.
   const idle = g.init({ level: g.levels[0], players: g.minPlayers, seed: 7 });

@@ -189,7 +189,7 @@ if (flag('sprites')) {
     const inputs = Array.from({ length: players }, (_, slot) => {
       const sc = scripts[slot];
       if (sc) return sc[t - 1] ?? 0;
-      return flag('bot') && game.bot ? game.bot(s, slot, level) | 0 : 0;
+      return flag('bot') ? game.bot(s, slot, level) | 0 : 0;
     });
     stepGame(game, s, inputs, level);
     if (overAt < 0 && game.status(s).over) overAt = t;

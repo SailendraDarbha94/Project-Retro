@@ -5,7 +5,7 @@
  */
 import {
   EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS, cleanPrefs, getGame, validateLevel,
-  type Buzz, type C2S, type GameDef, type LevelData, type LevelPick, type Prefs, type RoomState, type S2C,
+  type Buzz, type C2S, type GameDef, type LevelData, type LevelPick, type Prefs, type RoomPlayer, type RoomState, type S2C,
 } from '@retro/engine';
 import { Audio } from './audio';
 import { Controls } from './controls';
@@ -381,6 +381,23 @@ function loadCommunity(gameId: string): void {
     .catch(() => community.set(gameId, []));
 }
 
+/**
+ * A seat with no person in it: open, or given to a computer player. The host fills an open seat with a tap
+ * and empties it again with another. `usable` is false for a seat the chosen game has no place for.
+ */
+function spareSeat(i: number, p: RoomPlayer | undefined, usable: boolean, isHost: boolean): HTMLElement {
+  if (!p) {
+    if (!usable || !isHost) return h('div', { class: 'slot empty' }, usable ? 'OPEN' : '-');
+    return h('button', { class: 'slot empty', onclick: () => send({ y: 'bot', slot: i, on: true }), 'aria-label': `Seat ${i + 1} is open. Add a computer player` },
+      h('div', null, 'OPEN'), h('div', { class: 'add' }, '+ COMPUTER PLAYER'));
+  }
+  return h(isHost ? 'button' : 'div', { class: 'slot', style: `border-color:${PLAYER_COLORS[i]}`, onclick: isHost ? () => send({ y: 'bot', slot: i, on: false }) : null, 'aria-label': isHost && `${p.name}, computer player. Remove` },
+    isHost && h('span', { class: 'more' }, icon('close')),
+    h('div', { class: 'who', style: `color:${PLAYER_COLORS[i]}` }, p.name),
+    h('div', { class: 'tag' }, `P${i + 1} / COMPUTER`),
+  );
+}
+
 function renderLobby(): void {
   const r = room;
   if (!r) return;
@@ -394,7 +411,7 @@ function renderLobby(): void {
   const slots = [];
   for (let i = 0; i < 4; i++) {
     const p = r.players.find((x) => x.slot === i);
-    if (!p) slots.push(h('div', { class: 'slot empty' }, i < g.maxPlayers ? 'OPEN' : '-'));
+    if (!p || p.bot) slots.push(spareSeat(i, p, i < g.maxPlayers, isHost));
     else {
       // Another player's seat opens the app's sheet for blocking or reporting them.
       const open = inApp && !p.guest && p.id !== me?.id ? () => toApp({ type: 'people', id: p.id }) : null;
@@ -606,7 +623,7 @@ function tellHearing(): void {
 
 function startTalking(): void {
   if (talk !== 'off' || !room || !boot.mic || !prefs.voiceOn) return;
-  if (room.players.filter((p) => p.on).length < 2) return toast('NOBODY ELSE IS HERE YET');
+  if (room.players.filter((p) => p.on && !p.bot).length < 2) return toast('NOBODY ELSE IS HERE YET');
   talk = 'starting';
   toApp({ type: 'talk', on: true, n: ++talkId });
   renderVoiceUi();
@@ -736,7 +753,7 @@ function scoreLines(scores: number[], names: string[]): HTMLElement {
 let resultsFor: OverMsg | null = null;
 function renderNetResults(msg: OverMsg): void {
   const r = room;
-  const names = msg.scores.map((_, i) => r?.players.find((p) => p.slot === i)?.name ?? `P${i + 1}`);
+  const names = msg.scores.map((_, i) => msg.names[i] ?? `P${i + 1}`);
   const isHost = !!r && me?.id === r.host;
   let title: string;
   if (msg.coop) title = msg.won ? 'YOU WIN!' : 'GAME OVER';
@@ -753,7 +770,9 @@ function renderNetResults(msg: OverMsg): void {
       : h('p', null, 'WAITING FOR THE HOST...'),
   );
   $('overlay').classList.remove('hidden');
-  const mine = msg.coop ? msg.won : msg.winner === mySlot;
+  // The seat played in this match, which is none for someone who came in while it was running.
+  const seat = predictor ? predictor.me : mySlot;
+  const mine = msg.coop ? msg.won : seat >= 0 && msg.winner === seat;
   if (resultsFor !== msg) buzz(mine ? 'good' : 'bad', 0);
   // Drawn again when someone joins or leaves, but only announced once.
   if (resultsFor !== msg) audio.play(mine ? 'win' : 'lose');
@@ -765,7 +784,7 @@ function startLocal(g: GameDef, level: LevelData): void {
   gfx.load(g, level.skin);
   localLevel = level;
   // Versus games fill the other seats with computer players so they can be practised alone.
-  localPlayers = g.coop || !g.bot ? Math.max(1, g.minPlayers) : g.maxPlayers;
+  localPlayers = g.coop ? Math.max(1, g.minPlayers) : g.maxPlayers;
   local = new LocalSim(g, { level, players: localPlayers, seed: (Math.random() * 0x7fffffff) | 0 });
   localOver = false;
   predictor = null;
@@ -822,10 +841,10 @@ function frame(): void {
     }
   } else if (local) {
     if (!localOver) {
-      // Other seats in solo practice are played by the game's computer player, when it has one.
+      // Other seats in solo practice are played by the game's computer player.
       const sim = local;
       const g = game;
-      const inputs = Array.from({ length: localPlayers }, (_, i) => (i === 0 ? controls.mask() : g.bot ? g.bot(sim.state, i, sim.level) | 0 : 0));
+      const inputs = Array.from({ length: localPlayers }, (_, i) => (i === 0 ? controls.mask() : g.bot(sim.state, i, sim.level) | 0));
       sim.advance(now, inputs, sounds);
     }
     game.draw(local.state, gfx, 0, local.level);
