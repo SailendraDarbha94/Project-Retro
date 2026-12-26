@@ -1,17 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BTN, GAMES, LocalSim, type GameDef } from '@retro/engine';
+import { GAMES, LocalSim, type GameDef } from '@retro/engine';
 import { CanvasGfx } from '@retro/runtime/src/gfx.ts';
 import { api, timeAgo, type LevelCard, type NewsItem } from '../api.ts';
 import { LevelCardView, useLoad } from '../ui/bits.tsx';
 import { GameIcon, PixelText } from '../ui/pixel.tsx';
-
-/** Buttons for a seat with no computer player: wander and fire, decided from the tick alone. */
-function demoInput(t: number, slot: number): number {
-  const k = (Math.floor(t / 36) * 2654435761 + slot * 40503) >>> 0;
-  const dir = [BTN.RIGHT, BTN.LEFT, BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.RIGHT | BTN.UP][k % 6];
-  return dir | (t % 24 < 4 ? BTN.A : 0) | ((k >>> 8) % 5 === 0 && t % 36 < 10 ? BTN.B : 0);
-}
 
 /** Attract mode: computer players run each game for a few seconds, like an arcade cabinet left alone. */
 function Attract() {
@@ -34,7 +27,7 @@ function Attract() {
       started = now;
       setGame(g);
     };
-    const inputs = () => Array.from({ length: players }, (_, i) => (g.bot ? g.bot(sim.state, i, sim.level) : demoInput(sim.state.t, i)));
+    const inputs = () => Array.from({ length: players }, (_, i) => g.bot(sim.state, i, sim.level));
     const frame = (now: number) => {
       sim.advance(now, inputs());
       g.draw(sim.state, gfx, 0, sim.level);

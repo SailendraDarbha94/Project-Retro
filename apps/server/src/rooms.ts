@@ -1,7 +1,8 @@
 /**
  * Rooms: a group of up to four players who join with a code, stay together in a
  * lobby and play matches. The room owns the authoritative simulation of the
- * current match and sends snapshots to everyone in it.
+ * current match and sends snapshots to everyone in it. The host can fill empty
+ * seats with computer players.
  */
 import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
@@ -31,6 +32,8 @@ interface User {
   guest: boolean;
   /** May speak in the room. See Room.voice for who may not. */
   canTalk: boolean;
+  /** A computer player, see Room.setBot. It has a seat like anyone else, but no connection, and is never the host. */
+  bot?: boolean;
 }
 
 interface Conn {
@@ -86,6 +89,8 @@ class Room {
   private level: LevelData | null = null;
   private seed = 0;
   private matchPlayers = 0;
+  /** Who plays the running match, by seat. A seat in the room can change hands before the match is over. */
+  private matchNames: string[] = [];
   private timer: NodeJS.Timeout | null = null;
   private lastSnap = 0;
   private lastOver: Extract<S2C, { y: 'over' }> | null = null;
@@ -103,7 +108,7 @@ class Room {
       code: this.code,
       host: this.hostId,
       phase: this.phase,
-      players: this.members.map((m) => ({ id: m.user.id, name: m.user.name, slot: m.slot, on: !!m.conn, guest: m.user.guest })),
+      players: this.members.map((m) => ({ id: m.user.id, name: m.user.name, slot: m.slot, on: !!m.conn || !!m.user.bot, guest: m.user.guest, bot: !!m.user.bot })),
       game: this.game.id,
       pick: this.pick,
       levelName: this.levelName,
@@ -139,7 +144,13 @@ class Room {
     } else {
       // A host's room is closed to people they have blocked, and looks to them as if it did not exist.
       if (this.closedTo(user.id)) return NOT_FOUND;
-      if (this.members.length >= MAX_MEMBERS) return 'ROOM IS FULL.';
+      if (this.members.length >= MAX_MEMBERS) {
+        // A computer player never keeps a person out: the one in the last seat makes room. In a running
+        // match the computer plays that seat to the end, and the person watches until the next one.
+        const cpu = this.members.filter((x) => x.user.bot).sort((a, b) => b.slot - a.slot)[0];
+        if (!cpu) return 'ROOM IS FULL.';
+        this.members = this.members.filter((x) => x !== cpu);
+      }
       const taken = new Set(this.members.map((x) => x.slot));
       let slot = 0;
       while (taken.has(slot)) slot++;
@@ -255,6 +266,29 @@ class Room {
     this.broadcastRoom();
   }
 
+  /**
+   * The host fills the empty seat `slot` with a computer player, or takes the one sitting there out again.
+   * In the lobby only: a match keeps the seats it started with.
+   */
+  setBot(conn: Conn, slot: number, on: boolean): void {
+    if (conn.user!.id !== this.hostId || this.phase !== 'lobby') return;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_MEMBERS) return;
+    const there = this.members.find((m) => m.slot === slot);
+    if (on) {
+      if (there || this.members.length >= this.game.maxPlayers) return;
+      let n = 1;
+      while (this.members.some((m) => m.user.id === `bot:${n}`)) n++;
+      // The colon keeps these apart from account ids, as it does for people without a profile. A computer
+      // player counts as one of those wherever that matters: no voice, no leaderboard, nobody to block or report.
+      const user: User = { id: `bot:${n}`, name: `CPU ${n}`, guest: true, canTalk: false, bot: true };
+      this.members.push({ user, conn: null, slot, matchSlot: -1 });
+    } else {
+      if (!there?.user.bot) return;
+      this.members = this.members.filter((m) => m !== there);
+    }
+    this.broadcastRoom();
+  }
+
   private resolveLevel(): LevelData | string {
     const g = this.game;
     if (this.pick.kind === 'builtin') return g.levels[this.pick.index] ?? g.levels[0];
@@ -277,7 +311,7 @@ class Room {
     if (conn.user!.id !== this.hostId || this.phase === 'play') return;
     const g = this.game;
     // Seats of players who never came back are dropped before a new match.
-    this.members = this.members.filter((m) => m.conn);
+    this.members = this.members.filter((m) => m.conn || m.user.bot);
     if (this.members.length < g.minPlayers) return send(conn, { y: 'err', msg: `NEEDS ${g.minPlayers}+ PLAYERS.` });
     if (this.members.length > g.maxPlayers) return send(conn, { y: 'err', msg: `${g.name} IS FOR UP TO ${g.maxPlayers} PLAYERS.` });
     const level = this.resolveLevel();
@@ -292,7 +326,9 @@ class Room {
     this.levelName = this.pick.kind === 'random' ? this.levelName : level.name;
     this.seed = randomInt(0x7fffffff);
     this.matchPlayers = this.members.length;
-    this.sim = new ServerSim(g, { level, players: this.matchPlayers, seed: this.seed }, Date.now());
+    this.matchNames = this.members.map((m) => m.user.name);
+    const bots = this.members.filter((m) => m.user.bot).map((m) => m.matchSlot);
+    this.sim = new ServerSim(g, { level, players: this.matchPlayers, seed: this.seed }, Date.now(), bots);
     this.lastSnap = 0;
     this.lastOver = null;
     this.phase = 'play';
@@ -320,7 +356,7 @@ class Room {
     this.level = null;
     this.lastOver = null;
     this.phase = 'lobby';
-    this.members = this.members.filter((m) => m.conn);
+    this.members = this.members.filter((m) => m.conn || m.user.bot);
     this.members.sort((a, b) => a.slot - b.slot);
     this.members.forEach((m, i) => {
       m.slot = i;
@@ -363,11 +399,11 @@ class Room {
     this.phase = 'results';
     this.broadcast({ y: 'snap', ...sim.snapshot() });
     const canNext = this.game.coop && won && this.pick.kind === 'builtin' && this.pick.index + 1 < this.game.levels.length;
-    this.lastOver = { y: 'over', won, winner, scores, canNext, coop: this.game.coop };
+    this.lastOver = { y: 'over', won, winner, scores, names: this.matchNames, canNext, coop: this.game.coop };
     this.broadcast(this.lastOver);
     this.broadcastRoom();
 
-    // Scores count for the leaderboard only on fixed levels, and only for accounts.
+    // Scores count for the leaderboard only on fixed levels, and only for accounts. A computer player has none.
     const key = this.pick.kind === 'builtin' ? `b${this.pick.index}` : this.pick.kind === 'community' ? `c${this.pick.id}` : '';
     if (!key) return;
     for (const m of this.members) {
@@ -507,6 +543,9 @@ function onMessage(conn: Conn, msg: C2S, deps: RoomDeps): void {
     }
     case 'pick':
       conn.room?.choose(conn, String(msg.game), msg.pick);
+      break;
+    case 'bot':
+      conn.room?.setBot(conn, Number(msg.slot), msg.on === true);
       break;
     case 'start':
       conn.room?.start(conn);

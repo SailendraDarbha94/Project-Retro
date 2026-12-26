@@ -37,6 +37,10 @@ A game is one file in `packages/engine/src/games/` exporting a `GameDef`, regist
 `packages/engine/src/index.ts`. Levels are plain text grids, which is what the editor, the
 generators and the AI all read and write.
 
+Every game also has a computer player: `bot` in its `GameDef` looks at the game and answers with the
+buttons it would press. It plays the seats a host fills in a room, the other seats of a versus game in
+solo practice, and the demo on the website's landing page.
+
 ## Run it
 
 Needs Node 22 or newer.
@@ -122,6 +126,24 @@ button size, left-handed controls and screen rotation. The ones the play screen 
   silences everyone. The app records (16 kHz, about 11 kB a second once packed, see
   `packages/engine/src/voice.ts`), the server passes each piece straight to the others in the room who
   have not muted, and nothing is stored. One stretch of talking ends after 30 seconds.
+
+### Computer players in a room
+
+The host can fill empty seats with computer players, so two friends can have a four-player match. In the
+lobby an empty seat the game can use reads "+ COMPUTER PLAYER" for the host; a tap seats one, and a tap
+on a computer player takes it out again. They are named CPU 1 to CPU 3 and can only be added or removed between matches.
+
+- They count as players of the game: one person and one computer player can start a game that needs two.
+- The server presses their buttons (`ServerSim` in `packages/engine/src/net.ts`), so every phone sees the
+  same match and a computer player does not depend on anyone's phone or connection.
+- A person always comes first. Someone joining a room that is full takes the seat of a computer player.
+  During a match that computer player finishes the match and the person watches until the next one.
+- They are not people in the room: they are not counted in the room's player count, never become host,
+  have no voice, cannot be blocked or reported, and do not keep an empty room open.
+- Their scores show on the results screen and go nowhere else. The people in the match still get their
+  scores on the leaderboard.
+
+The rules are in `apps/server/src/rooms.ts` (`setBot`, `join`, `start`).
 
 ### Blocking, reporting and deleting an account
 
@@ -220,7 +242,8 @@ otherwise only written when the bundler starts. Without that list the type check
 that does not exist through.
 
 `npm test` plays every game with computer players and checks determinism, state size, level
-validation and the generators, then the voice format, who in a room may hear whom, blocking, reporting,
+validation, the generators and that the server playing a seat gives the same match as the game played
+directly, then the voice format, who in a room may hear whom, computer players in a room, blocking, reporting,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 agreeing to the terms, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
@@ -430,6 +453,8 @@ EXPO_PUBLIC_WEB_URL=https://retro.example.com
 
 - Friend and invite updates reach the app by polling every few seconds; push notifications are not set up.
 - Difficulty and level length were tuned against the computer players only. Play each game with people and adjust.
+- Computer players in a room have only played each other and a stand-in that presses random buttons. How
+  strong they feel next to people, in each game, still needs playing with people.
 - The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
   vibration, the microphone and how voices share the speaker with the game still need checking on real ones.
 - Set `REPORT_WEBHOOK_URL` so someone hears about a report when it is sent; without it, reports only show

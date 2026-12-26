@@ -12,10 +12,12 @@ export interface RoomPlayer {
   name: string;
   /** 0..3 for players. */
   slot: number;
-  /** Currently connected. */
+  /** Currently connected. Always true for a computer player. */
   on: boolean;
-  /** Playing without an account, so there is nobody to block or report. */
+  /** Playing without an account, so there is nobody to block or report. True for a computer player too. */
   guest: boolean;
+  /** A computer player the host put in this seat. Nobody is there to talk to. */
+  bot: boolean;
 }
 
 export interface RoomState {
@@ -35,6 +37,8 @@ export type C2S =
   | { y: 'create' }
   | { y: 'join'; code: string }
   | { y: 'pick'; game: string; pick: LevelPick }
+  /** The host, in the lobby: put a computer player in the empty seat `slot`, or take the one sitting there out again. */
+  | { y: 'bot'; slot: number; on: boolean }
   | { y: 'start' }
   | { y: 'next' }
   | { y: 'lobby' }
@@ -55,7 +59,8 @@ export type S2C =
   | { y: 'start'; game: string; level: LevelData; players: number; seed: number; slot: number }
   | { y: 'snap'; in: number[]; ack: number[]; s: any }
   | { y: 'pong'; c: number; k: number }
-  | { y: 'over'; won: boolean; winner?: number; scores: number[]; canNext: boolean; coop: boolean }
+  /** `names` are the players of the match by seat, as `scores` is. A seat in the room can change hands before the results are read. */
+  | { y: 'over'; won: boolean; winner?: number; scores: number[]; names: string[]; canNext: boolean; coop: boolean }
   | { y: 'err'; msg: string; fatal?: boolean }
   | { y: 'emote'; slot: number; e: number }
   | { y: 'v'; slot: number; d: string }
