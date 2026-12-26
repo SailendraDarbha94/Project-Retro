@@ -1,0 +1,11 @@
+# The proxy in front of the server when it runs through compose.yaml. Caddy gets the HTTPS certificate
+# for the address by itself and renews it, sends plain HTTP on to HTTPS, compresses what is sent, and
+# passes everything, the game's WebSocket connections included, to the server.
+#
+# The address is WEB_ORIGIN from the .env file, such as https://retro.example.com. The domain has to
+# point at this server before the first start, or no certificate can be issued.
+
+{$WEB_ORIGIN} {
+	encode zstd gzip
+	reverse_proxy server:4000
+}
