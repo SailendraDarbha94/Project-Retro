@@ -1,0 +1,66 @@
+# Project Retro on one Linux server that you run yourself: the container from the Dockerfile, with
+# Caddy in front of it for HTTPS. See "A server you run" in README.md.
+#
+#   cp .env.example .env        then fill it in
+#   docker compose up -d --build
+#
+# Settings come from the .env file beside this one, which is never copied into the image.
+
+name: retro
+
+# Docker keeps everything a container prints. Without a limit that grows until the disk is full.
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  server:
+    build:
+      context: .
+      # Who runs this copy, shown on the privacy, terms and contact pages. They are built into the
+      # website, so changing one needs --build again.
+      args:
+        VITE_OPERATOR_NAME: ${VITE_OPERATOR_NAME:-}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-}
+        VITE_LEGAL_REGION: ${VITE_LEGAL_REGION:-}
+    image: project-retro
+    # Comes back by itself after a crash and after the server restarts.
+    restart: unless-stopped
+    environment:
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN in .env to the address of the site, such as https://retro.example.com}
+      REPORT_WEBHOOK_URL: ${REPORT_WEBHOOK_URL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PAYPAL_ENV: ${PAYPAL_ENV:-sandbox}
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_CURRENCY: ${PAYPAL_CURRENCY:-USD}
+      ALLOW_GUESTS: ${ALLOW_GUESTS:-1}
+    # The database. It is the only thing that has to outlive the container.
+    volumes:
+      - data:/data
+    # No port is opened to the outside: only the proxy below can reach the server, on port 4000.
+    logging: *logs
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN in .env to the address of the site, such as https://retro.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificate and its keys. Kept, so a restart does not ask for a new certificate.
+      - proxy-data:/data
+      - proxy-config:/config
+    logging: *logs
+
+volumes:
+  data:
+  proxy-data:
+  proxy-config:

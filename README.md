@@ -354,10 +354,58 @@ machine: a backup kept beside the database is lost with it.
 ### HTTPS in front
 
 The server speaks plain HTTP and expects a proxy in front of it that holds the certificate, which is what
-hosts provide (on your own machine, Caddy or nginx). The proxy must pass WebSocket connections through to
-`/ws`. `trust proxy` is already set for one proxy, so rate limits count the visitor's address and not the
-proxy's. The server does not compress what it sends; leave that to the proxy. Everything has to be
-reached over HTTPS: the phone app allows plain HTTP to local addresses only, for development.
+hosts provide (on a server of your own, Caddy or nginx; the next part sets Caddy up). The proxy must pass
+WebSocket connections through to `/ws`. `trust proxy` is already set for one proxy, so rate limits count the
+visitor's address and not the proxy's. The server does not compress what it sends; leave that to the proxy.
+Everything has to be reached over HTTPS: the phone app allows plain HTTP to local addresses only, for
+development.
+
+### A server you run
+
+`compose.yaml` runs the container on one Linux server of your own, with [Caddy](https://caddyserver.com)
+in front of it as the proxy. Caddy gets the HTTPS certificate for the site's address from Let's Encrypt by
+itself and renews it; there is no account to open for that. The server needs Docker with its compose
+plugin. One with 1 GB of memory is enough.
+
+Before the first start:
+
+- **Point the domain at the server** and wait until it answers there. The certificate is asked for at the
+  first start and cannot be issued for a domain that leads somewhere else.
+- **Open ports 80 and 443** in the firewall, and 22 for your own access. Nothing else has to be reachable:
+  the server's own port 4000 is open to the proxy only.
+- **Put this repository on the server** with `git clone`, and work in its folder.
+
+```bash
+cp .env.example .env
+```
+
+Fill in `WEB_ORIGIN` with the site's address (`https://`, then the domain, no slash at the end) and the
+three settings that name who runs it. The rest are the optional services from [Settings](#settings).
+
+```bash
+docker compose up -d --build
+```
+
+That builds the image and starts the server and the proxy. Both come back by themselves after a crash and
+after the machine restarts. The database is in the Docker volume `retro_data` and the certificate in
+`retro_proxy-data`.
+
+- **The first admin:** `docker compose exec server npm run admin -w @retro/server -- <username>`
+- **A new version:** `git pull`, then `docker compose up -d --build` again. Only the server is replaced. That
+  takes a few seconds and ends the matches being played, so pick a quiet moment. Each build leaves its steps
+  in Docker's build cache: `docker system df` shows how much disk that takes and `docker builder prune -f`
+  empties it.
+- **A changed setting:** edit `.env`, then `docker compose up -d`. The three settings that name who runs it
+  are built into the website, so they need `--build` as well.
+- **A backup:** `docker compose exec server npm run backup -w @retro/server -- /data/backup-1.db` writes it,
+  and `docker compose cp server:/data/backup-1.db .` brings it out of the container. Copy it off the server
+  from there, and use a new name each time.
+- **What the server printed:** `docker compose logs server`. Docker keeps the last 30 MB for each of the two.
+- **Stopping:** `docker compose down` stops both and keeps the database and the certificate. Never add `-v`
+  to it: that deletes the volumes, and the database with them.
+
+The machine itself is yours to look after: keep its system and Docker up to date, and turn on the
+provider's own backups of the whole disk if it offers them.
 
 ### One server process
 

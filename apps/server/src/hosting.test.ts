@@ -235,6 +235,27 @@ test('when the server stops, everyone in a room is told why, matches end and eve
   assert.equal(endAllRooms('AGAIN'), 0);
 });
 
+// ---------------------------------------------------------------- a server you run (compose.yaml)
+
+test('compose.yaml hands the server every setting it reads, and its .env.example names each one', () => {
+  const read = (file: string) => readFileSync(fileURLToPath(new URL(`../../../${file}`, import.meta.url)), 'utf8');
+  const compose = read('compose.yaml');
+  const example = read('.env.example');
+  // What the server reads when it starts, and what the website's build is given. PORT and NODE_ENV are
+  // left out: the image sets them.
+  const settings = [...read('apps/server/src/env.ts').matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]);
+  const forTheBuild = [...read('Dockerfile').matchAll(/^ARG ([A-Z][A-Z0-9_]*)/gm)].map((m) => m[1]);
+  const names = [...new Set([...settings, ...forTheBuild])].filter((n) => n !== 'PORT' && n !== 'NODE_ENV');
+  for (const sure of ['WEB_ORIGIN', 'REPORT_WEBHOOK_URL', 'PAYPAL_CLIENT_SECRET', 'VITE_SUPPORT_EMAIL']) assert.ok(names.includes(sure), sure);
+  for (const name of names) {
+    assert.match(compose, new RegExp(`^ +${name}: \\$\\{${name}[:}]`, 'm'), `compose.yaml does not pass ${name} on`);
+    assert.match(example, new RegExp(`^${name}=`, 'm'), `.env.example does not name ${name}`);
+  }
+  // The proxy and the server must be told the same address, or the certificate is for another site.
+  assert.equal(compose.match(/^ +WEB_ORIGIN: \$\{WEB_ORIGIN:\?/gm)?.length, 2);
+  assert.match(read('Caddyfile'), /^\{\$WEB_ORIGIN\} \{$/m);
+});
+
 // ---------------------------------------------------------------- when the database is gone
 
 // Keep this one last: it closes the in-memory database for good, which is also the last step of a real stop.
