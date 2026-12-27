@@ -11,6 +11,7 @@ import { API, api, avatarOf, errText, getToken } from '@/lib/api';
 import { asBuzz, feel } from '@/lib/feel';
 import { rememberMet } from '@/lib/met';
 import { useMic } from '@/lib/mic';
+import { inviteText, onRoomMove, setOpenRoom } from '@/lib/play';
 import { useInbox, useSession } from '@/lib/session';
 import { getSettings, setSettings, useSettings } from '@/lib/settings';
 import { C, useWide } from '@/lib/theme';
@@ -76,12 +77,19 @@ function readPlayers(v: unknown): { id: string; name: string }[] {
  */
 export default function Room() {
   const { user } = useSession();
+  // An invite link tapped while this screen is showing can send it on to that link's room (join/[code].tsx
+  // asks first). The room is then loaded afresh with the new code, which also takes the player out of the old one.
+  const [moved, setMoved] = useState<{ n: number; code: string } | null>(null);
+  useEffect(() => onRoomMove((code) => setMoved((m) => ({ n: (m?.n ?? 0) + 1, code }))), []);
   // Opened from an invite link, the app may still be fetching the player's profile (the gate covers this).
-  return user ? <RoomView userId={user.id} name={user.displayName} mayTalk={user.agreedToTerms} /> : <View style={{ flex: 1, backgroundColor: C.deep }} />;
+  if (!user) return <View style={{ flex: 1, backgroundColor: C.deep }} />;
+  return <RoomView key={moved?.n ?? 0} userId={user.id} name={user.displayName} mayTalk={user.agreedToTerms} movedTo={moved?.code} />;
 }
 
-function RoomView({ userId, name, mayTalk }: { userId: string; name: string; mayTalk: boolean }) {
-  const params = useLocalSearchParams<{ action?: string; code?: string; game?: string; level?: string; community?: string }>();
+function RoomView({ userId, name, mayTalk, movedTo }: { userId: string; name: string; mayTalk: boolean; movedTo?: string }) {
+  const opened = useLocalSearchParams<{ action?: string; code?: string; game?: string; level?: string; community?: string }>();
+  // Sent on to another room, nothing of how this screen was first opened applies any more.
+  const params: typeof opened = movedTo ? { action: 'join', code: movedTo } : opened;
   const insets = useSafeAreaInsets();
   const wide = useWide();
   const settings = useSettings();
@@ -104,13 +112,23 @@ function RoomView({ userId, name, mayTalk }: { userId: string; name: string; may
   useEffect(() => tell({ type: 'prefs', prefs: settings }), [tell, settings]);
 
   const action = ACTIONS.find((a) => a === params.action) ?? 'create';
+  const joining = action === 'join' ? String(params.code ?? '').toUpperCase().slice(0, 4) : undefined;
+
+  // Says which room is showing, so that an invite link arriving now does not open a second room on top.
+  // A room being joined is known by its code from the start, a new one once the server has named it.
+  const showing = code ?? joining ?? null;
+  useEffect(() => {
+    setOpenRoom({ code: showing, practice: action === 'local' });
+    return () => setOpenRoom(null);
+  }, [showing, action]);
+
   // The session goes in through a script that runs before the page does, never through the address.
   const makeBoot = () => `window.__RETRO__ = ${JSON.stringify({
     api: API,
     token: getToken(),
     name,
     action,
-    code: action === 'join' ? String(params.code ?? '').toUpperCase().slice(0, 4) : undefined,
+    code: joining,
     game: params.game ? String(params.game).slice(0, 40) : undefined,
     level: Number(params.level) || 0,
     community: Number(params.community) || undefined,
@@ -310,7 +328,8 @@ function InviteBody({ code }: { code: string | null }) {
     if (!code) return;
     await Clipboard.setStringAsync(code);
   };
-  const share = () => code && void Share.share({ message: `Join my Project Retro room. The code is ${code}` }).catch(() => undefined);
+  // The message carries a link that opens the app in this room, when the app was built for a hosted website.
+  const share = () => code && void Share.share({ message: inviteText(code) }).catch(() => undefined);
 
   return (
     <>

@@ -37,6 +37,11 @@ services:
       PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
       PAYPAL_CURRENCY: ${PAYPAL_CURRENCY:-USD}
       ALLOW_GUESTS: ${ALLOW_GUESTS:-1}
+      # Invite links that open the app, and where the app can be got. Empty until the store accounts exist.
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+      APP_STORE_URL: ${APP_STORE_URL:-}
+      PLAY_STORE_URL: ${PLAY_STORE_URL:-}
     # The database. It is the only thing that has to outlive the container.
     volumes:
       - data:/data
