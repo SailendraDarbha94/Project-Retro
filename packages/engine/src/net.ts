@@ -63,14 +63,18 @@ export class ServerSim {
   state: any;
   readonly tracks: InputTrack[];
   readonly acks: number[];
+  /** Slots played by the game's computer player. */
+  readonly bots: number[];
   private startMs: number;
 
-  constructor(game: GameDef, opts: InitOpts, nowMs: number) {
+  /** `bots` are the slots with nobody behind them: the game's computer player decides what they press. */
+  constructor(game: GameDef, opts: InitOpts, nowMs: number, bots: number[] = []) {
     this.game = game;
     this.level = opts.level;
     this.state = game.init(opts);
     this.tracks = Array.from({ length: opts.players }, () => new InputTrack());
     this.acks = new Array(opts.players).fill(0);
+    this.bots = [...new Set(bots)].filter((slot) => Number.isInteger(slot) && slot >= 0 && slot < opts.players);
     this.startMs = nowMs;
   }
 
@@ -81,7 +85,7 @@ export class ServerSim {
 
   /** A button change from a client, meant for tick `t`. Late inputs apply from the next tick. */
   input(slot: number, t: number, i: number, q: number): void {
-    if (slot < 0 || slot >= this.tracks.length) return;
+    if (slot < 0 || slot >= this.tracks.length || this.bots.includes(slot)) return;
     const tick = Math.max(Math.floor(t) || 0, this.state.t + 1);
     this.tracks[slot].add(tick, i & 0x7f, q);
     this.acks[slot] = q;
@@ -89,7 +93,7 @@ export class ServerSim {
 
   /** Release every button for a slot (player disconnected). */
   release(slot: number): void {
-    if (slot < 0 || slot >= this.tracks.length) return;
+    if (slot < 0 || slot >= this.tracks.length || this.bots.includes(slot)) return;
     this.tracks[slot].add(this.state.t + 1, 0, this.acks[slot]);
   }
 
@@ -104,6 +108,9 @@ export class ServerSim {
     let n = 0;
     while (this.state.t < target) {
       const tick = this.state.t + 1;
+      // A computer player's buttons are decided here, from the state as it stands, like everything else in a
+      // match. They go on its track, so snapshots carry them and clients predict that seat as any other.
+      for (const slot of this.bots) this.tracks[slot].add(tick, this.game.bot(this.state, slot, this.level) & 0x7f);
       const inputs = this.tracks.map((tr) => tr.at(tick));
       stepGame(this.game, this.state, inputs, this.level);
       for (const tr of this.tracks) tr.prune(tick);

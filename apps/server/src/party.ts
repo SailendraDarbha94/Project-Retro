@@ -96,7 +96,10 @@ export class PartyNight {
     return award;
   }
 
-  /** Take someone's points off the table: their account is gone, or the host has blocked them. True if they had any. */
+  /**
+   * Take someone's points off the table: their account is gone, the host has blocked them, or it was a computer
+   * player that has given up its seat. True if they had any.
+   */
   forget(userId: string): boolean {
     return this.rows.delete(userId);
   }

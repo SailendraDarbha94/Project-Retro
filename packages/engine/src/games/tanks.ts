@@ -2,7 +2,7 @@
  * Brick Brigade — co-op tank defence.
  * Guard the radio tower while waves of enemy tanks roll in from the gates.
  */
-import { BTN, PLAYER_COLORS, chance, findTiles, flood, level, mapRows, overlap, px, rndInt, shiftRows, tileRows } from '../core.ts';
+import { BTN, PLAYER_COLORS, chance, clamp, findTiles, flood, level, mapRows, overlap, px, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
 
@@ -837,6 +837,272 @@ function step(s: S, inputs: number[]): void {
   }
 }
 
+// ---------------------------------------------------------------- computer player
+
+/** The computer player plans on a half-tile lattice, which is what moveTank lines a turning tank up with. */
+const NW = FW * 2 - 1;
+const NH = FH * 2 - 1;
+const FAR = 1 << 20;
+const DIR_BTN = [BTN.UP, BTN.RIGHT, BTN.DOWN, BTN.LEFT];
+/** Scratch for the computer player, written afresh on every call: where a tank can stand, where a team-mate stands, the cost of getting there, and the first way to drive. */
+const botGround = new Int16Array(NW * NH);
+const botCrowd = new Uint8Array(NW * NH);
+const botCost = new Int32Array(NW * NH);
+const botDir = new Int8Array(NW * NH);
+const botHeap = new Int32Array(NW * NH * 4);
+
+/**
+ * What a shell would do if a tank at (x, y) fired it facing `d`: how many pixels it flies before a wall stops
+ * it, and whether the tower stands anywhere along that line with nothing but bricks in front of it.
+ */
+function lane(s: S, x: number, y: number, d: number): { reach: number; hq: boolean } {
+  const horiz = (d & 1) === 1;
+  const dir = horiz ? DX[d] : DY[d];
+  const from = (horiz ? x : y) + 8 + dir * 8;
+  const side = (horiz ? y : x) + 8;
+  // A shell on the seam between two tiles touches both, as in step().
+  const a = (side - 2) >> 4, b = (side + 1) >> 4;
+  const end = horiz ? FW : FH;
+  let reach = -1;
+  for (let k = (from + dir * 2) >> 4; k >= 0 && k < end; k += dir) {
+    let wall = false, steel = false;
+    for (let j = Math.max(0, a); j <= b && j < (horiz ? FH : FW); j++) {
+      const c = s.grid[horiz ? j * FW + k : k * FW + j];
+      if (c === HQ) return { reach: reach < 0 ? 0 : reach, hq: true };
+      if (c === STEEL) steel = true;
+      if (c === STEEL || c === BRICK || c === CRACK) wall = true;
+    }
+    if (wall && reach < 0) reach = Math.max(0, dir > 0 ? k * TS - from : from - (k * TS + TS - 1));
+    if (steel) break;
+  }
+  return { reach: reach < 0 ? FAR : reach, hq: false };
+}
+
+/** The quick half of lane(): is the tower, at grid index `h`, in the line of a shell fired from (x, y) facing `d`, with no steel in front of it? */
+function towerAhead(s: S, x: number, y: number, d: number, h: number): boolean {
+  const horiz = (d & 1) === 1;
+  const hk = horiz ? h % FW : Math.floor(h / FW);
+  const hj = horiz ? Math.floor(h / FW) : h % FW;
+  const side = (horiz ? y : x) + 8;
+  const a = (side - 2) >> 4, b = (side + 1) >> 4;
+  if (hj < a || hj > b) return false;
+  const dir = horiz ? DX[d] : DY[d];
+  const k0 = ((horiz ? x : y) + 8 + dir * 10) >> 4;
+  if ((hk - k0) * dir < 0) return false;
+  for (let k = k0; k !== hk; k += dir) {
+    for (let j = Math.max(0, a); j <= b && j < (horiz ? FH : FW); j++) if (s.grid[horiz ? j * FW + k : k * FW + j] === STEEL) return false;
+  }
+  return true;
+}
+
+/** Would a shell fired now from a tank at (x, y) facing `d` meet an enemy before a wall `reach` pixels away, going by where each one is driving? */
+function meets(s: S, x: number, y: number, d: number, reach: number): boolean {
+  const horiz = (d & 1) === 1;
+  const dir = horiz ? DX[d] : DY[d];
+  for (const e of s.enemies) {
+    if (!e.alive) continue;
+    // Pixels from the muzzle to the middle of the enemy, and how far off the line it is.
+    const ahead = (horiz ? e.x - x : e.y - y) * dir - 8;
+    if (ahead < 0 || ahead - 7 >= reach) continue;
+    let off = (horiz ? e.y - y : e.x - x) * 16;
+    if ((e.d & 1) !== (d & 1) && s.freeze === 0 && tankFree(s, e.x + DX[e.d], e.y + DY[e.d], e)) {
+      // It is crossing the line: aim at where it will be when the shell gets there.
+      off += (horiz ? DY[e.d] : DX[e.d]) * SPEED[e.kind] * (Math.max(0, ahead - 7) >> 2);
+    }
+    if (Math.abs(off) <= 7 * 16) return true;
+  }
+  return false;
+}
+
+/** Put a place on the heap of places still to look at. The heap holds cost and place in one number. */
+function heapPush(size: number, key: number): number {
+  let i = size;
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if (botHeap[up] <= key) break;
+    botHeap[i] = botHeap[up];
+    i = up;
+  }
+  botHeap[i] = key;
+  return size + 1;
+}
+
+/**
+ * The cheapest way for tank `p` from where it is to every place on the lattice, in ticks of driving and of
+ * shooting bricks away. Fills botCost and botDir. `h` is the tower's place in the grid.
+ */
+function routes(s: S, p: Tank, h: number): void {
+  // Where a tank can stand: -1 for never, else what it costs to shoot the bricks there away.
+  for (let ny = 0; ny < NH; ny++) {
+    for (let nx = 0; nx < NW; nx++) {
+      let cost = 0;
+      for (let ty = ny >> 1; ty <= (ny + 1) >> 1 && cost >= 0; ty++) {
+        for (let tx = nx >> 1; tx <= (nx + 1) >> 1; tx++) {
+          const c = s.grid[ty * FW + tx];
+          if (c === BRICK) cost += 30;
+          else if (c === CRACK) cost += 15;
+          else if (c !== EMPTY && c !== BUSH) {
+            cost = -1;
+            break;
+          }
+        }
+      }
+      botGround[ny * NW + nx] = cost;
+    }
+  }
+  // Team-mates are in the way too, unless they are already on top of this tank and can drive apart.
+  botCrowd.fill(0);
+  for (const q of s.players) {
+    if (q === p || !q.alive || overlap(p.x + 1, p.y + 1, 14, 14, q.x + 1, q.y + 1, 14, 14)) continue;
+    for (let ny = Math.max(0, (q.y - 6) >> 3); ny < NH && ny * 8 < q.y + 14; ny++) {
+      for (let nx = Math.max(0, (q.x - 6) >> 3); nx < NW && nx * 8 < q.x + 14; nx++) botCrowd[ny * NW + nx] = 1;
+    }
+  }
+
+  botCost.fill(FAR);
+  let size = 0;
+  // Between two places of the lattice, the search starts from both, each a few pixels away.
+  const nx = Math.min(NW - 1, p.x >> 3), ny = Math.min(NH - 1, p.y >> 3);
+  const sx = p.x % 8, sy = sx ? 0 : p.y % 8;
+  const row = sx ? Math.min(NH - 1, Math.round(p.y / 8)) : ny;
+  for (let k = 0; k < (sx || sy ? 2 : 1); k++) {
+    const n = sx ? row * NW + nx + k : (ny + k) * NW + nx;
+    if ((sx ? nx : ny) + k >= (sx ? NW : NH) || botGround[n] < 0) continue;
+    botCost[n] = k ? 8 - (sx || sy) : sx || sy;
+    botDir[n] = sx ? (k ? 1 : 3) : sy ? (k ? 2 : 0) : -1;
+    size = heapPush(size, botCost[n] * 1024 + n);
+  }
+  while (size > 0) {
+    const top = botHeap[0];
+    const last = botHeap[--size];
+    for (let i = 0; ;) {
+      let c = i * 2 + 1;
+      if (c < size - 1 && botHeap[c + 1] < botHeap[c]) c++;
+      if (c >= size || botHeap[c] >= last) {
+        botHeap[i] = last;
+        break;
+      }
+      botHeap[i] = botHeap[c];
+      i = c;
+    }
+    const u = top & 1023;
+    if (top >> 10 > botCost[u]) continue;
+    const ux = u % NW, uy = (u - ux) / NW;
+    for (let d = 0; d < 4; d++) {
+      const vx = ux + DX[d], vy = uy + DY[d];
+      if (vx < 0 || vy < 0 || vx >= NW || vy >= NH) continue;
+      const v = vy * NW + vx;
+      const ground = botGround[v];
+      if (ground < 0) continue;
+      const cost = botCost[u] + 8 + ground + botCrowd[v] * 400;
+      if (cost >= botCost[v] || size === botHeap.length) continue;
+      // Bricks are shot away from the spot before them, and that must not be a shot towards the tower.
+      if (ground > 0 && towerAhead(s, ux * 8, uy * 8, d, h)) continue;
+      botCost[v] = cost;
+      botDir[v] = botDir[u] >= 0 ? botDir[u] : d;
+      size = heapPush(size, cost * 1024 + v);
+    }
+  }
+}
+
+function bot(s: S, slot: number): number {
+  const p = s.players[slot];
+  const h = s.grid.indexOf(HQ);
+  if (!p || !p.alive || s.over || h < 0) return 0;
+  const hqx = (h % FW) * TS, hqy = Math.floor(h / FW) * TS;
+  const canFire = p.cd <= 1 && bulletsOf(s, p.id) < (p.rapid > 0 ? 3 : 1);
+  /** Where the tank stands once it faces `d`: a change of axis lines it up, exactly as moveTank does. */
+  const turned = (d: number): { x: number; y: number } => {
+    if ((d & 1) === (p.d & 1)) return p;
+    const x = d & 1 ? p.x : Math.round(p.x / 8) * 8;
+    const y = d & 1 ? Math.round(p.y / 8) * 8 : p.y;
+    return tankFree(s, x, y, p) ? { x, y } : p;
+  };
+
+  // A shell is coming: shoot it down if that is not a shot towards the tower, else step out of its line.
+  if (p.shield < 10) {
+    for (const b of s.bullets) {
+      if (b.pl) continue;
+      const horiz = (b.d & 1) === 1;
+      const gap = horiz ? (p.x + 8 - b.x) * DX[b.d] : (p.y + 8 - b.y) * DY[b.d];
+      const off = horiz ? b.y - (p.y + 8) : b.x - (p.x + 8);
+      if (gap < 0 || gap > 72 || Math.abs(off) > 9) continue;
+      if (lane(s, b.x - 8 - DX[b.d] * 8, b.y - 8 - DY[b.d] * 8, b.d).reach < gap - 8) continue;
+      const back = (b.d + 2) & 3;
+      const at = turned(back);
+      const line = horiz ? b.y - (at.y + 8) : b.x - (at.x + 8);
+      if (canFire && Math.abs(line) < 5 && !lane(s, at.x, at.y, back).hq) return DIR_BTN[back] | BTN.A;
+      for (const sign of off >= 0 ? [-1, 1] : [1, -1]) {
+        const d = horiz ? (sign < 0 ? 0 : 2) : sign < 0 ? 3 : 1;
+        const to = turned(d);
+        if (tankFree(s, to.x + DX[d], to.y + DY[d], p)) return DIR_BTN[d];
+      }
+    }
+  }
+
+  // An enemy is in line, or will be when the shell arrives: fire, turning first if need be. Never towards the tower.
+  if (canFire) {
+    for (const d of [p.d, (p.d + 1) & 3, (p.d + 3) & 3, (p.d + 2) & 3]) {
+      const at = turned(d);
+      const l = lane(s, at.x, at.y, d);
+      if (!l.hq && meets(s, at.x, at.y, d, l.reach)) return (d === p.d ? 0 : DIR_BTN[d]) | BTN.A;
+    }
+  }
+
+  // Between two places of the lattice there is nothing to decide: drive on to the next one.
+  if ((p.d & 1 ? p.x : p.y) % 8 !== 0 && (p.d & 1 ? p.y : p.x) % 8 === 0 && tankFree(s, p.x + DX[p.d], p.y + DY[p.d], p)) return DIR_BTN[p.d];
+
+  const rx = Math.round(p.x / 8), ry = Math.round(p.y / 8);
+  routes(s, p, h);
+
+  const far = (a: { x: number; y: number }, x: number, y: number) => Math.abs(a.x - x) + Math.abs(a.y - y);
+  /** A team-mate is nearer to this spot, so it is theirs. Equally near, the lower seat takes it. */
+  const theirs = (x: number, y: number) => s.players.some((q, j) => j !== slot && q.alive && (far(q, x, y) < far(p, x, y) || (far(q, x, y) === far(p, x, y) && j < slot)));
+  let goal = -1;
+  let best = FAR;
+  // Hunt an enemy. One near the tower comes before a nearer one elsewhere, and each player takes a different one while there are enough.
+  for (const e of s.enemies) {
+    if (!e.alive) continue;
+    const n = Math.round(e.y / 8) * NW + Math.round(e.x / 8);
+    const c = botCost[n] + far(e, hqx, hqy) * 2 + (theirs(e.x, e.y) ? 160 : 0);
+    if (c < best) {
+      best = c;
+      goal = n;
+    }
+  }
+  // A crate nearby is worth a detour for whoever is nearest to it.
+  for (const k of s.pickups) {
+    const n = (k.y >> 3) * NW + (k.x >> 3);
+    const c = botCost[n] * 3;
+    if (c < best && !theirs(k.x, k.y)) {
+      best = c;
+      goal = n;
+    }
+  }
+  if (goal < 0) {
+    // Nothing to chase: wait between the tower and the gates, but never on a gate, where it would keep enemies from arriving.
+    const wx = clamp(hqx + [-2, 2, -4, 4][slot & 3] * TS, 0, FIELD_W - TS);
+    const wy = clamp(hqy - 3 * TS, 0, FIELD_H - TS);
+    for (let n = 0; n < NW * NH; n++) {
+      if (botCost[n] >= FAR || botGround[n] !== 0) continue;
+      const x = (n % NW) * 8, y = Math.floor(n / NW) * 8;
+      if (s.espawn.some((g) => overlap(x, y, TS, TS, g.x * TS, g.y * TS, TS, TS))) continue;
+      const c = far({ x, y }, wx, wy) * 4 + botCost[n];
+      if (c < best) {
+        best = c;
+        goal = n;
+      }
+    }
+  }
+  if (goal < 0 || botCost[goal] >= FAR) return 0;
+  const d = botDir[goal];
+  if (d < 0) return 0;
+  // Bricks in the way are shot through; the plan only goes that way where the shot is safe.
+  const next = (ry + DY[d]) * NW + rx + DX[d];
+  const dig = p.x % 8 === 0 && p.y % 8 === 0 && botGround[next] > 0;
+  return DIR_BTN[d] | (dig && canFire ? BTN.A : 0);
+}
+
 // ---------------------------------------------------------------- drawing
 
 const TILE_SPR: Record<number, string> = { [BRICK]: 'brick', [CRACK]: 'crack', [STEEL]: 'steel', [HQ]: 'hq', [RUBBLE]: 'rubble' };
@@ -958,4 +1224,5 @@ export const tanks: GameDef<S> = {
   step,
   draw,
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.scores }),
+  bot,
 };

@@ -139,9 +139,10 @@ export interface GameDef<S extends BaseState = any> {
   draw(s: S, g: Gfx, viewer: number, level: LevelData): void;
   status(s: S): GameStatus;
   /**
-   * Optional computer player: the button mask slot `slot` would press this tick.
+   * The computer player: the button mask slot `slot` would press this tick. It plays the seats a host
+   * fills with computer players in a room, the other seats of a versus game in solo practice, and the
+   * demo on the website's landing page.
    * Must not change `s` (use values derived from s.t for variety, not the rng).
-   * Required for versus games so they can be practised alone.
    */
-  bot?(s: S, slot: number, level: LevelData): number;
+  bot(s: S, slot: number, level: LevelData): number;
 }
