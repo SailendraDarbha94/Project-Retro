@@ -1,7 +1,7 @@
 /** Computer players: seats in a room that the host fills, played by the server. */
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { TICK_MS, VOICE_FRAME, VoiceEncoder, type S2C } from '@retro/engine';
+import { TICK_MS, VOICE_FRAME, VoiceEncoder, type PartyState, type S2C } from '@retro/engine';
 import { FakeSocket, codeOf, enter, ok, person, rowsIn } from './testkit.ts';
 
 // After the test kit, which points the server at a database in memory.
@@ -194,3 +194,71 @@ test('computer players do not keep a room open once the people have gone', (t) =
 
 // Empty rooms linger for a while so dropped players can return; the test has nothing to wait for.
 test.after(() => setImmediate(() => process.exit()));
+
+test('computer players take part in a party night, and one that gives up its seat leaves the standings', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() });
+  const night = (ws: FakeSocket): PartyState => ws.room()!.party!;
+  const row = (ws: FakeSocket, id: string) => night(ws).table.find((r) => r.id === id);
+  /** Let the running game play itself out, in jumps the server catches up on, and return how it ended. */
+  const playOut = (host: FakeSocket, all: FakeSocket[]) => {
+    for (let i = 0; i < 20_000 && host.room()!.phase === 'play'; i++) {
+      t.mock.timers.tick(400);
+      for (const ws of all) ws.got = ws.got.filter((m) => m.y !== 'snap');
+    }
+    assert.equal(host.room()!.phase, 'results');
+    return got(host, 'over').at(-1)!;
+  };
+
+  const host = enter();
+  const me = got(host, 'welcome')[0].id;
+  host.say({ y: 'party', do: 'on' });
+  host.say({ y: 'party', do: 'size', n: 3 });
+  ['neon', 'tanks', 'lift'].forEach((game, i) => host.say({ y: 'party', do: 'put', i, game }));
+  assert.deepEqual(night(host).games.map((g) => g.game), ['neon', 'tanks', 'lift']);
+
+  // A night needs two players, and a computer player is one.
+  host.say({ y: 'start' });
+  assert.equal(host.room()!.phase, 'lobby');
+  host.say({ y: 'bot', slot: 1, on: true });
+  host.say({ y: 'bot', slot: 2, on: true });
+  host.say({ y: 'start' });
+  assert.equal(host.room()!.phase, 'play');
+  const first = playOut(host, [host]);
+  assert.deepEqual(first.names, [nameOf(host), 'CPU 1', 'CPU 2']);
+  assert.equal(first.party!.place.every((place) => place > 0), true);
+
+  // They are in the standings with what the game gave them, like the person.
+  host.say({ y: 'lobby' });
+  assert.equal(night(host).done, 1);
+  assert.deepEqual(night(host).table.map((r) => r.id).sort(), ['bot:1', 'bot:2', me].sort());
+  assert.equal(row(host, 'bot:1')!.name, 'CPU 1');
+  for (const [slot, id] of [me, 'bot:1', 'bot:2'].entries()) assert.equal(row(host, id)!.points, first.party!.points[slot]);
+  assert.ok(row(host, 'bot:1')!.points + row(host, 'bot:2')!.points > 0);
+
+  // Taken out by the host it leaves the standings, and the next one to sit down starts from nothing.
+  host.say({ y: 'bot', slot: 1, on: false });
+  assert.equal(row(host, 'bot:1'), undefined);
+  host.say({ y: 'bot', slot: 1, on: true });
+  assert.deepEqual(row(host, 'bot:1')!.got, [null]);
+  assert.equal(row(host, 'bot:1')!.points, 0);
+
+  // A person takes a computer player's seat during a game: the game gives that seat nothing, and the points the
+  // computer player had go with it, instead of staying behind as the line of someone who left.
+  const friend = enter(person(), codeOf(host));
+  assert.equal(seats(host, { host, friend }), '0:host 2:CPU 2 1:CPU 1 3:friend');
+  assert.ok(row(host, 'bot:2')!.points > 0);
+  host.say({ y: 'start' });
+  assert.equal(host.room()!.phase, 'play');
+  const late = enter(person(), codeOf(host));
+  assert.equal(got(late, 'start')[0].slot, -1);
+  const second = playOut(host, [host, friend, late]);
+  assert.deepEqual(second.names, [nameOf(host), 'CPU 1', 'CPU 2', nameOf(friend)]);
+  assert.deepEqual([second.party!.place[2], second.party!.points[2]], [0, 0]);
+  host.say({ y: 'lobby' });
+  assert.equal(night(host).done, 2);
+  assert.equal(row(host, 'bot:2'), undefined);
+  assert.equal(row(host, 'bot:1')!.points, second.party!.points[1]);
+  const lateRow = row(host, got(late, 'welcome')[0].id)!;
+  assert.deepEqual([lateRow.name, lateRow.points], [nameOf(late), 0]);
+  assert.equal(seats(host, { host, friend, late }), '0:host 1:CPU 1 2:late 3:friend');
+});

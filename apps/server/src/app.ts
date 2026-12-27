@@ -10,7 +10,9 @@ import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { GAMES } from '@retro/engine';
 import { api } from './api.ts';
+import { readAppLinks } from './app-links.ts';
 import { one } from './db.ts';
+import { env } from './env.ts';
 import { HttpError } from './util.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -23,7 +25,7 @@ export interface AppOptions {
 }
 
 /** Paths the website must never answer for, whatever its own routes are. */
-const NOT_THE_WEBSITE = /^\/(api|play|ws|healthz)(\/|$)/;
+const NOT_THE_WEBSITE = /^\/(api|play|ws|healthz|\.well-known)(\/|$)/;
 
 export function createApp(opts: AppOptions = {}): Express {
   const runtimeDir = opts.runtimeDir ?? join(root, 'packages', 'runtime', 'dist');
@@ -54,6 +56,19 @@ export function createApp(opts: AppOptions = {}): Express {
       res.status(503).json({ ok: false });
     }
   });
+
+  // Apple and Google ask for these two before a phone lets an invite link open the app (see app-links.ts).
+  // While the setting behind one is empty the answer is a plain "not found": never the website's page,
+  // which either of them would take for a broken file. The settings are read each time, as tests change them.
+  const vouch = (pick: 'apple' | 'android') => (_req: Request, res: Response) => {
+    const file = readAppLinks(env.app)[pick];
+    if (!file) return void res.status(404).json({ error: 'Not found.' });
+    res.setHeader('Cache-Control', 'no-cache');
+    res.json(file);
+  };
+  app.get('/.well-known/apple-app-site-association', vouch('apple'));
+  app.get('/.well-known/assetlinks.json', vouch('android'));
+  app.use('/.well-known', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 
   // The game console (lobby + match), loaded by the mobile app's WebView and by the level editor.
   if (serves.play) app.use('/play', express.static(runtimeDir, { maxAge: 0 }));

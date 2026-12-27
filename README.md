@@ -41,6 +41,33 @@ Every game also has a computer player: `bot` in its `GameDef` looks at the game 
 buttons it would press. It plays the seats a host fills in a room, the other seats of a versus game in
 solo practice, and the demo on the website's landing page.
 
+### Party night
+
+A room can play several games in a row, with the points from each adding up to one winner. The host
+switches the lobby from One game to Party night, or opens a room that way from the app's Home tab.
+
+- **The list.** Three, five, seven or all ten games, drawn so that co-op and versus games take turns and no
+  game comes up twice. Before the first game the host can shuffle the list or change any entry. Each game is
+  played once, on one of its built-in levels: any level of a versus game, one of the first three of a co-op
+  game, as the later ones are long and hard for a mixed group.
+- **Points.** The games keep score on very different scales, so a night counts places and never adds their
+  scores together. Every game gives 5, 3, 2 and 1 points for first to fourth place. In a versus game the
+  winner the game names is first and the rest go by score. In a co-op game each player is placed by their own
+  score, and everyone gets 2 more when the team wins. Players level on score share the better place.
+- **Between games** the room is back in its lobby, which shows the standings, the next game and how to play
+  it. The host starts each game. After the last one the lobby names the winner: most points, and between
+  players level on points, whoever was first in more games. Players level on both share the night.
+- **Coming and going.** A night starts with two players or more. Someone who joins later starts with no
+  points and plays from the next game. Someone whose connection drops keeps their seat and what that game
+  gives them. Someone who leaves the room during a game gets nothing for it, keeps what they had, and picks up
+  from there if they come back. If one player is left, a game that needs two (Boom Room, Neon Trails) gives
+  its turn to a game that is not in the list, or is dropped when all ten are in it.
+- **Nothing is stored.** A night lives in the server's memory like the room it belongs to, so a restart ends
+  it. Each of its games still counts for the leaderboard like any other match on a built-in level.
+
+How a night is drawn and what a game is worth are in `packages/engine/src/party.ts`; one room's night is
+kept by `apps/server/src/party.ts`.
+
 ## Run it
 
 Needs Node 22 or newer.
@@ -102,6 +129,9 @@ A saved account can change its password under Profile in the app, or on the crea
 phones and browsers need the new one. A phone that is in a room at that moment plays on with the connection
 it has and is turned away the next time it connects.
 
+In a room, Invite friends has a Share button. It sends the room's code and, when the app was built for a
+hosted website, a link that opens the app in that room. [Invite links](#invite-links) has the rest.
+
 Everything the app uses ships inside Expo Go, so no native build is needed while developing. For a
 standalone app use EAS Build, or `npm --prefix apps/mobile run build:ios` locally. The local build
 needs a newer Xcode than 26.2: with Swift 6.2.3 it stops in `expo-modules-jsi` (Expo SDK 58) with
@@ -142,6 +172,9 @@ on a computer player takes it out again. They are named CPU 1 to CPU 3 and can o
   have no voice, cannot be blocked or reported, and do not keep an empty room open.
 - Their scores show on the results screen and go nowhere else. The people in the match still get their
   scores on the leaderboard.
+- On a [party night](#party-night) they play along like anyone else: they count toward the two players a
+  night needs, earn points, are in the standings and can win the night. One that the host takes out, or
+  whose seat a person takes, leaves the standings, and the next one to sit down starts from nothing.
 
 The rules are in `apps/server/src/rooms.ts` (`setBot`, `join`, `start`).
 
@@ -243,9 +276,10 @@ that does not exist through.
 
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation, the generators and that the server playing a seat gives the same match as the game played
-directly, then the voice format, who in a room may hear whom, computer players in a room, blocking, reporting,
+directly, then party night (the list of games, the points, whole nights played in a room), the voice format,
+who in a room may hear whom, computer players in a room, blocking, reporting,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
-agreeing to the terms, and what hosting relies on: the
+agreeing to the terms, invite links, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
 To look at a game without running anything:
 
@@ -307,6 +341,8 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | `ANTHROPIC_API_KEY` | For the AI generators. Without it the built-in generators are used. |
 | `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_CURRENCY` | For creator tips. `PAYPAL_ENV=live` takes real payments. Without the id and secret, tipping is off. |
 | `ALLOW_GUESTS` | `0` to turn away anyone who joins a room without a profile, which is only possible on the play page opened in a browser. The app always has a profile, a guest one at least, so it is not affected. |
+| `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | Let an invite link open the app. Empty until the store accounts exist. See [Invite links](#invite-links). |
+| `APP_STORE_URL`, `PLAY_STORE_URL` | The app's pages in the two stores, for the website's "Get the app" links. Without one, the website says "Coming soon" for that store. |
 
 - With `NODE_ENV=production` the server refuses to start while `WEB_ORIGIN` is unset or still a localhost
   address, and says so.
@@ -447,7 +483,82 @@ EXPO_PUBLIC_WEB_URL=https://retro.example.com
 ```
 
 `EXPO_PUBLIC_API_URL` is where the app finds the API, the play page and the sockets.
-`EXPO_PUBLIC_WEB_URL` is the website, which the app opens for the creator studio.
+`EXPO_PUBLIC_WEB_URL` is the website, which the app opens for the creator studio. Invite links point there too.
+
+### Invite links
+
+In a room, Share under Invite friends sends a link with the code in it: `https://retro.example.com/join/KZPW`.
+The link is made from `EXPO_PUBLIC_WEB_URL`, so the app has to be built for a hosted site: an `https://`
+address on a domain, with no port and nothing after it. Without one, as in development, Share sends the code
+alone.
+
+A tap on the link opens one of two things:
+
+- **The website's page for the code**, on any phone or computer, from the day the site is hosted. It says
+  whether the room is still open, has an "Open in the app" button (the app's own address,
+  `projectretro://join/KZPW`) and says where to get the app. Nothing is played there.
+- **The app itself, in that room**, once the phone knows that the site and the app belong together. That
+  takes the two steps below. A player who is already in another room is asked before being taken out of it,
+  and a link to a room that has closed says so.
+
+**1. The site vouches for the app.** Two more settings on the server, set like the ones in [Settings](#settings):
+
+| Setting | What to put in | The server then answers |
+|---|---|---|
+| `APPLE_TEAM_ID` | The team id of the Apple developer account the app is signed with: ten letters and digits, under Membership details at developer.apple.com. | `/.well-known/apple-app-site-association` |
+| `ANDROID_CERT_SHA256` | The SHA-256 fingerprint of the certificate the Android app is signed with. For an app from Google Play that is Google's certificate, shown in Play Console under App signing. `eas credentials -p android` shows the one EAS builds with. Several are separated by commas. | `/.well-known/assetlinks.json` |
+
+Until a setting is filled in, its address answers "not found" and links keep opening the website's page. A
+value that cannot be right is reported when the server starts and counts as unset. A hosted server says at
+each start which phones a link can open the app on. The two addresses are answered by the server, so the
+site in `EXPO_PUBLIC_WEB_URL` has to be the address the server is reached at, as it is when one process
+serves everything.
+
+**2. The app is built for the site.** `apps/mobile/app.config.ts` adds the site to what a build declares, for
+addresses made of `/join/` and four characters and for nothing else on the site. It reads two settings when
+the app is built:
+
+```bash
+EXPO_PUBLIC_WEB_URL=https://retro.example.com
+APPLE_TEAM_ID=ABCDE12345
+```
+
+- Android needs `EXPO_PUBLIC_WEB_URL` alone.
+- The iPhone app claims the site only when the build is also given `APPLE_TEAM_ID`, the same value as on the
+  server. The account the app is signed with has to allow the claim, and a build that asks for something its
+  signing does not allow fails. A free Apple account is not expected to allow it, so leave `APPLE_TEAM_ID`
+  out of a build made with one. Links then open the website's page on that phone, and its "Open in the app"
+  button does the rest.
+- `npx expo config --type introspect` in `apps/mobile`, run with the same two settings, shows what a build
+  would declare. Expo Go takes no notice of either.
+
+The order matters. A phone asks the site when the app is installed or updated, not at each tap, so fill in
+the server's settings first and install the app after. An iPhone asks through Apple's servers, which fetch
+the file within a day and look again about once a week. An Android phone checks shortly after the install.
+
+To check the site's half:
+
+```bash
+curl -i https://retro.example.com/.well-known/apple-app-site-association
+```
+
+```bash
+curl -i https://retro.example.com/.well-known/assetlinks.json
+```
+
+Each must answer 200 with JSON and without a redirect. On an Android phone that has the app,
+`adb shell pm get-app-links com.projectretro.party` shows `verified` beside the domain. On an iPhone, tap the
+link in Notes or in a chat: a link typed into Safari's address bar always opens the page.
+
+- **The app's name in both files** is `com.projectretro.party`, kept in `apps/server/src/app-links.ts`. If
+  `bundleIdentifier` or `package` in `apps/mobile/app.json` changes, change it there too. `npm test` fails
+  until they match.
+- **Where to get the app.** `APP_STORE_URL` and `PLAY_STORE_URL` on the server are the app's pages in the two
+  stores. The invite page and "Get the app" on the front page link to each one that is set, and say "Coming
+  soon" for the other.
+- **In development** the website's page is at http://localhost:5173/join/KZPW. Expo Go cannot be opened by a
+  website link or by `projectretro://`. To see what the app does with a link, hand it one in Expo Go's own
+  form: `npx uri-scheme open "exp://127.0.0.1:8081/--/join/KZPW" --ios`.
 
 ## Before going live
 
@@ -457,6 +568,10 @@ EXPO_PUBLIC_WEB_URL=https://retro.example.com
   strong they feel next to people, in each game, still needs playing with people.
 - The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
   vibration, the microphone and how voices share the speaker with the game still need checking on real ones.
+- Invite links have been tried in a desktop browser only: the website's page for a code, what the app does
+  with a link, and what a build would declare. That a tapped link opens the installed app has not been tried
+  on any phone. It cannot be until the app is built for a hosted site and, on iPhone, signed by a paid
+  developer team. See [Invite links](#invite-links).
 - Set `REPORT_WEBHOOK_URL` so someone hears about a report when it is sent; without it, reports only show
   on the website. The alert has only been checked against a stand-in, so send one test report after setting it.
 - The name filter is a short English word list. It will miss other languages and clever spellings, and

@@ -2,6 +2,7 @@
 import { Router, type Request } from 'express';
 import { GAMES, gameInfo, getGame, validateLevel, type GameDef, type LevelData } from '@retro/engine';
 import { aiConfigured, aiLevel, aiSprite } from './ai.ts';
+import { readAppLinks } from './app-links.ts';
 import { admin, agreedToTerms, auth, maybeAuth, privateUser, publicUser, sessionToken, type UserRow } from './auth.ts';
 import { all, now, one, run, tx } from './db.ts';
 import { env } from './env.ts';
@@ -471,6 +472,11 @@ api.get('/rooms/:code', wrap((req, res) => {
   const room = roomByCode(req.params.code);
   if (!room || (me && closedTo(room.code, me.id))) throw new HttpError(404, 'Room not found.');
   res.json({ room });
+}));
+
+/** Where the app can be got, for the website's invite page and its landing page. Null for a store it is not in yet. */
+api.get('/app', wrap((_req, res) => {
+  res.json({ stores: readAppLinks(env.app).stores });
 }));
 
 // ---------------------------------------------------------------- levels
