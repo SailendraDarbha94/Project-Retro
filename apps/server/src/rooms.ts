@@ -6,10 +6,11 @@
 import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import {
-  CODE_ALPHABET, CODE_LENGTH, EMOTES, GAMES, SNAP_EVERY, ServerSim, TICK_MS, VOICE_FRAMES_PER_SECOND, getGame, isVoiceFrame, validateLevel,
-  type C2S, type GameDef, type LevelData, type LevelPick, type RoomState, type S2C,
+  CODE_ALPHABET, CODE_LENGTH, EMOTES, GAMES, PARTY_MIN_PLAYERS, SNAP_EVERY, ServerSim, TICK_MS, VOICE_FRAMES_PER_SECOND, getGame, isVoiceFrame, validateLevel,
+  type C2S, type GameDef, type LevelData, type LevelPick, type PartyDo, type RoomState, type S2C,
 } from '@retro/engine';
 import { now, one, run } from './db.ts';
+import { PartyNight } from './party.ts';
 import { blockedPairs, hasBlocked, pairKey } from './safety.ts';
 import { safeName } from './words.ts';
 
@@ -81,6 +82,8 @@ class Room {
   game: GameDef = GAMES[0];
   pick: LevelPick = { kind: 'builtin', index: 0 };
   levelName = GAMES[0].levels[0].name;
+  /** Set while the room is having a party night: several games in a row, with points that add up. */
+  party: PartyNight | null = null;
 
   private sim: ServerSim | null = null;
   private level: LevelData | null = null;
@@ -107,6 +110,7 @@ class Room {
       game: this.game.id,
       pick: this.pick,
       levelName: this.levelName,
+      party: this.party?.state(this.members.map((m) => ({ id: m.user.id, name: m.user.name }))),
     };
   }
 
@@ -190,8 +194,13 @@ class Room {
 
   /** Take someone out of the room whether or not they are connected at this moment. */
   remove(userId: string, why: string): void {
+    // Their points of a party night go too, also when they have already left the room.
+    const hadPoints = this.party?.forget(userId) ?? false;
     const m = this.members.find((x) => x.user.id === userId);
-    if (!m) return;
+    if (!m) {
+      if (hadPoints) this.broadcastRoom();
+      return;
+    }
     if (m.conn) {
       const conn = m.conn;
       this.drop(conn, true);
@@ -229,7 +238,8 @@ class Room {
   // ------------------------------------------------------------ lobby
 
   choose(conn: Conn, gameId: string, pick: LevelPick): void {
-    if (conn.user!.id !== this.hostId || this.phase !== 'lobby') return;
+    // On a party night the games come from its list.
+    if (conn.user!.id !== this.hostId || this.phase !== 'lobby' || this.party) return;
     const g = getGame(gameId);
     if (!g || !pick || typeof pick !== 'object') return;
     if (pick.kind === 'builtin') {
@@ -275,9 +285,12 @@ class Room {
 
   start(conn: Conn): void {
     if (conn.user!.id !== this.hostId || this.phase === 'play') return;
-    const g = this.game;
+    // On a party night each game is played once, and the way on from its results leads through the lobby.
+    if (this.party && this.phase !== 'lobby') return;
     // Seats of players who never came back are dropped before a new match.
     this.members = this.members.filter((m) => m.conn);
+    if (this.party && !this.partyGame(conn, this.party)) return;
+    const g = this.game;
     if (this.members.length < g.minPlayers) return send(conn, { y: 'err', msg: `NEEDS ${g.minPlayers}+ PLAYERS.` });
     if (this.members.length > g.maxPlayers) return send(conn, { y: 'err', msg: `${g.name} IS FOR UP TO ${g.maxPlayers} PLAYERS.` });
     const level = this.resolveLevel();
@@ -307,6 +320,7 @@ class Room {
 
   next(conn: Conn): void {
     if (conn.user!.id !== this.hostId || this.phase !== 'results') return;
+    if (this.party) return this.toLobby(conn);
     if (this.pick.kind !== 'builtin' || this.pick.index + 1 >= this.game.levels.length) return;
     this.pick = { kind: 'builtin', index: this.pick.index + 1 };
     this.levelName = this.game.levels[this.pick.index].name;
@@ -328,6 +342,42 @@ class Room {
     });
     if (this.pick.kind === 'builtin') this.levelName = this.game.levels[this.pick.index].name;
     this.broadcastRoom();
+  }
+
+  // ------------------------------------------------------------ party night
+
+  /** The host sets up, changes or ends a party night. See PartyDo. */
+  partyDo(conn: Conn, msg: PartyDo): void {
+    if (conn.user!.id !== this.hostId || this.phase !== 'lobby') return;
+    const night = this.party;
+    if (msg.do === 'on') this.party = night ?? new PartyNight();
+    else if (msg.do === 'off') this.party = null;
+    else if (!night) return;
+    else if (msg.do === 'new') this.party = new PartyNight(night.size);
+    else if (msg.do === 'shuffle') night.redraw();
+    else if (msg.do === 'size') night.redraw(Number(msg.n));
+    else if (msg.do === 'put') night.put(Number(msg.i), String(msg.game));
+    else return;
+    this.broadcastRoom();
+  }
+
+  /** Make the next game of the night the room's game. False when there is nothing to start. */
+  private partyGame(conn: Conn, night: PartyNight): boolean {
+    if (night.done === 0 && this.members.length < PARTY_MIN_PLAYERS) {
+      send(conn, { y: 'err', msg: `PARTY NIGHT NEEDS ${PARTY_MIN_PLAYERS}+ PLAYERS.` });
+      return false;
+    }
+    const up = night.upNext(this.members.length);
+    if (up.note) this.broadcast({ y: 'err', msg: up.note });
+    if (!up.game) {
+      // Nothing is left that these players could play. The night is over, and the lobby shows who won it.
+      this.broadcastRoom();
+      return false;
+    }
+    this.game = up.game;
+    this.pick = { kind: 'builtin', index: up.level };
+    this.levelName = up.game.levels[up.level].name;
+    return true;
   }
 
   // ------------------------------------------------------------ match
@@ -362,8 +412,13 @@ class Room {
     this.stopLoop();
     this.phase = 'results';
     this.broadcast({ y: 'snap', ...sim.snapshot() });
-    const canNext = this.game.coop && won && this.pick.kind === 'builtin' && this.pick.index + 1 < this.game.levels.length;
-    this.lastOver = { y: 'over', won, winner, scores, canNext, coop: this.game.coop };
+    const canNext = !this.party && this.game.coop && won && this.pick.kind === 'builtin' && this.pick.index + 1 < this.game.levels.length;
+    // On a party night the game is worth points to whoever sat in each seat and is still in the room.
+    const party = this.party?.score(this.game, { won, scores, winner }, scores.map((_, slot) => {
+      const m = this.members.find((x) => x.matchSlot === slot);
+      return m ? { id: m.user.id, name: m.user.name } : null;
+    }));
+    this.lastOver = { y: 'over', won, winner, scores, canNext, coop: this.game.coop, ...(party ? { party } : {}) };
     this.broadcast(this.lastOver);
     this.broadcastRoom();
 
@@ -517,6 +572,9 @@ function onMessage(conn: Conn, msg: C2S, deps: RoomDeps): void {
     case 'lobby':
       conn.room?.toLobby(conn);
       break;
+    case 'party':
+      conn.room?.partyDo(conn, msg);
+      break;
     case 'in':
       conn.room?.input(conn, msg.t, msg.i, msg.q);
       break;
@@ -582,8 +640,8 @@ export function closedTo(code: string, userId: string): boolean {
 /** Someone blocked or unblocked someone else. Takes effect at once in a room they share. */
 export function blocksChanged(userId: string, otherId: string): void {
   for (const r of rooms.values()) {
-    if (![userId, otherId].every((id) => r.members.some((m) => m.user.id === id))) continue;
-    r.checkBlocks();
+    if ([userId, otherId].every((id) => r.members.some((m) => m.user.id === id))) r.checkBlocks();
+    // Also when the other has left already: the points they made on the host's party night go with them.
     if (r.hostId === userId && r.closedTo(otherId)) r.remove(otherId, 'YOU ARE NO LONGER IN THIS ROOM.');
   }
 }

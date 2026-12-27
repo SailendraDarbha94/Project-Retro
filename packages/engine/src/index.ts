@@ -15,6 +15,7 @@ export * from './core.ts';
 export * from './font.ts';
 export * from './net.ts';
 export * from './protocol.ts';
+export * from './party.ts';
 export * from './platform.ts';
 export * from './voice.ts';
 export * from './prefs.ts';
