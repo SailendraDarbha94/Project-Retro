@@ -3,6 +3,7 @@ import { api, errText, type Asset, type PixelSprite } from '../api.ts';
 import { useLoad, useToast } from '../ui/bits.tsx';
 import { PixelEditor, blankSprite } from '../ui/PixelEditor.tsx';
 import { PixelText, Sprite } from '../ui/pixel.tsx';
+import { usePublishing } from '../ui/review.tsx';
 
 export function Sprites() {
   const [toast, say] = useToast();
@@ -16,6 +17,8 @@ export function Sprites() {
   const [note, setNote] = useState('');
   const mine = useLoad(() => api<{ assets: Asset[] }>('/assets?scope=mine'));
   const shared = useLoad(() => api<{ assets: Asset[] }>('/assets'));
+  // Sharing opens once a moderator has approved the creator's first level. A sprite that is shared already can stay so.
+  const mayShare = usePublishing().data?.free !== false;
 
   const load = (a: Asset, copy: boolean) => {
     if (!a.sprite) return;
@@ -81,8 +84,9 @@ export function Sprites() {
       <div className="card" style={{ display: 'grid', gap: 18 }}>
         <div className="row">
           <label className="field grow">Name<input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
-          <label className="check" style={{ alignSelf: 'flex-end', paddingBottom: 10 }}><input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />Share with the community</label>
+          <label className="check" style={{ alignSelf: 'flex-end', paddingBottom: 10 }}><input type="checkbox" checked={isPublic} disabled={!mayShare && !isPublic} onChange={(e) => setIsPublic(e.target.checked)} />Share with the community</label>
         </div>
+        {!mayShare && <p className="small dim" style={{ margin: '-8px 0 0' }}>You can share sprites with the community once your first level has been approved. Until then they stay in your library and work in your own levels.</p>}
         <PixelEditor value={sprite} onChange={setSprite} />
         <div className="row">
           <button className="btn" onClick={save} disabled={busy === 'save'}>{editing === null ? 'Save to library' : 'Save changes'}</button>

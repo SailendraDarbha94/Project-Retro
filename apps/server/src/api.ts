@@ -9,6 +9,7 @@ import { env } from './env.ts';
 import { amountText, captureOrder, createOrder, paypalEnabled } from './paypal.ts';
 import { agreedInRooms, blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
 import { reportAlert } from './alerts.ts';
+import { WAITING, approve, publishOrAsk, publishesFreely, refuse, setApproved, waitingCount, waitingLevelOf } from './review.ts';
 import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
 import { clean, safeName } from './words.ts';
@@ -488,6 +489,9 @@ interface LevelRow {
   name: string;
   data: string;
   status: string;
+  /** When its creator last sent it for approval, and what an admin wrote when refusing it. See review.ts. */
+  asked_at: number;
+  review_note: string;
   featured: number;
   plays: number;
   likes: number;
@@ -504,6 +508,8 @@ function levelCard(r: LevelRow) {
     gameName: getGame(r.game)?.name ?? r.game,
     name: r.name,
     status: r.status,
+    // Only its creator and the admins ever get a level that is waiting or was refused.
+    ...(r.status === 'pending' ? { askedAt: r.asked_at } : r.status === 'refused' ? { reviewNote: r.review_note } : {}),
     featured: !!r.featured,
     plays: r.plays,
     likes: r.likes,
@@ -573,6 +579,12 @@ api.get('/levels', wrap((req, res) => {
   res.json({ levels: rows.map(levelCard) });
 }));
 
+/** What Publish will do for the person asking: `free` when their levels go live at once, and their level on the waiting list if one is there. */
+api.get('/me/publishing', wrap((req, res) => {
+  const me = auth(req);
+  res.json({ free: publishesFreely(me), waiting: waitingLevelOf(me.id) });
+}));
+
 api.get('/levels/mine', wrap((req, res) => {
   const me = auth(req);
   const rows = all<LevelRow>(`${LEVEL_SELECT} WHERE l.creator_id = ? AND l.status != 'removed' ORDER BY l.updated_at DESC`, me.id);
@@ -618,12 +630,17 @@ api.put('/levels/:id', wrap((req, res) => {
   const { game, level } = readLevel(req.body);
   if (game.id !== row.game) throw bad('A level cannot move to another game.');
   const errors = validateLevel(game, level);
-  // A published level must stay playable; a draft may be saved half-finished.
+  // A published level must stay playable, and so must one an admin is about to look at; a draft may be saved half-finished.
   if (row.status === 'published' && errors.length) throw bad(`Published levels must stay playable: ${errors[0]}`);
+  if (row.status === 'pending' && errors.length) throw bad(`A level that is waiting for approval must stay playable: ${errors[0]}`);
   run('UPDATE levels SET name = ?, data = ?, updated_at = ? WHERE id = ?', level.name, JSON.stringify(level), now(), row.id);
   res.json({ id: row.id, errors });
 }));
 
+/**
+ * Publish a level. It is live at once for a creator who has had a level approved; a new creator's level
+ * waits for an admin first. `status` in the answer says which happened: published or pending. See review.ts.
+ */
 api.post('/levels/:id/publish', wrap((req, res) => {
   const { me, row } = ownLevel(req);
   mayPost(me);
@@ -632,11 +649,10 @@ api.post('/levels/:id/publish', wrap((req, res) => {
   const errors = validateLevel(game, JSON.parse(row.data));
   if (errors.length) return res.status(400).json({ error: `Fix these before publishing: ${errors.join('; ')}`, errors });
   clean(row.name, 'level name');
-  run("UPDATE levels SET status = 'published', updated_at = ? WHERE id = ?", now(), row.id);
-  run('UPDATE users SET is_creator = 1 WHERE id = ?', me.id);
-  res.json({ ok: true });
+  res.json({ ok: true, status: publishOrAsk(row, me) });
 }));
 
+/** Back to a draft: takes a published level out of the gallery, or a waiting one off the waiting list. */
 api.post('/levels/:id/unpublish', wrap((req, res) => {
   const { row } = ownLevel(req);
   run("UPDATE levels SET status = 'draft', featured = 0, updated_at = ? WHERE id = ?", now(), row.id);
@@ -776,6 +792,11 @@ function assetCard(a: AssetRow, withData: boolean) {
   };
 }
 
+/** Showing a sprite to everyone opens once the creator's first level has been approved: see review.ts. */
+function mayShare(me: UserRow): void {
+  if (!publishesFreely(me)) throw new HttpError(403, 'You can share sprites with the community once your first level has been approved.');
+}
+
 api.get('/assets', wrap((req, res) => {
   const me = maybeAuth(req);
   const q = req.query.q ? `%${String(req.query.q).replace(/[%_]/g, '').slice(0, 30)}%` : null;
@@ -794,6 +815,7 @@ api.post('/assets', wrap((req, res) => {
   rateLimit(`asset:${me.id}`, 60, 60_000);
   const n = one<{ n: number }>('SELECT COUNT(*) AS n FROM assets WHERE creator_id = ?', me.id)!.n;
   if (n >= 500) throw bad('You have reached the limit of 500 sprites.');
+  if (req.body.isPublic) mayShare(me);
   const sprite = cleanSprite(req.body.sprite);
   const r = run('INSERT INTO assets (creator_id, name, data, is_public, created_at) VALUES (?, ?, ?, ?, ?)',
     me.id, clean(str(req.body.name, 'Name', 40), 'sprite name'), JSON.stringify(sprite), req.body.isPublic ? 1 : 0, now());
@@ -804,6 +826,8 @@ api.put('/assets/:id', wrap((req, res) => {
   const me = mayPost(auth(req));
   const a = one<AssetRow>('SELECT * FROM assets WHERE id = ?', Number(req.params.id) || 0);
   if (!a || a.creator_id !== me.id) throw new HttpError(404, 'Sprite not found.');
+  // A sprite that is shared already may stay shared.
+  if (req.body.isPublic && !a.is_public) mayShare(me);
   const sprite = cleanSprite(req.body.sprite);
   run('UPDATE assets SET name = ?, data = ?, is_public = ?, created_at = ? WHERE id = ?', clean(str(req.body.name, 'Name', 40), 'sprite name'), JSON.stringify(sprite), req.body.isPublic ? 1 : 0, now(), a.id);
   res.json({ ok: true });
@@ -966,7 +990,8 @@ api.get('/admin/users', wrap((req, res) => {
   const typed = req.query.q ? String(req.query.q).trim().replace(/^@/, '').slice(0, 30) : '';
   const q = typed ? `%${typed.replace(/[!%_]/g, '!$&')}%` : null;
   const rows = all<UserRow>(`SELECT * FROM users${q ? " WHERE username LIKE ? ESCAPE '!' OR display_name LIKE ? ESCAPE '!'" : ''} ORDER BY created_at DESC LIMIT 100`, ...(q ? [q, q] : []));
-  res.json({ users: rows.map((u) => ({ ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, banned: !!u.banned, lastSeen: u.last_seen })) });
+  const approved = new Set(all<{ user_id: string }>('SELECT user_id FROM approved_creators').map((r) => r.user_id));
+  res.json({ users: rows.map((u) => ({ ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, banned: !!u.banned, lastSeen: u.last_seen, approved: approved.has(u.id) })) });
 }));
 
 api.patch('/admin/users/:id', wrap((req, res) => {
@@ -975,6 +1000,8 @@ api.patch('/admin/users/:id', wrap((req, res) => {
   const b = req.body ?? {};
   if (u.id === me.id && (b.isAdmin === false || b.banned === true)) throw bad('You cannot remove your own admin access or suspend yourself.');
   if (typeof b.isCreator === 'boolean') run('UPDATE users SET is_creator = ? WHERE id = ?', b.isCreator ? 1 : 0, u.id);
+  // Whether their levels go live without waiting for an admin. Levels that are published already stay.
+  if (typeof b.approved === 'boolean') setApproved(u.id, b.approved);
   if (typeof b.isAdmin === 'boolean') run('UPDATE users SET is_admin = ? WHERE id = ?', b.isAdmin ? 1 : 0, u.id);
   if (typeof b.banned === 'boolean') {
     run('UPDATE users SET banned = ? WHERE id = ?', b.banned ? 1 : 0, u.id);
@@ -1009,9 +1036,26 @@ api.delete('/admin/users/:id', wrap((req, res) => {
 
 api.get('/admin/levels', wrap((req, res) => {
   admin(req);
-  const status = ['draft', 'published', 'removed'].includes(String(req.query.status)) ? String(req.query.status) : 'published';
-  const rows = all<LevelRow>(`${LEVEL_SELECT} WHERE l.status = ? ORDER BY l.updated_at DESC LIMIT 200`, status);
+  const status = ['draft', 'pending', 'refused', 'published', 'removed'].includes(String(req.query.status)) ? String(req.query.status) : 'published';
+  // The waiting list is answered in the order the levels were sent, so that nobody waits behind a later one.
+  const rows = status === 'pending'
+    ? all<LevelRow>(`${LEVEL_SELECT} WHERE ${WAITING} ORDER BY l.asked_at, l.id LIMIT 200`)
+    : all<LevelRow>(`${LEVEL_SELECT} WHERE l.status = ? ORDER BY l.updated_at DESC LIMIT 200`, status);
   res.json({ levels: rows.map(levelCard) });
+}));
+
+/** Say yes to a waiting level: it is published, and its creator publishes freely from now on. */
+api.post('/admin/levels/:id/approve', wrap((req, res) => {
+  admin(req);
+  approve(Number(req.params.id) || 0);
+  res.json({ ok: true });
+}));
+
+/** Say no to a waiting level. The creator sees the reason beside the level and can send it again. */
+api.post('/admin/levels/:id/refuse', wrap((req, res) => {
+  admin(req);
+  refuse(Number(req.params.id) || 0, optStr(req.body?.reason, 'Reason', 300) ?? '');
+  res.json({ ok: true });
 }));
 
 api.patch('/admin/levels/:id', wrap((req, res) => {
@@ -1073,10 +1117,10 @@ api.get('/admin/reports', wrap((req, res) => {
   });
 }));
 
-/** For the count beside the Admin link, which every page asks for. */
+/** For the count beside the Admin link, which every page asks for: open reports, and levels waiting for approval. */
 api.get('/admin/reports/count', wrap((req, res) => {
   admin(req);
-  res.json({ open: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'")!.n });
+  res.json({ open: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'")!.n, waiting: waitingCount() });
 }));
 
 api.patch('/admin/reports/:id', wrap((req, res) => {

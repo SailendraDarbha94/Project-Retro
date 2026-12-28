@@ -32,12 +32,17 @@ export interface Person {
   token: string;
 }
 
-export function person(opts: { guest?: boolean; admin?: boolean } = {}): Person {
+/**
+ * Someone with a profile and a sign-in. They have had a level approved already, so what they publish is live
+ * at once: most tests are not about that step. `newCreator` gives someone whose first level still has to wait.
+ */
+export function person(opts: { guest?: boolean; admin?: boolean; newCreator?: boolean } = {}): Person {
   const n = ++count;
   const p = { id: `id-${n}`, username: `user_${n}`, token: `token-${n}` };
   run('INSERT INTO users (id, username, pass_hash, display_name, is_guest, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, 1)',
     p.id, p.username, passHash, `Person ${n}`, opts.guest ? 1 : 0, opts.admin ? 1 : 0);
   run('INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, 1)', p.token, p.id);
+  if (!opts.newCreator) run('INSERT INTO approved_creators (user_id, approved_at) VALUES (?, 1)', p.id);
   return p;
 }
 

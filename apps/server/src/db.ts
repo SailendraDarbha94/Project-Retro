@@ -71,6 +71,10 @@ CREATE TABLE IF NOT EXISTS invites (
   game TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS approved_creators (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  approved_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS levels (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   game TEXT NOT NULL,
@@ -82,7 +86,9 @@ CREATE TABLE IF NOT EXISTS levels (
   plays INTEGER NOT NULL DEFAULT 0,
   likes INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  asked_at INTEGER NOT NULL DEFAULT 0,
+  review_note TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS levels_game ON levels(game, status);
 CREATE TABLE IF NOT EXISTS level_likes (
@@ -145,6 +151,19 @@ CREATE TABLE IF NOT EXISTS blocks (
 );
 CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
 `);
+
+// A new creator's first level waits for an admin's approval: see review.ts. A database from before that rule
+// gets the two columns a waiting or refused level needs, and whoever had a level published by then is
+// approved, so that nobody who was already publishing is sent back to wait.
+const levelCols = db.prepare('PRAGMA table_info(levels)').all() as { name: string }[];
+if (!levelCols.some((c) => c.name === 'asked_at')) {
+  tx(() =>
+    db.exec(`
+      ALTER TABLE levels ADD COLUMN asked_at INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE levels ADD COLUMN review_note TEXT NOT NULL DEFAULT '';
+      INSERT OR IGNORE INTO approved_creators (user_id, approved_at) SELECT DISTINCT creator_id, ${Date.now()} FROM levels WHERE status = 'published';
+    `));
+}
 
 // Columns added after the first schema.
 const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];

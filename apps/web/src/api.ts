@@ -70,7 +70,11 @@ export interface LevelCard {
   game: string;
   gameName: string;
   name: string;
-  status: 'draft' | 'published' | 'removed';
+  /** `pending` is a new creator's level waiting for an admin's approval, and `refused` one an admin said no to. */
+  status: 'draft' | 'pending' | 'refused' | 'published' | 'removed';
+  /** When a waiting level was sent, and what the admin wrote about a refused one. Only its creator and admins get them. */
+  askedAt?: number;
+  reviewNote?: string;
   featured: boolean;
   plays: number;
   likes: number;

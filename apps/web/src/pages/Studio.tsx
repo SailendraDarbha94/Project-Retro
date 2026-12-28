@@ -5,22 +5,26 @@ import { api, errText, timeAgo, type LevelCard, type Tip } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
 import { GameIcon, PixelText } from '../ui/pixel.tsx';
+import { FIRST_LEVEL_NOTE, SENT_FOR_APPROVAL, usePublishing } from '../ui/review.tsx';
 
 interface Tips { tips: Tip[]; totalCents: number; currency: string; enabled: boolean; paypalEmail: string }
 
 export function Studio() {
   const { user } = useAuth();
+  const publishing = usePublishing();
   const nav = useNavigate();
   const [toast, say] = useToast();
   const [picking, setPicking] = useState(false);
   const levels = useLoad(() => api<{ levels: LevelCard[] }>('/levels/mine'));
   const tips = useLoad(() => api<Tips>('/tips/received'));
 
+  /** Does one thing to a level and says `done`, or what `fn` answers when that is a sentence of its own. */
   const act = async (fn: () => Promise<unknown>, done: string) => {
     try {
-      await fn();
-      say(done);
+      const said = await fn();
+      say(typeof said === 'string' ? said : done);
       levels.reload();
+      publishing.reload();
     } catch (e) {
       say(errText(e));
     }
@@ -28,6 +32,9 @@ export function Studio() {
 
   const mine = levels.data?.levels ?? [];
   const published = mine.filter((l) => l.status === 'published');
+  // A new creator's first level waits for a moderator. The server decides and says which happened.
+  const publish = (l: LevelCard) => act(async () => (await api<{ status: string }>(`/levels/${l.id}/publish`, { method: 'POST' })).status === 'pending' && SENT_FOR_APPROVAL, 'Published');
+  const waits = publishing.data?.free === false;
   return (
     <div className="wrap">
       <div className="page-head spread">
@@ -52,6 +59,11 @@ export function Studio() {
       </div>
 
       <h2 style={{ marginBottom: 14 }}>Your levels</h2>
+      {waits && mine.length > 0 && (
+        <div className="notice warn" style={{ marginBottom: 14 }}>
+          {publishing.data?.waiting ? <>&quot;{publishing.data.waiting.name}&quot; is waiting for approval. </> : null}{FIRST_LEVEL_NOTE}
+        </div>
+      )}
       {levels.error && <p className="error">{levels.error}</p>}
       {!levels.loading && mine.length === 0 && (
         <div className="card">
@@ -65,7 +77,9 @@ export function Studio() {
             <Link className="btn small" to={`/studio/level/${l.id}`}>Edit</Link>
             {l.status === 'published'
               ? <button className="btn small ghost" onClick={() => act(() => api(`/levels/${l.id}/unpublish`, { method: 'POST' }), 'Moved back to drafts')}>Unpublish</button>
-              : <button className="btn small teal" onClick={() => act(() => api(`/levels/${l.id}/publish`, { method: 'POST' }), 'Published')}>Publish</button>}
+              : l.status === 'pending'
+                ? <button className="btn small ghost" onClick={() => act(() => api(`/levels/${l.id}/unpublish`, { method: 'POST' }), 'Moved back to drafts')}>Take back</button>
+                : <button className="btn small teal" onClick={() => publish(l)}>{!waits ? 'Publish' : l.status === 'refused' ? 'Send again' : 'Send for approval'}</button>}
             <button className="btn small ghost" onClick={() => window.confirm(`Delete "${l.name}"? This cannot be undone.`) && act(() => api(`/levels/${l.id}`, { method: 'DELETE' }), 'Deleted')}>Delete</button>
           </LevelCardView>
         ))}
