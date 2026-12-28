@@ -41,8 +41,8 @@ export function DeleteAccount() {
         ) : (
           <>
             <div>
-              <p>Deleting a Project Retro account removes, for good and at once: your name, picture and creator page, friends, scores, invites, the list of tips you received, and every level and sprite you made, including published ones.</p>
-              <p className="dim small" style={{ margin: 0 }}>Reports you sent about other people are kept without your name. Money already paid to your PayPal account is not affected.</p>
+              <p>Deleting a Project Retro account removes, for good and at once: your name, picture and creator page, friends, scores, invites, and every level and sprite you made, including published ones.</p>
+              <p className="dim small" style={{ margin: 0 }}>Reports you sent about other people are kept without your name.</p>
             </div>
             {user === undefined ? <p className="dim">Loading...</p> : user && !user.isGuest ? (
               <form className="stack" onSubmit={submit}>

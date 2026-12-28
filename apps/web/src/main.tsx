@@ -17,7 +17,6 @@ import { ProfileSettings } from './pages/ProfileSettings.tsx';
 import { Sprites } from './pages/Sprites.tsx';
 import { Studio } from './pages/Studio.tsx';
 import { Terms } from './pages/Terms.tsx';
-import { TipReturn } from './pages/TipReturn.tsx';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -35,7 +34,6 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/contact" element={<Contact />} />
-            <Route path="/tip/return" element={<TipReturn />} />
             <Route path="/studio" element={<RequireUser><Studio /></RequireUser>} />
             <Route path="/studio/sprites" element={<RequireUser><Sprites /></RequireUser>} />
             <Route path="/studio/profile" element={<RequireUser><ProfileSettings /></RequireUser>} />

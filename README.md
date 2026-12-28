@@ -10,8 +10,8 @@ creators, and one shared rules engine so every device runs exactly the same game
 |---|---|
 | `packages/engine` | The games and everything they share: fixed 60 Hz simulation, seeded randomness, sprites as text grids, bitmap font, level validation and generators, netcode (server-authoritative with client prediction). |
 | `packages/runtime` | The play screen: a canvas page with touch controls for a phone held either way, lobby, results, sound and voices. The phone app shows it in a web view; the level editor uses it for test play. |
-| `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators, PayPal tips, admin API. SQLite file database, no external services needed. Also serves the play page and, once it is built, the website. |
-| `apps/web` | Creator website: level editor, pixel sprite editor, AI generators, creator pages with tips, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
+| `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators, admin API. SQLite file database, no external services needed. Also serves the play page and, once it is built, the website. |
+| `apps/web` | Creator website: level editor, pixel sprite editor, AI generators, creator pages with support links, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
 | `apps/mobile` | The player app (Expo / React Native): Home, Gallery, Social and Settings tabs, the player's profile behind their picture at the top right, plus the room screen. |
 | `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app icon set. |
 
@@ -184,7 +184,7 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
 
 - **Block** from the three dots next to a player: in a room, the friends list, the leaderboard or a
   community level, and on creator pages on the website. Neither side hears the other, the friendship and
-  any invites end, and the blocked player can no longer find, invite or tip the other, or join a room
+  any invites end, and the blocked player can no longer find or invite the other, or join a room
   they host. Their levels and scores are hidden from whoever blocked them. They are not told. Blocking
   someone in a room you host puts them out of it. Profile has the list of blocked players.
 - **Report** a player or a level from the same places. Reports wait under Admin, Reports on the website,
@@ -193,7 +193,7 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
 - **Report alerts.** Set `REPORT_WEBHOOK_URL` to a Slack or Discord incoming-webhook address and each new
   report posts one line there: what was reported, the reason, and a link to the reports page. It never
   says who sent the report. If the chat service is down the report is still saved.
-- **Name filter.** Usernames, display names, bios, link labels, level names, sprite names and tip notes are
+- **Name filter.** Usernames, display names, bios, link labels, level names and sprite names are
   refused when they contain an offensive word, including common disguises such as `sh1t` or `f.u.c.k`.
   The word lists are at the top of `apps/server/src/words.ts`. Names that were saved before stay as they
   are until changed.
@@ -212,6 +212,26 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   A guest who has not agreed to the terms yet can listen but not speak either.
 - Friends see whether you are online and which room you are in. A friend request that is still waiting
   shows each side who the other is and nothing more.
+
+### Support links on creator pages
+
+A creator can be given money on a site of their own, and none of it passes through Project Retro. Under
+Edit profile on the website a creator types the name they have on Buy Me a Coffee, Ko-fi, PayPal (a
+PayPal.Me name), Patreon or GitHub Sponsors, and their public page (`/c/<username>`) shows a Support
+button for each, which opens their page on that site in a new tab. There is nothing to set up on the
+server for it: no account with any of those sites and no keys.
+
+- The list of sites, and what a name on each may look like, is at the top of `apps/server/src/support.ts`.
+  Adding a site is one line there, plus its name in the terms and the privacy policy.
+- The server builds every address from the site and the name. A profile cannot save an address of its own
+  under a Support button, and an address pasted into the form is cut down to the name in it.
+- Only the creator's page on the website shows the buttons. The app does not show them, and nothing it
+  is sent about another player carries them, because both app stores have rules about links that lead
+  to a payment.
+- A guest profile cannot add them. An admin who resets a profile takes them off together with the name,
+  picture and links.
+- Tips once went through a PayPal checkout started by the server. A database from that time has the
+  PayPal email addresses and the list of tips it kept erased the first time this version opens it.
 
 ### Privacy, terms and contact
 
@@ -243,9 +263,6 @@ Copy `apps/server/.env.example` to `apps/server/.env`.
 - **AI generators** (levels from a description, sprites from a description) call Claude. Sign in with
   `ant auth login`, or set `ANTHROPIC_API_KEY`. Without either, the same buttons use the built-in
   procedural generators and say so.
-- **Creator tips** go through PayPal checkout, from the supporter straight to the creator's PayPal
-  address; the platform never holds the money. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`
-  (sandbox by default, `PAYPAL_ENV=live` for real payments). Without them, tipping is switched off.
 
 ## Checks
 
@@ -334,12 +351,11 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | Setting | On a hosted server |
 |---|---|
 | `NODE_ENV` | `production`. The container sets it. |
-| `WEB_ORIGIN` | The public address of the site, such as `https://retro.example.com`. Links in report alerts and the pages PayPal sends supporters back to are built from it. |
+| `WEB_ORIGIN` | The public address of the site, such as `https://retro.example.com`. The links in report alerts are built from it. |
 | `PORT` | The port to listen on. 4000 unless the host sets another. |
 | `DB_FILE` | Where the database file is kept: a full path on storage that survives restarts and new versions. Unset, it is `apps/server/data/retro.db`; in the container it is `/data/retro.db`. |
 | `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent. |
 | `ANTHROPIC_API_KEY` | For the AI generators. Without it the built-in generators are used. |
-| `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_CURRENCY` | For creator tips. `PAYPAL_ENV=live` takes real payments. Without the id and secret, tipping is off. |
 | `ALLOW_GUESTS` | `0` to turn away anyone who joins a room without a profile, which is only possible on the play page opened in a browser. The app always has a profile, a guest one at least, so it is not affected. |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | Let an invite link open the app. Empty until the store accounts exist. See [Invite links](#invite-links). |
 | `APP_STORE_URL`, `PLAY_STORE_URL` | The app's pages in the two stores, for the website's "Get the app" links. Without one, the website says "Coming soon" for that store. |
@@ -350,9 +366,9 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
   `VITE_OPERATOR_NAME`, `VITE_SUPPORT_EMAIL` and `VITE_LEGAL_REGION`. They are read by `npm run build`, not
   by the running server, so they do not belong in this table: put them in `apps/web/.env` before building,
   or pass them to the container build as below. See [Privacy, terms and contact](#privacy-terms-and-contact).
-- `npm run seed` refuses to run when `NODE_ENV` is `production`, `WEB_ORIGIN` is a public address or
-  `PAYPAL_ENV` is `live`, so the demo accounts (one is an admin, and the passwords are public) cannot be
-  created there. It cannot tell a server with none of these set from a development machine. Start with a
+- `npm run seed` refuses to run when `NODE_ENV` is `production` or `WEB_ORIGIN` is a public address, so
+  the demo accounts (one is an admin, and the passwords are public) cannot be created there. It cannot
+  tell a server with neither of these set from a development machine. Start with a
   fresh database too: one that was seeded during development already has those accounts.
 
 ### The first admin

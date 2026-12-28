@@ -1,6 +1,6 @@
 import type { Request } from 'express';
 import { now, one, run } from './db.ts';
-import { paypalEnabled } from './paypal.ts';
+import { supportLinks } from './support.ts';
 import { HttpError } from './util.ts';
 
 export interface UserRow {
@@ -18,8 +18,8 @@ export interface UserRow {
   banned: number;
   last_seen: number;
   created_at: number;
-  /** Where tips for this creator are paid. Private. */
-  paypal_email: string;
+  /** Where this creator can be given money: the sites picked and the name on each, as JSON. See support.ts. */
+  support: string;
   /** When this profile agreed to the terms, or 0. */
   terms_at: number;
 }
@@ -90,8 +90,6 @@ export function publicUser(u: UserRow) {
     accent: u.accent,
     links: safeLinks(u.links),
     isCreator: !!u.is_creator,
-    /** True when supporters can tip this creator. */
-    tipsEnabled: paypalEnabled() && !!u.paypal_email && !u.is_guest,
     avatarUrl: `/api/users/${u.id}/avatar.png`,
     joinedAt: u.created_at,
   };
@@ -105,5 +103,5 @@ export function privateUser(u: UserRow) {
   } catch {
     avatar = null;
   }
-  return { ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, agreedToTerms: agreedToTerms(u), avatar, paypalEmail: u.paypal_email };
+  return { ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, agreedToTerms: agreedToTerms(u), avatar, support: supportLinks(u.support) };
 }

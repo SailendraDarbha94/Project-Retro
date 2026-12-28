@@ -124,18 +124,6 @@ CREATE TABLE IF NOT EXISTS assets (
   is_public INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS payments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  order_id TEXT NOT NULL UNIQUE,
-  payer_id TEXT,
-  creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  amount_cents INTEGER NOT NULL,
-  currency TEXT NOT NULL,
-  status TEXT NOT NULL,
-  note TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL,
-  captured_at INTEGER
-);
 CREATE TABLE IF NOT EXISTS reports ${REPORTS};
 CREATE TABLE IF NOT EXISTS blocks (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -148,7 +136,13 @@ CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
 
 // Columns added after the first schema.
 const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
-if (!userCols.some((c) => c.name === 'paypal_email')) db.exec("ALTER TABLE users ADD COLUMN paypal_email TEXT NOT NULL DEFAULT ''");
+// Where a creator can be given money: the sites they picked and their name on each. See support.ts.
+if (!userCols.some((c) => c.name === 'support')) db.exec("ALTER TABLE users ADD COLUMN support TEXT NOT NULL DEFAULT '[]'");
+// Tips once went through a PayPal checkout started by this server, which kept each creator's PayPal email
+// address and a list of the tips. Tips are plain links to the creator's own page now, so neither is needed
+// and both are erased from a database that still has them.
+if (userCols.some((c) => c.name === 'paypal_email')) db.exec('ALTER TABLE users DROP COLUMN paypal_email');
+db.exec('DROP TABLE IF EXISTS payments');
 // When the profile agreed to the terms. Profiles from before this was recorded keep 0: see agreedToTerms in auth.ts.
 if (!userCols.some((c) => c.name === 'terms_at')) db.exec('ALTER TABLE users ADD COLUMN terms_at INTEGER NOT NULL DEFAULT 0');
 
