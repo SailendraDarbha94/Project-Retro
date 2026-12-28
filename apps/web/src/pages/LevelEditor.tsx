@@ -584,13 +584,14 @@ export function LevelEditor() {
           <div className="stack">
             <iframe ref={frame} className="play-frame" src="/play/?embed=1" title="Test play" />
             <button className="btn ghost" onClick={sendToFrame}>Restart with the current level</button>
-            <p className="small dim">Click the game first. Arrow keys or WASD move, Z is A, X is B. {game.coop ? '' : 'Computer players fill the other seats.'}</p>
+            <p className="small dim">Click the game first. Arrow keys or WASD move{game.buttons.a ? `, Z is A (${game.buttons.a.does.toLowerCase()})` : ''}{game.buttons.b ? `, X is B (${game.buttons.b.does.toLowerCase()})` : ''}. {game.coop ? '' : 'Computer players fill the other seats.'}</p>
           </div>
         )}
 
         {panel === 'art' && (
           <div className="stack">
             <p className="small dim">Replace any of the game's sprites for this level only. Your art must stay the same size as the original.</p>
+            <p className="small dim">{[game.buttons.a?.icon, game.buttons.b?.icon].filter(Boolean).join(' and ')} {game.buttons.a && game.buttons.b ? 'are the drawings' : 'is the drawing'} on the players' action buttons. The phone shows only the shape, in one dark colour, so draw something that reads as a silhouette.</p>
             <div className="grid tight" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(68px, 1fr))', gap: 8 }}>
               {Object.keys(game.sprites).map((name) => {
                 const rows = level.skin?.sprites[name] ?? game.sprites[name];

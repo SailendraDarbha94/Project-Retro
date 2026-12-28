@@ -37,6 +37,18 @@ A game is one file in `packages/engine/src/games/` exporting a `GameDef`, regist
 `packages/engine/src/index.ts`. Levels are plain text grids, which is what the editor, the
 generators and the AI all read and write.
 
+A game also says what its two action buttons do: `buttons` in its `GameDef` gives each one a word (FIRE,
+JUMP) and a drawing. The drawing is one of the game's own sprites, nine pixels square (`btnA`, `btnB`;
+the shared shapes are in `packages/engine/src/buttons.ts`). The play screen stamps it on the button in one
+dark colour under the letter, and the lobby shows both with their words. Being a sprite, the game can draw
+it in its own picture too (Nova Swarm, Neon Trails and Bounce Heist use theirs as counters), and a creator
+can redraw it for a level under Custom art in the editor. A button a game leaves out is dimmed and does
+nothing; `npm test` fails if a game reacts to a button it has not described.
+
+Sounds are heard by everyone, but a phone only vibrates for its own player's moments. A game marks whose
+moment a sound is by raising it with `sfxFor(state, slot, name)` (or `sfxForAll`, or `feelFor` for a
+moment with no sound of its own) from `packages/engine/src/core.ts` instead of adding to `sfx` itself.
+
 Every game also has a computer player: `bot` in its `GameDef` looks at the game and answers with the
 buttons it would press. It plays the seats a host fills in a room, the other seats of a versus game in
 solo practice, and the demo on the website's landing page.
@@ -147,11 +159,22 @@ what a build would declare.
 ### Settings and voice
 
 Settings live on the phone (`apps/mobile/src/lib/settings.ts`): look, volumes, voice chat, vibration,
-button size, left-handed controls and screen rotation. The ones the play screen needs are the `Prefs` in
+the size of the d-pad, the size of A and B, left-handed controls, the colours of the A and B buttons and
+screen rotation. The ones the play screen needs are the `Prefs` in
 `packages/engine/src/prefs.ts`; the app hands them over when a room opens and again whenever they change.
 
 - **Two looks.** Pixel is the default. Smooth uses the phone's own lettering and rounded shapes, and
   redraws the sprites at four times the detail with their corners rounded. Same art, same rules.
+- **Control sizes.** The d-pad and the A and B buttons each come in three sizes, set apart. How big they
+  and the picture are drawn on a given screen is worked out in `packages/engine/src/controls.ts`: on a small
+  phone held sideways a bigger d-pad takes a little from the picture, and a control that does not fit is
+  drawn as big as fits. The d-pad answers to a thumb anywhere in its part of the screen, not only on the
+  disc: its half of the controls upright, its bar beside the picture sideways.
+- **Button colours.** A and B each take one of eight colours (`BUTTON_COLORS` in `prefs.ts`), chosen so
+  the dark letter and drawing stay readable on all of them. They are kept on the phone, not in the account.
+- **Vibration.** Off, Buttons or Everything. Buttons is a tap for every press and for every shot the game
+  fires while the button is held. Everything adds the player's own hits, explosions and power-ups, and
+  wins and invites. The play screen decides and asks the app (`apps/mobile/src/lib/feel.ts`) for each one.
 - **Walkie-talkie.** Hold the talk button in a lobby or match to speak to the room; the speaker button
   silences everyone. The app records (16 kHz, about 11 kB a second once packed, see
   `packages/engine/src/voice.ts`), the server passes each piece straight to the others in the room who
@@ -276,7 +299,8 @@ that does not exist through.
 
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation, the generators and that the server playing a seat gives the same match as the game played
-directly, then party night (the list of games, the points, whole nights played in a room), the voice format,
+directly, that each game describes the buttons it uses and marks whose moment a sound is, that the
+controls fit beside each other on phones from 360 to 430 points wide, then party night (the list of games, the points, whole nights played in a room), the voice format,
 who in a room may hear whom, computer players in a room, blocking, reporting,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 agreeing to the terms, invite links, and what hosting relies on: the
@@ -568,6 +592,9 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
   strong they feel next to people, in each game, still needs playing with people.
 - The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
   vibration, the microphone and how voices share the speaker with the game still need checking on real ones.
+- Vibration has only been checked as far as the play screen asking the app for it. An iPhone gives none in
+  Low Power Mode, and probably none while the talk button is held, because iOS keeps vibration quiet while
+  the microphone records. Neither has been tried on a phone.
 - Invite links have been tried in a desktop browser only: the website's page for a code, what the app does
   with a link, and what a build would declare. That a tapped link opens the installed app has not been tried
   on any phone. It cannot be until the app is built for a hosted site and, on iPhone, signed by a paid

@@ -77,14 +77,33 @@ export interface Gfx {
   text(str: string, x: number, y: number, color?: string, opts?: TextOpts): void;
 }
 
-/** Fields every game state carries. `t` and `sfx` are managed by `stepGame`. */
+/** Fields every game state carries. `t`, `sfx` and `felt` are managed by `stepGame`. */
 export interface BaseState {
   /** Ticks simulated so far. */
   t: number;
   /** Seeded random state. Use the helpers in core.ts, never Math.random. */
   rng: number;
-  /** Sound names raised during the latest tick. */
+  /** Sound names raised during the latest tick. Everyone in the match hears them. */
   sfx: string[];
+  /**
+   * Whose moments the latest tick held: a player slot (or `EVERYONE`) and the sound that names the moment.
+   * Only that player's phone vibrates for it. Filled by `sfxFor` and `feelFor` in core.ts, never by hand.
+   */
+  felt: Felt[];
+}
+
+/** One player's moment in a tick: their slot (or `EVERYONE`) and the sound that names it. */
+export type Felt = [slot: number, name: string];
+
+/** What one of the two action buttons does in a game. */
+export interface ButtonInfo {
+  /** One word for it, in capitals: FIRE, JUMP, BOMB. */
+  does: string;
+  /**
+   * Sprite stamped on the button in one colour, `BUTTON_ICON` pixels square. Being one of the game's sprites,
+   * `draw` can show it too (beside the meter the button spends, say), and a level's custom art can redraw it.
+   */
+  icon: string;
 }
 
 export interface GameDef<S extends BaseState = any> {
@@ -94,6 +113,11 @@ export interface GameDef<S extends BaseState = any> {
   genre: string;
   /** Short control hints, e.g. "D-PAD move", "A fire". */
   howTo: string[];
+  /**
+   * What A and B do, shown on the buttons themselves. A button the game leaves out is switched off on the
+   * play screen, so name every button `step` reads; `npm test` checks that the ones left out change nothing.
+   */
+  buttons: { a?: ButtonInfo; b?: ButtonInfo };
   minPlayers: number;
   maxPlayers: number;
   /** true: players share a goal. false: players compete. */
