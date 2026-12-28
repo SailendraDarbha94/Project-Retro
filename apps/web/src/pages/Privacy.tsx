@@ -35,11 +35,11 @@ export function Privacy() {
       <ul>
         <li>Your friends and friend requests, game invites sent by you or to you, and the players you have blocked.</li>
         <li>For each match you finish on a built-in or community level: the game and level, your score, how many played, whether you won, and when. This fills the leaderboards and your best scores.</li>
-        <li>The games you starred and the community levels you liked.</li>
+        <li>The games you starred, and the community levels you played, liked or saved, with when you did. Other players see only the totals for a level, never who is behind them. A level counts each player once, so that its numbers cannot be pushed up by playing it again and again.</li>
       </ul>
       <h3>Making things</h3>
       <ul>
-        <li>The levels and sprites you make on this website, as drafts or published, with their names and how often each level was played and liked.</li>
+        <li>The levels and sprites you make on this website, as drafts or published, with their names and how many players have played and liked each level.</li>
         <li>Each time an AI generator makes something for you: when, whether it was a level or a sprite, and what the answer cost us. For about a day the entry also names your account, so that the daily limit on AI generations can be counted. What you typed and what was made are not part of it.</li>
       </ul>
       <h3>Reports</h3>

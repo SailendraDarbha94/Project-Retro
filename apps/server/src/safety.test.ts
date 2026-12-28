@@ -5,6 +5,7 @@ import { GAMES, VOICE_FRAME, VoiceEncoder } from '@retro/engine';
 import { PASSWORD, call, codeOf, enter, ok, person, rowsIn, type Person } from './testkit.ts';
 
 const { one, run } = await import('./db.ts');
+const { recordPlays } = await import('./gallery.ts');
 const [frame] = new VoiceEncoder().push(new Int16Array(VOICE_FRAME).fill(900));
 
 async function befriend(a: Person, b: Person): Promise<void> {
@@ -29,8 +30,12 @@ test('deleting an account removes everything that belonged to it and nothing els
   await befriend(me, friend);
   const mine = await publish(me);
   const theirs = await publish(friend);
+  // A like needs a play first: each has played the other's level.
+  recordPlays(mine, [friend.id]);
+  recordPlays(theirs, [me.id]);
   await ok(friend, 'POST', `/levels/${mine}/like`, {});
   await ok(me, 'POST', `/levels/${theirs}/like`, {});
+  await ok(me, 'POST', `/levels/${theirs}/save`, {});
   await ok(me, 'POST', '/bookmarks', { game: GAMES[0].id });
   await ok(me, 'POST', '/assets', { name: 'Hat', sprite: { palette: { a: '#ffffff' }, rows: ['a'] } });
   await ok(me, 'POST', `/levels/${theirs}/report`, { reason: 'Broken' });
@@ -41,12 +46,12 @@ test('deleting an account removes everything that belonged to it and nothing els
 
   assert.equal((await call(me, 'GET', '/me')).status, 401);
   for (const [table, column] of [['users', 'id'], ['sessions', 'user_id'], ['friends', 'user_id'], ['friends', 'friend_id'], ['levels', 'creator_id'], ['level_likes', 'user_id'],
-    ['bookmarks', 'user_id'], ['scores', 'user_id'], ['assets', 'creator_id'], ['reports', 'reporter_id']]) {
+    ['level_plays', 'user_id'], ['level_saves', 'user_id'], ['bookmarks', 'user_id'], ['scores', 'user_id'], ['assets', 'creator_id'], ['reports', 'reporter_id']]) {
     assert.equal(rowsIn(table, `${column} = ?`, me.id), 0, `${table}.${column}`);
   }
-  // The friend keeps what is theirs, the like is taken back, and the report still reaches the moderators.
+  // The friend keeps what is theirs, the play and the like are taken back, and the report still reaches the moderators.
   assert.equal(rowsIn('scores', 'user_id = ?', friend.id), 1);
-  assert.equal(one('SELECT likes FROM levels WHERE id = ?', theirs).likes, 0);
+  assert.deepEqual({ ...one<object>('SELECT plays, likes FROM levels WHERE id = ?', theirs) }, { plays: 0, likes: 0 });
   assert.equal(rowsIn('reports', 'level_id = ? AND reporter_id IS NULL', String(theirs)), 1);
   assert.deepEqual((await ok(friend, 'GET', '/friends')).friends, []);
   // The username is free again.

@@ -157,6 +157,10 @@ export interface LevelCard {
   creatorUsername: string;
   creatorId: string;
   thumbUrl: string;
+  /** Whether the player asking has liked it, saved it, and played it at least once. */
+  liked: boolean;
+  saved: boolean;
+  played: boolean;
 }
 
 export interface NewsItem {

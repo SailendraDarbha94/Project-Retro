@@ -11,6 +11,7 @@ import {
   type C2S, type GameDef, type LevelData, type LevelPick, type PartyDo, type RoomState, type S2C,
 } from '@retro/engine';
 import { now, one, run } from './db.ts';
+import { recordPlays } from './gallery.ts';
 import { PartyNight } from './party.ts';
 import { blockedPairs, hasBlocked, pairKey } from './safety.ts';
 import { safeName } from './words.ts';
@@ -316,7 +317,6 @@ class Room {
     }
     const errs = validateLevel(g, lv);
     if (errs.length) return `LEVEL NOT PLAYABLE: ${errs[0]}`.toUpperCase();
-    run('UPDATE levels SET plays = plays + 1 WHERE id = ?', this.pick.id);
     return lv;
   }
 
@@ -343,6 +343,8 @@ class Room {
     this.seed = randomInt(0x7fffffff);
     this.matchPlayers = this.members.length;
     this.matchNames = this.members.map((m) => m.user.name);
+    // A community level counts each profile that plays it once. See gallery.ts for who is left out.
+    if (this.pick.kind === 'community') recordPlays(this.pick.id, this.members.filter((m) => !m.user.guest && !m.user.bot).map((m) => m.user.id));
     const bots = this.members.filter((m) => m.user.bot).map((m) => m.matchSlot);
     this.sim = new ServerSim(g, { level, players: this.matchPlayers, seed: this.seed }, Date.now(), bots);
     this.lastSnap = 0;

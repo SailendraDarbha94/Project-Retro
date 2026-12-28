@@ -7,6 +7,7 @@ import { readAppLinks } from './app-links.ts';
 import { admin, agreedToTerms, auth, maybeAuth, privateUser, publicUser, sessionToken, type UserRow } from './auth.ts';
 import { all, now, one, run, tx } from './db.ts';
 import { env } from './env.ts';
+import { MAX_SAVED, RECENT_MS, TOP, hasPlayed, popular } from './gallery.ts';
 import { agreedInRooms, blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
 import { reportAlert } from './alerts.ts';
 import { WAITING, approve, publishOrAsk, publishesFreely, refuse, setApproved, waitingCount, waitingLevelOf } from './review.ts';
@@ -591,6 +592,10 @@ interface LevelRow {
   updated_at: number;
   creator_name?: string;
   creator_username?: string;
+  /** What the person asking has done with the level. Only LEVEL_SELECT_FOR fills these in. */
+  liked?: number;
+  saved?: number;
+  played?: number;
 }
 
 function levelCard(r: LevelRow) {
@@ -605,6 +610,9 @@ function levelCard(r: LevelRow) {
     featured: !!r.featured,
     plays: r.plays,
     likes: r.likes,
+    liked: !!r.liked,
+    saved: !!r.saved,
+    played: !!r.played,
     creator: r.creator_name ?? '',
     creatorUsername: r.creator_username ?? '',
     creatorId: r.creator_id,
@@ -615,6 +623,17 @@ function levelCard(r: LevelRow) {
 }
 
 const LEVEL_SELECT = 'SELECT l.*, u.display_name AS creator_name, u.username AS creator_username FROM levels l JOIN users u ON u.id = l.creator_id';
+
+/**
+ * The same, with whether the person asking has liked, saved and played each level. It takes their id
+ * three times, ahead of every other value; with nobody signed in, pass VIEWER(undefined), which matches no one.
+ */
+const LEVEL_SELECT_FOR = `SELECT l.*, u.display_name AS creator_name, u.username AS creator_username,
+  EXISTS (SELECT 1 FROM level_likes x WHERE x.level_id = l.id AND x.user_id = ?) AS liked,
+  EXISTS (SELECT 1 FROM level_saves x WHERE x.level_id = l.id AND x.user_id = ?) AS saved,
+  EXISTS (SELECT 1 FROM level_plays x WHERE x.level_id = l.id AND x.user_id = ?) AS played
+  FROM levels l JOIN users u ON u.id = l.creator_id`;
+const VIEWER = (me: UserRow | null | undefined): string[] => Array(3).fill(me?.id ?? '');
 
 /** Parse and sanity-check a level sent by a client. Game rules are checked separately. */
 function readLevel(body: any): { game: GameDef; level: LevelData } {
@@ -644,10 +663,17 @@ function ownLevel(req: Request): { me: UserRow; row: LevelRow } {
   return { me, row };
 }
 
+/**
+ * The published levels. `sort` picks the order: Popular unless it says otherwise, which is what the last two
+ * weeks brought a level, with the levels an admin featured ahead of the rest; `top` for a level's whole life;
+ * `new` for the newest first. `saved` gives only the levels the person asking has saved, last saved first.
+ * What a play, a like and a save are worth is in gallery.ts.
+ */
 api.get('/levels', wrap((req, res) => {
   const me = maybeAuth(req);
   const where = ["l.status = 'published'", 'u.banned = 0'];
   const params: (string | number)[] = [];
+  const orderParams: (string | number)[] = [];
   if (me) {
     where.push('l.creator_id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?)');
     params.push(me.id);
@@ -665,9 +691,24 @@ api.get('/levels', wrap((req, res) => {
     where.push('l.name LIKE ?');
     params.push(`%${String(req.query.q).replace(/[%_]/g, '').slice(0, 40)}%`);
   }
-  const order = req.query.sort === 'new' ? 'l.created_at DESC' : 'l.featured DESC, l.plays + l.likes * 3 DESC, l.created_at DESC';
+  let order: string;
+  if (req.query.saved) {
+    if (!me) throw new HttpError(401, 'Please sign in.');
+    where.push('l.id IN (SELECT level_id FROM level_saves WHERE user_id = ?)');
+    params.push(me.id);
+    order = '(SELECT created_at FROM level_saves WHERE user_id = ? AND level_id = l.id) DESC, l.id DESC';
+    orderParams.push(me.id);
+  } else if (req.query.sort === 'new') {
+    order = 'l.created_at DESC, l.id DESC';
+  } else if (req.query.sort === 'top') {
+    order = `${TOP} DESC, l.created_at DESC, l.id DESC`;
+  } else {
+    const recent = popular(now() - RECENT_MS);
+    order = `l.featured DESC, ${recent.sql} DESC, ${TOP} DESC, l.created_at DESC, l.id DESC`;
+    orderParams.push(...recent.params);
+  }
   const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 30));
-  const rows = all<LevelRow>(`${LEVEL_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`, ...params);
+  const rows = all<LevelRow>(`${LEVEL_SELECT_FOR} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`, ...VIEWER(me), ...params, ...orderParams);
   res.json({ levels: rows.map(levelCard) });
 }));
 
@@ -698,11 +739,10 @@ api.post('/levels/generate', wrap((req, res) => {
 
 api.get('/levels/:id', wrap((req, res) => {
   const me = maybeAuth(req);
-  const row = one<LevelRow>(`${LEVEL_SELECT} WHERE l.id = ?`, Number(req.params.id) || 0);
+  const row = one<LevelRow>(`${LEVEL_SELECT_FOR} WHERE l.id = ?`, ...VIEWER(me), Number(req.params.id) || 0);
   if (!row || row.status === 'removed') throw new HttpError(404, 'Level not found.');
   if (row.status !== 'published' && row.creator_id !== me?.id && !me?.is_admin) throw new HttpError(404, 'Level not found.');
-  const liked = me ? !!one('SELECT 1 FROM level_likes WHERE user_id = ? AND level_id = ?', me.id, row.id) : false;
-  res.json({ level: { ...levelCard(row), liked, mine: row.creator_id === me?.id, data: JSON.parse(row.data) } });
+  res.json({ level: { ...levelCard(row), mine: row.creator_id === me?.id, data: JSON.parse(row.data) } });
 }));
 
 api.post('/levels', wrap((req, res) => {
@@ -770,14 +810,52 @@ api.delete('/levels/:id', wrap((req, res) => {
   res.json({ ok: true });
 }));
 
+/**
+ * The level a like or a save is about, and which way the call leaves it: `on` in the body says so, and without
+ * it the call flips whatever is there. Only a published level can be liked or saved. A like or a save that is
+ * already there can be taken back whatever has become of the level since.
+ */
+function likeOrSave(req: Request, table: 'level_likes' | 'level_saves', me: UserRow): { level: { id: number; creator_id: string }; has: boolean; want: boolean } {
+  const level = one<{ id: number; creator_id: string; status: string }>('SELECT id, creator_id, status FROM levels WHERE id = ?', Number(req.params.id) || 0);
+  if (!level || level.status === 'removed') throw new HttpError(404, 'Level not found.');
+  const has = !!one(`SELECT 1 FROM ${table} WHERE user_id = ? AND level_id = ?`, me.id, level.id);
+  const want = typeof req.body?.on === 'boolean' ? req.body.on : !has;
+  if (want && level.status !== 'published') throw new HttpError(404, 'Level not found.');
+  return { level, has, want };
+}
+
+/**
+ * Like a level, or take the like back. A like has to come from someone who has played the level, and never
+ * from its creator: see gallery.ts. Taking one back is always allowed.
+ */
 api.post('/levels/:id/like', wrap((req, res) => {
   const me = auth(req);
-  const id = Number(req.params.id) || 0;
-  if (!one("SELECT 1 FROM levels WHERE id = ? AND status = 'published'", id)) throw new HttpError(404, 'Level not found.');
-  const had = run('DELETE FROM level_likes WHERE user_id = ? AND level_id = ?', me.id, id).changes > 0;
-  if (!had) run('INSERT INTO level_likes (user_id, level_id) VALUES (?, ?)', me.id, id);
-  run('UPDATE levels SET likes = (SELECT COUNT(*) FROM level_likes WHERE level_id = ?) WHERE id = ?', id, id);
-  res.json({ liked: !had });
+  rateLimit(`like:${me.id}`, 120, 10 * 60_000);
+  const { level, has, want } = likeOrSave(req, 'level_likes', me);
+  if (want && !has) {
+    if (level.creator_id === me.id) throw bad('You cannot like your own level.');
+    if (!hasPlayed(me.id, level.id)) throw new HttpError(403, 'Play this level once, then you can like it.');
+    run('INSERT INTO level_likes (user_id, level_id, created_at) VALUES (?, ?, ?)', me.id, level.id, now());
+  } else if (!want && has) {
+    run('DELETE FROM level_likes WHERE user_id = ? AND level_id = ?', me.id, level.id);
+  }
+  run('UPDATE levels SET likes = (SELECT COUNT(*) FROM level_likes WHERE level_id = ?) WHERE id = ?', level.id, level.id);
+  res.json({ liked: want, likes: one<{ likes: number }>('SELECT likes FROM levels WHERE id = ?', level.id)!.likes });
+}));
+
+/** Keep a level in the person's own list, or take it out again. Anyone with a profile can, before playing it too. */
+api.post('/levels/:id/save', wrap((req, res) => {
+  const me = auth(req);
+  rateLimit(`save:${me.id}`, 120, 10 * 60_000);
+  const { level, has, want } = likeOrSave(req, 'level_saves', me);
+  if (want && !has) {
+    const n = one<{ n: number }>('SELECT COUNT(*) AS n FROM level_saves WHERE user_id = ?', me.id)!.n;
+    if (n >= MAX_SAVED) throw bad(`You have ${MAX_SAVED} saved levels, which is the most there can be. Take one out to save another.`);
+    run('INSERT INTO level_saves (user_id, level_id, created_at) VALUES (?, ?, ?)', me.id, level.id, now());
+  } else if (!want && has) {
+    run('DELETE FROM level_saves WHERE user_id = ? AND level_id = ?', me.id, level.id);
+  }
+  res.json({ saved: want });
 }));
 
 api.post('/levels/:id/report', wrap((req, res) => {
