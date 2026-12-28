@@ -8,6 +8,10 @@ export interface UserRow {
   id: string;
   username: string;
   pass_hash: string;
+  /** Where a link to reset a forgotten password is sent, in lower case, or empty. Private. */
+  email: string;
+  /** When the owner of that address confirmed it, or 0. Nothing but the confirmation is sent to it before. */
+  email_confirmed_at: number;
   display_name: string;
   bio: string;
   avatar: string;
@@ -142,5 +146,17 @@ export function privateUser(u: UserRow) {
   } catch {
     avatar = null;
   }
-  return { ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, agreedToTerms: agreedToTerms(u), avatar, paypalEmail: u.paypal_email, pinnedLevel: u.pinned_level };
+  return {
+    ...publicUser(u),
+    isGuest: !!u.is_guest,
+    isAdmin: !!u.is_admin,
+    agreedToTerms: agreedToTerms(u),
+    avatar,
+    paypalEmail: u.paypal_email,
+    /** For resetting a forgotten password. Empty when none was given. */
+    email: u.email,
+    emailConfirmed: u.email_confirmed_at > 0,
+    /** The level kept first on their page, 0 for none. Only they see it here; the page itself marks the card. */
+    pinnedLevel: u.pinned_level,
+  };
 }

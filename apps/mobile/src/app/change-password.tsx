@@ -64,7 +64,7 @@ export default function ChangePassword() {
     <Screen title="Change password" onBack={back}>
       <Card>
         <T>Choose a new password for this account. Every other phone and browser signed in to it is signed out, and this phone stays signed in.</T>
-        <T small dim>A forgotten password cannot be recovered yet, so keep the new one somewhere safe.</T>
+        {user.emailConfirmed ? null : <T small dim>This account has no confirmed email address, so a forgotten password cannot be reset. Keep the new one somewhere safe, or add an address under Recovery email in your profile.</T>}
       </Card>
       <Card>
         {/* Not for typing in: it tells a password manager which saved sign-in to update. */}

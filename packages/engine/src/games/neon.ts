@@ -7,7 +7,8 @@
  * The board is 64x56 cells of 4 pixels. A trail is stored as its turn points only,
  * so the state stays small; blocks come from the level, which is never copied.
  */
-import { BTN, PLAYER_COLORS, chance, findTiles, flood, level, mapRows, pick, px, rnd32, rndInt } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, chance, feelFor, sfxFor, findTiles, flood, level, mapRows, pick, px, rnd32, rndInt } from '../core.ts';
 import { FONT, pad } from '../font.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
 
@@ -600,7 +601,7 @@ function startRound(s: S, lv: LevelData): void {
 
 function init(o: { level: LevelData; players: number; seed: number }): S {
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     riders: [],
     wins: new Array(o.players).fill(0),
     scores: new Array(o.players).fill(0),
@@ -705,7 +706,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
     if (nd >= 0) steer(r, nd);
     if (fresh & BTN.B && r.hop === 1 && !flying(r)) r.hop = 2;
     if (inp & BTN.A && (r.bz ? r.boost > 0 : r.boost >= BOOST_MIN)) {
-      if (!r.bz) s.sfx.push('zap');
+      if (!r.bz) sfxFor(s, i, 'zap');
       r.bz = 1;
       r.boost--;
     } else {
@@ -791,6 +792,8 @@ function step(s: S, inputs: number[], lv: LevelData): void {
     // Survival bonus: ten points for every dart that was out before you.
     s.scores[i] += 10 * outBefore;
     s.fx.push({ x: r.x, y: r.y, c: i, ttl: 18 });
+    // One crash sound however many darts go out together; each of them feels their own.
+    feelFor(s, i, 'die');
   }
   if (out.length) s.sfx.push('boom');
 
@@ -1197,7 +1200,8 @@ function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
     if (i === viewer) g.rect(x, 0, 64, OY - 1, HUD_ME);
     g.text(`P${i + 1}`, x + 3, 2, r.alive ? PLAYER_COLORS[i] : DIM);
     for (let k = 0; k < WINS; k++) g.rect(x + 18 + k * 6, 3, 4, 5, k < s.wins[i] ? PLAYER_COLORS[i] : LINE);
-    g.text('★', x + 51, 2, r.hop > 0 ? '#ffffff' : LINE);
+    // The leap, as the B button shows it: lit while there is one left.
+    g.spr('btnB', x + 50, 1, r.hop > 0 ? undefined : { swap: 'spent' });
     g.rect(x + 3, 11, 54, 3, LINE);
     const w = Math.floor((r.boost * 54) / BOOST_MAX);
     if (w > 0) g.rect(x + 3, 11, w, 3, r.bz ? '#ffffff' : r.boost >= BOOST_MIN ? '#3ad6c6' : '#e43b44');
@@ -1243,6 +1247,7 @@ export const neon: GameDef<S> = {
   tagline: 'Draw the line. Do not cross it.',
   genre: 'Light-trail arena',
   howTo: ['D-PAD steer (no U-turns)', 'A boost while the meter lasts', 'B leap over a trail, once a round', 'Last dart gliding wins the round. First to 5!'],
+  buttons: { a: { does: 'BOOST', icon: 'btnA' }, b: { does: 'LEAP', icon: 'btnB' } },
   minPlayers: 2,
   maxPlayers: 4,
   coop: false,
@@ -1259,8 +1264,11 @@ export const neon: GameDef<S> = {
     p1: { y: PLAYER_COLORS[1], o: '#2e8b3d' },
     p2: { y: PLAYER_COLORS[2], o: '#2f6fd0' },
     p3: { y: PLAYER_COLORS[3], o: '#b0305c' },
+    spent: { w: LINE },
   },
   sprites: {
+    btnA: buttonArt('boost', 'w'),
+    btnB: buttonArt('leap', 'w'),
     dart: DART,
     ring: RING,
     halo: HALO,

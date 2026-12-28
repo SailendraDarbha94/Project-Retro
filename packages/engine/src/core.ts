@@ -1,4 +1,5 @@
-import type { BaseState, GameDef, LevelData } from './types.ts';
+import type { Buzz } from './prefs.ts';
+import type { BaseState, Felt, GameDef, LevelData } from './types.ts';
 
 /** Button bits in a player's input mask. */
 export const BTN = {
@@ -236,6 +237,8 @@ function validateSkin(game: GameDef, skin: unknown): string[] {
 /** Advance a game state by one tick. The only correct way to call `GameDef.step`. */
 export function stepGame<S extends BaseState>(game: GameDef<S>, s: S, inputs: number[], level: LevelData): void {
   s.sfx.length = 0;
+  // A state from before moments had owners (a match under way while the server is updated) gains the list here.
+  (s.felt ??= []).length = 0;
   game.step(s, inputs, level);
   s.t++;
 }
@@ -246,3 +249,54 @@ export const SFX = [
   'coin', 'door', 'step', 'tink', 'blip', 'win', 'lose', 'start', 'tick', 'zap', 'splash', 'engine',
 ] as const;
 export type SfxName = (typeof SFX)[number];
+
+/** The slot in a `felt` entry that stands for the whole room. */
+export const EVERYONE = -1;
+
+/**
+ * Raise a sound that is one player's own: the shot they fired, the hit they took, the crate they grabbed.
+ * Everyone hears it, and that player's phone alone vibrates. With a slot below zero (nobody's) it is only
+ * heard, like a sound pushed onto `sfx` directly.
+ */
+export function sfxFor(s: BaseState, slot: number, name: SfxName): void {
+  s.sfx.push(name);
+  feelFor(s, slot, name);
+}
+
+/** Raise a sound for a moment the whole room shares, such as the base falling: every phone vibrates. */
+export function sfxForAll(s: BaseState, name: SfxName): void {
+  s.sfx.push(name);
+  s.felt.push([EVERYONE, name]);
+}
+
+/**
+ * Let one player feel a moment without adding a sound, for when the sound is already playing or names the
+ * moment badly. `name` picks how it feels: `shoot` and `zap` like the press of a button, `hurt`, `die` and
+ * `bigboom` heavy, `boom` and `bounce` light, `power` like good news. The rest are not felt.
+ */
+export function feelFor(s: BaseState, slot: number, name: SfxName): void {
+  if (Number.isInteger(slot) && slot >= 0) s.felt.push([slot, name]);
+}
+
+/**
+ * How a moment feels to the player it belongs to. `shoot` and `zap` are a button doing its work, also again
+ * and again while it is held, and feel like pressing it.
+ */
+const FEEL: Partial<Record<SfxName, Buzz>> = { shoot: 'press', zap: 'press', hurt: 'heavy', die: 'heavy', bigboom: 'heavy', boom: 'light', bounce: 'light', power: 'good' };
+/** Weakest first. */
+const FEEL_WEIGHT: Buzz[] = ['press', 'light', 'good', 'heavy'];
+
+/**
+ * The one vibration a tick's moments come to for the player in `seat`: the strongest of their own and of
+ * the whole room's. Nothing when the tick held none for them. A watcher (`seat` below zero) has no moments
+ * of their own.
+ */
+export function feltBy(felt: readonly Felt[], seat: number): Buzz | undefined {
+  let best = -1;
+  for (const [slot, name] of felt) {
+    if (slot !== EVERYONE && (slot !== seat || seat < 0)) continue;
+    const kind = FEEL[name as SfxName];
+    if (kind) best = Math.max(best, FEEL_WEIGHT.indexOf(kind));
+  }
+  return best < 0 ? undefined : FEEL_WEIGHT[best];
+}

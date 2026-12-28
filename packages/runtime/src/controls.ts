@@ -7,6 +7,8 @@ import { BTN } from '@retro/engine';
 export class Controls {
   private touch = 0;
   private keys = 0;
+  /** Action buttons the game on screen has no use for. */
+  private off = 0;
   private dpadPointer = -1;
   onFirstInput: (() => void) | null = null;
   /** A finger pressed a button, or slid to a new direction. */
@@ -27,6 +29,18 @@ export class Controls {
     return this.touch | this.keys;
   }
 
+  /**
+   * Switch off the action buttons a game does not use (`bits` of BTN.A and BTN.B): a touch or key on one
+   * does nothing, is not felt and is not sent. Zero switches both back on.
+   */
+  setUnused(bits: number): void {
+    this.off = bits & (BTN.A | BTN.B);
+    this.touch &= ~this.off;
+    this.keys &= ~this.off;
+    if (this.off & BTN.A) this.btnA.classList.remove('down');
+    if (this.off & BTN.B) this.btnB.classList.remove('down');
+  }
+
   private poke(): void {
     if (this.onFirstInput) {
       this.onFirstInput();
@@ -35,8 +49,10 @@ export class Controls {
 
   private bindDpad(): void {
     const el = this.dpad;
+    // The element takes touches in the whole of its part of the screen. Directions are read from the disc drawn in it.
+    const disc = el.querySelector('.disc') ?? el;
     const update = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
+      const r = disc.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2);
       const dy = e.clientY - (r.top + r.height / 2);
       const dead = r.width * 0.12;
@@ -81,6 +97,7 @@ export class Controls {
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.poke();
+      if (this.off & bit) return;
       held.add(e.pointerId);
       try {
         el.setPointerCapture(e.pointerId);
@@ -119,7 +136,7 @@ export class Controls {
       if (!b || typing(e)) return;
       e.preventDefault();
       this.poke();
-      this.keys |= b;
+      this.keys |= b & ~this.off;
     });
     window.addEventListener('keyup', (e) => {
       const b = map[e.code];

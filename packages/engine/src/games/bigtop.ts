@@ -7,7 +7,8 @@
  * Every moving obstacle is a pure function of the clock, so only the riders live
  * in the state and the bot can look ahead with the real physics.
  */
-import { BTN, PLAYER_COLORS, clamp, findTiles, level, mapRows, overlap, pick, px, rndInt, tileRows } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, clamp, feelFor, findTiles, level, mapRows, overlap, pick, px, rndInt, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, LEDGE, SOLID, moveBody, pxOf, type Body } from '../platform.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
@@ -1560,7 +1561,7 @@ function init(o: { level: LevelData; players: number; seed: number }): S {
   const lv = o.level;
   const c = course(lv);
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     name: lv.name,
     run: [],
     scores: new Array(o.players).fill(0),
@@ -1781,6 +1782,7 @@ function stepRunner(c: Course, p: Runner, input: number, tt: number): number {
 const atPodium = (c: Course, p: Runner): boolean =>
   overlap(pxOf(p.x), pxOf(p.y), BW, p.h, c.fx * TS + 2, (c.fy - 2) * TS, 14, 3 * TS);
 
+/** Riders doing the same thing in the same instant make one sound. What a rider feels is raised beside it, for that rider alone. */
 function sound(s: S, name: string): void {
   if (!s.sfx.includes(name)) s.sfx.push(name);
 }
@@ -1810,17 +1812,24 @@ function step(s: S, inputs: number[], lv: LevelData): void {
     if (p.done > 0) continue;
     const ev = stepRunner(c, p, inputs[i] | 0, tt);
     if (ev & EV_JUMP) sound(s, 'jump');
-    if (ev & EV_SPRING) sound(s, 'bounce');
+    if (ev & EV_SPRING) {
+      sound(s, 'bounce');
+      feelFor(s, i, 'bounce');
+    }
     if (ev & EV_LAND) sound(s, 'step');
     if (ev & (EV_HIT | EV_FALL)) {
       sound(s, ev & EV_FALL ? 'splash' : 'hurt');
+      feelFor(s, i, 'hurt');
       p.combo = 0;
       popup(p, POP_OOPS, 0);
       // Every stunt the rider is in the middle of is spoiled.
       const edge = pxOf(ev & EV_FALL ? p.far * FP : p.x) + BW + 8;
       for (let z = p.zone; z < c.zones.length; z++) if (c.zones[z].x0 <= edge && z + 1 > p.spoil) p.spoil = z + 1;
     }
-    if (ev & EV_OUT) sound(s, 'lose');
+    if (ev & EV_OUT) {
+      sound(s, 'lose');
+      feelFor(s, i, 'die');
+    }
     if (p.done !== 0) continue;
 
     // Stars and hearts
@@ -1835,6 +1844,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
         if (c.rows[ty][tx] === 'H') {
           p.hearts = Math.min(HEARTS, p.hearts + 1);
           sound(s, 'power');
+          feelFor(s, i, 'power');
         } else {
           p.stars++;
           s.scores[i] += STAR_PTS;
@@ -2220,6 +2230,7 @@ export const bigtop: GameDef<S> = {
     'B or DOWN duck and slide',
     'Clean stunts in a row multiply your score',
   ],
+  buttons: { a: { does: 'JUMP', icon: 'btnA' }, b: { does: 'DUCK', icon: 'btnB' } },
   minPlayers: 1,
   maxPlayers: 4,
   coop: false,
@@ -2241,6 +2252,8 @@ export const bigtop: GameDef<S> = {
     c2: { V: '#34506a' },
   },
   sprites: {
+    btnA: buttonArt('jump', 'w'),
+    btnB: buttonArt('duck', 'w'),
     runA: RUN_A,
     runB: RUN_B,
     jump: JUMP,

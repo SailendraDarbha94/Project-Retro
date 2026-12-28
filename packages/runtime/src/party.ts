@@ -7,6 +7,7 @@ import {
   GAMES, PARTY_MIN_PLAYERS, PARTY_SIZES, PLACE_POINTS, PLAYER_COLORS, TEAM_BONUS, getGame,
   type C2S, type GameDef, type PartyAward, type PartyRow, type PartyState, type RoomState,
 } from '@retro/engine';
+import { howTo } from './buttons';
 import { h, type Kid } from './dom';
 import { iconCanvas } from './gfx';
 
@@ -162,7 +163,7 @@ function column(v: PartyView): (Node | false)[] {
       ),
     ),
     h('p', null, g.tagline),
-    h('div', { class: 'howto' }, ...g.howTo.map((t) => h('div', null, t))),
+    howTo(g, v.smooth),
     h('h2', null, 'THE GAMES'),
     playlist(v),
     h('h2', null, 'HOW THE POINTS WORK'),

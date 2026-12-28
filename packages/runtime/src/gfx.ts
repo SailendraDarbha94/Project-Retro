@@ -200,3 +200,13 @@ export function artCanvas(rows: string[], palette: Record<string, string>, scale
 export function iconCanvas(game: GameDef, sprite: string, scale: number, smooth: boolean): HTMLCanvasElement {
   return artCanvas(game.sprites[sprite] ?? [], game.palette, scale, smooth);
 }
+
+/**
+ * A drawing stamped in one colour, as on the action buttons: everything it paints becomes `ink`, whatever
+ * colours the game or a level's custom art gave it, so it reads on a button of any colour.
+ */
+export function stampCanvas(rows: string[], ink: string, scale: number, smooth: boolean): HTMLCanvasElement {
+  const palette: Record<string, string> = {};
+  for (const row of rows) for (const ch of row) if (ch !== '.') palette[ch] = ink;
+  return artCanvas(rows, palette, scale, smooth);
+}

@@ -6,7 +6,7 @@ interface AuthState {
   /** undefined while the saved session is being checked. */
   user: Me | null | undefined;
   signIn(username: string, password: string): Promise<void>;
-  register(username: string, password: string, displayName: string): Promise<void>;
+  register(username: string, password: string, displayName: string, email: string): Promise<void>;
   signOut(): void;
   setUser(u: Me): void;
 }
@@ -33,8 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(r.user);
   }, []);
 
-  const register = useCallback(async (username: string, password: string, displayName: string) => {
-    const r = await api<{ token: string; user: Me }>('/auth/register', { body: { username, password, displayName: displayName || undefined } });
+  const register = useCallback(async (username: string, password: string, displayName: string, email: string) => {
+    const r = await api<{ token: string; user: Me }>('/auth/register', { body: { username, password, displayName: displayName || undefined, email: email || undefined } });
     setToken(r.token);
     setUser(r.user);
   }, []);
