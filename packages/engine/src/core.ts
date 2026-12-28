@@ -250,6 +250,15 @@ export const SFX = [
 ] as const;
 export type SfxName = (typeof SFX)[number];
 
+/**
+ * Sounds that last, which the runtime knows how to keep going. A game lists the ones sounding now from
+ * `GameDef.lasting`: `car` an engine whose pitch follows `v`, `wheel` a unicycle, `tank` an engine and
+ * tracks that clatter while `v` is above nothing, `lift` a lift's motor that chimes as `v` falls to 0,
+ * and `tune` one of the game's `tunes`.
+ */
+export const LASTING = ['car', 'wheel', 'tank', 'lift', 'tune'] as const;
+export type LastingName = (typeof LASTING)[number];
+
 /** The slot in a `felt` entry that stands for the whole room. */
 export const EVERYONE = -1;
 

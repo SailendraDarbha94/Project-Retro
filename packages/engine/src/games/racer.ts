@@ -10,7 +10,7 @@
 import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, clamp, feelFor, sfxFor, findTiles, level, mapRows, overlap, px, rnd32, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
-import type { BaseState, GameDef, GameStatus, Gfx, InitOpts, LevelData } from '../types.ts';
+import type { BaseState, GameDef, GameStatus, Gfx, InitOpts, Lasting, LevelData } from '../types.ts';
 
 const ID = 'racer';
 const TS = 16;
@@ -1751,6 +1751,29 @@ function standings(s: S): number[] {
   return order;
 }
 
+/** How far off, in pixels of road, another driver's engine can still be heard. */
+const EARSHOT = 200;
+
+/**
+ * Engines. The driver's own follows their speed: 1 is flat out on the road, grass holds it near 0.4 and
+ * the burner and the boost pads take it past 1. The two nearest other cars are heard more faintly the
+ * further off they are.
+ */
+function lasting(s: S, viewer: number): Lasting[] {
+  if (s.over) return [];
+  const vi = s.cars[viewer] ? viewer : standings(s)[0];
+  const me = s.cars[vi];
+  const out: Lasting[] = [{ k: 'car', id: vi, a: 1, v: me.v / V_ROAD }];
+  const near: [gap: number, seat: number][] = [];
+  for (let i = 0; i < s.cars.length; i++) {
+    const gap = Math.abs(s.cars[i].y - me.y) >> 8;
+    if (i !== vi && gap < EARSHOT) near.push([gap, i]);
+  }
+  near.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [gap, i] of near.slice(0, 2)) out.push({ k: 'car', id: i, a: 0.5 * (1 - gap / EARSHOT), v: s.cars[i].v / V_ROAD });
+  return out;
+}
+
 function status(s: S): GameStatus {
   let winner = -1;
   for (let i = 0; i < s.cars.length; i++) if (s.cars[i].place === 1) winner = i;
@@ -2243,6 +2266,7 @@ export const racer: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
   status,
   bot,
 };

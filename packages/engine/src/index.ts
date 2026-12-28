@@ -22,6 +22,7 @@ export * from './platform.ts';
 export * from './profile.ts';
 export * from './voice.ts';
 export * from './prefs.ts';
+export * from './tunes.ts';
 export * from './invite.ts';
 
 /** Every game on the platform, in catalogue order. */

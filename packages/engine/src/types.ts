@@ -95,6 +95,64 @@ export interface BaseState {
 /** One player's moment in a tick: their slot (or `EVERYONE`) and the sound that names it. */
 export type Felt = [slot: number, name: string];
 
+/**
+ * A sound that lasts: an engine, a wheel, a tune. Where `sfx` names moments, this names what is sounding
+ * right now. It is heard for as long as `GameDef.lasting` keeps listing it and follows the numbers it is
+ * listed with, so an engine's pitch is simply the car's speed. Each phone works the list out for its own
+ * player from the state it draws; nothing here is stored or sent.
+ */
+export interface Lasting {
+  /** Which sound: one of `LASTING` in core.ts. */
+  k: string;
+  /** Tells two of a kind apart from one moment to the next: a car's seat. Left out when there is one. */
+  id?: number;
+  /** For `tune`: which of the game's `tunes` to play. */
+  tune?: string;
+  /** How loud, 0 to 1. */
+  a: number;
+  /** How fast the thing is going as a share of its usual top speed: 0 standing, 1 flat out, more when boosted. */
+  v?: number;
+  /** False while nobody drives it, though it still turns: the unicycle's pedals in mid-air. Left out means true. */
+  on?: boolean;
+}
+
+/** The voices a tune's track can be played in. `bass` and `pan` are built from several plain waves. */
+export type TuneWave = 'square' | 'triangle' | 'pulse25' | 'pulse12' | 'bass' | 'pan' | 'box';
+/** How a note of a track swells and fades: struck and dying away, held, soft-edged, ringing, or a bass's thump. */
+export type TuneEnv = 'pluck' | 'lead' | 'soft' | 'bell' | 'bass';
+
+export interface TuneTrack {
+  wave: TuneWave;
+  env: TuneEnv;
+  /** Loudness of this track, 0 to 1. Keep a whole tune's tracks well under 1 together. */
+  vol: number;
+  /**
+   * The notes, one word for each sixteenth of a bar: a note name (`E5`, `F#4`) starts a note, `-` holds
+   * it, `.` is silence and `|` marks a bar line. A word found in `set` is played as that chord.
+   */
+  notes: string;
+  /** Chords by a name of their own, each written as notes joined by `+`: `{ c: 'E4+G4' }`. */
+  set?: Record<string, string>;
+}
+
+/**
+ * A tune, written as text the way sprites are. It repeats for as long as it is listed, and keeps time by
+ * the match's clock, so every phone in a room is on the same beat.
+ */
+export interface Tune {
+  /** Beats a minute; a beat is four of the words in `notes`. */
+  bpm: number;
+  /** The note names the tune may use, without octaves: `'C D E F G A B'`. `npm test` holds every note to it. */
+  key: string;
+  tracks: TuneTrack[];
+  /** One word for each sixteenth, like `notes`: `k` kick, `s` snare, `h` hat, `t` tick, `.` nothing. */
+  drums?: string;
+  /** Loudness of the drums against the tracks. 1 when left out. */
+  drumVol?: number;
+  /** `ceiling`: heard through a small speaker overhead, thin and boxy. */
+  through?: 'ceiling';
+}
+
 /** What one of the two action buttons does in a game. */
 export interface ButtonInfo {
   /** One word for it, in capitals: FIRE, JUMP, BOMB. */
@@ -161,6 +219,14 @@ export interface GameDef<S extends BaseState = any> {
   step(s: S, inputs: number[], level: LevelData): void;
   /** Draw the state for the player in slot `viewer` (each phone has its own camera). */
   draw(s: S, g: Gfx, viewer: number, level: LevelData): void;
+  /**
+   * The sounds that last, as the player in slot `viewer` hears them at this moment: their engine, the
+   * lift they stand in, the tune that goes with where they are. Like `draw` it only reads the state, and
+   * what it returns never reaches the rules. Leave it out for a game that has none.
+   */
+  lasting?(s: S, viewer: number, level: LevelData): Lasting[];
+  /** The game's tunes by name, for `lasting` to list as `{ k: 'tune', tune: name }`. */
+  tunes?: Record<string, Tune>;
   status(s: S): GameStatus;
   /**
    * The computer player: the button mask slot `slot` would press this tick. It plays the seats a host

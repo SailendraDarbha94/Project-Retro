@@ -49,6 +49,21 @@ Sounds are heard by everyone, but a phone only vibrates for its own player's mom
 moment a sound is by raising it with `sfxFor(state, slot, name)` (or `sfxForAll`, or `feelFor` for a
 moment with no sound of its own) from `packages/engine/src/core.ts` instead of adding to `sfx` itself.
 
+Those are short sounds, played once. A sound that lasts (an engine, a lift's motor, a tune) is not an
+event: a game lists what is sounding right now for one player in `lasting` in its `GameDef`, worked out
+from the state the way `draw` works out the picture, and the play screen keeps a voice running for as
+long as it stays listed. So a car's engine is as high as the car is fast, with no bookkeeping in the
+match. The kinds are `LASTING` in `core.ts`; each is built from oscillators and noise in
+`packages/runtime/src/lasting.ts`, with no sound files. Turbo Lane lists its own engine and the two
+nearest rivals', Big Top Dash the unicycle's wheel, Brick Brigade the tank, and Lift Agent the motor
+of the lift the player is in or on.
+
+A tune is text in the game's file (`tunes` in its `GameDef`): sixteen steps to a bar, a note name to
+start a note, `-` to hold it, `.` for silence. `packages/engine/src/tunes.ts` reads and checks it and
+`packages/runtime/src/tunes.ts` plays it, always from where the match's clock puts it, so every phone in
+a room is on the same beat. Lift Agent's is the first: it plays only inside a lift, through a small
+speaker in the ceiling.
+
 Every game also has a computer player: `bot` in its `GameDef` looks at the game and answers with the
 buttons it would press. It plays the seats a host fills in a room, the other seats of a versus game in
 solo practice, and the demo on the website's landing page.
@@ -211,6 +226,11 @@ screen rotation. The ones the play screen needs are the `Prefs` in
   disc: its half of the controls upright, its bar beside the picture sideways.
 - **Button colours.** A and B each take one of eight colours (`BUTTON_COLORS` in `prefs.ts`), chosen so
   the dark letter and drawing stay readable on all of them. They are kept on the phone, not in the account.
+- **Volumes.** Music, Effects and Voices each have their own. Music is a game's tune; Effects are
+  everything else a game plays. The note button beside a match steps through all of a game's sound,
+  the tune off, and no game sound at all, until the room is left. While someone talks the effects dip
+  and the tune dips further, and a limiter keeps many sounds at once from distorting
+  (`packages/runtime/src/audio.ts`).
 - **Vibration.** Off, Buttons or Everything. Buttons is a tap for every press and for every shot the game
   fires while the button is held. Everything adds the player's own hits, explosions and power-ups, and
   wins and invites. The play screen decides and asks the app (`apps/mobile/src/lib/feel.ts`) for each one.
@@ -466,6 +486,8 @@ that does not exist through.
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation, the generators and that the server playing a seat gives the same match as the game played
 directly, that each game describes the buttons it uses and marks whose moment a sound is, that the
+sounds a game lists as lasting are ones the play screen can make and that listing them changes nothing in
+the match, that every tune is in time and in its key, that the
 controls fit beside each other on phones from 360 to 430 points wide, then party night (the list of games, the points, whole nights played in a room), the voice format,
 who in a room may hear whom, computer players in a room, blocking, reporting,
 a new creator's first level waiting for approval and what an admin can decide about it,
@@ -806,6 +828,10 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
 - Vibration has only been checked as far as the play screen asking the app for it. An iPhone gives none in
   Low Power Mode, and probably none while the talk button is held, because iOS keeps vibration quiet while
   the microphone records. Neither has been tried on a phone.
+- The engines, the wheel, the lift's motor and tune and the three volumes have been measured in a desktop
+  browser (what plays, when, how loud and at what pitch) and never heard, on a phone or anywhere else.
+  Whether they sound right, how they balance on a phone's small speaker and what they cost a battery
+  still need a phone and ears.
 - Invite links have been tried in a desktop browser only: the website's page for a code, what the app does
   with a link, and what a build would declare. That a tapped link opens the installed app has not been tried
   on any phone. It cannot be until the app is built for a hosted site and, on iPhone, signed by a paid
