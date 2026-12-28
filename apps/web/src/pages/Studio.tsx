@@ -75,9 +75,11 @@ export function Studio() {
         {mine.map((l) => (
           <LevelCardView key={l.id} level={l}>
             <Link className="btn small" to={`/studio/level/${l.id}`}>Edit</Link>
-            {l.status === 'published' || l.status === 'pending'
-              ? <button className="btn small ghost" onClick={() => act(() => api(`/levels/${l.id}/unpublish`, { method: 'POST' }), 'Moved back to drafts')}>{l.status === 'pending' ? 'Take back' : 'Unpublish'}</button>
-              : <button className="btn small teal" onClick={() => publish(l)}>{!waits ? 'Publish' : l.status === 'refused' ? 'Send again' : 'Send for approval'}</button>}
+            {l.status === 'published'
+              ? <button className="btn small ghost" onClick={() => act(() => api(`/levels/${l.id}/unpublish`, { method: 'POST' }), 'Moved back to drafts')}>Unpublish</button>
+              : l.status === 'pending'
+                ? <button className="btn small ghost" onClick={() => act(() => api(`/levels/${l.id}/unpublish`, { method: 'POST' }), 'Moved back to drafts')}>Take back</button>
+                : <button className="btn small teal" onClick={() => publish(l)}>{!waits ? 'Publish' : l.status === 'refused' ? 'Send again' : 'Send for approval'}</button>}
             <button className="btn small ghost" onClick={() => window.confirm(`Delete "${l.name}"? This cannot be undone.`) && act(() => api(`/levels/${l.id}`, { method: 'DELETE' }), 'Deleted')}>Delete</button>
           </LevelCardView>
         ))}
