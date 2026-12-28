@@ -57,7 +57,7 @@ test('a new guest plays at once, and is held back only from choosing a name unti
 test('the same goes for everything else other players would see: a text, links, a picture, levels and sprites', async () => {
   const guest = person({ guest: true });
   await refused(call(guest, 'PATCH', '/me', { bio: 'Hello' }));
-  await refused(call(guest, 'PATCH', '/me', { links: [{ label: 'Site', url: 'https://example.com' }] }));
+  await refused(call(guest, 'PATCH', '/me', { links: [{ site: 'github', handle: 'zed' }] }));
   await refused(call(guest, 'PATCH', '/me', { avatar: sprite }));
   // A colour sent along with a name is not saved either: the whole change is refused.
   await refused(call(guest, 'PATCH', '/me', { accent: '#3ec6b8', displayName: 'Zed' }));

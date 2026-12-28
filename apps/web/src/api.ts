@@ -1,5 +1,5 @@
 /** Small client for the Project Retro server API. The session token lives in localStorage. */
-import type { LevelData } from '@retro/engine';
+import type { BannerId, LevelData, LevelOrderId } from '@retro/engine';
 
 const TOKEN_KEY = 'retro.token';
 export const getToken = (): string => localStorage.getItem(TOKEN_KEY) ?? '';
@@ -51,7 +51,10 @@ export interface User {
   displayName: string;
   bio: string;
   accent: string;
-  links: { label: string; url: string }[];
+  /** Their pages on other sites: the site, their name there as it is shown, and the address the server built from the two. */
+  links: { site: string; name: string; handle: string; text: string; url: string }[];
+  banner: BannerId;
+  levelOrder: LevelOrderId;
   isCreator: boolean;
   tipsEnabled: boolean;
   avatarUrl: string;
@@ -61,6 +64,8 @@ export interface User {
 export interface Me extends User {
   isGuest: boolean;
   isAdmin: boolean;
+  /** The level kept first on their page, or 0. */
+  pinnedLevel: number;
   avatar: PixelSprite | null;
   paypalEmail: string;
 }
@@ -72,6 +77,8 @@ export interface LevelCard {
   name: string;
   status: 'draft' | 'published' | 'removed';
   featured: boolean;
+  /** Only on a creator's own page: true for the level they keep first. */
+  pinned?: boolean;
   plays: number;
   likes: number;
   creator: string;

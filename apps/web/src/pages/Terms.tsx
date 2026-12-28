@@ -28,6 +28,7 @@ export function Terms() {
       <h2>Names, pictures and profiles</h2>
       <ul>
         <li>Other players see your username, display name, picture, the text about yourself and your links. Keep insults, slurs, sexual content and threats out of them, and do not pretend to be someone else.</li>
+        <li>The links on your page go to a fixed list of sites. Link only to pages that are your own.</li>
         <li>An automatic filter refuses names and other short texts that contain offensive words. It does not catch everything, so getting a name past it does not make that name acceptable.</li>
       </ul>
 

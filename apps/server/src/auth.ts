@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import { MAX_LINKS, SOCIAL_SITES, isBanner, isLevelOrder, readHandle, socialSite, type ProfileLink } from '@retro/engine';
 import { now, one, run } from './db.ts';
 import { paypalEnabled } from './paypal.ts';
 import { HttpError } from './util.ts';
@@ -22,6 +23,10 @@ export interface UserRow {
   paypal_email: string;
   /** When this profile agreed to the terms, or 0. */
   terms_at: number;
+  /** The pattern of the band across the creator's page, the order of their levels there, and the level kept first, or 0. */
+  banner: string;
+  level_order: string;
+  pinned_level: number;
 }
 
 function tokenOf(req: Request): string {
@@ -71,13 +76,43 @@ export function roomPlayer(token: string): { id: string; name: string; canTalk: 
   return u && { id: u.id, name: u.display_name, canTalk: agreedToTerms(u) };
 }
 
-function safeLinks(json: string): { label: string; url: string }[] {
+/**
+ * The links on a profile, as they are stored: a site from the fixed list and the person's name there.
+ * A link from before that list was a label and any address. It is kept when the address is a profile on one
+ * of the sites, and dropped otherwise.
+ */
+export function profileLinks(json: string): ProfileLink[] {
+  let saved: unknown;
   try {
-    const v = JSON.parse(json);
-    return Array.isArray(v) ? v : [];
+    saved = JSON.parse(json);
   } catch {
     return [];
   }
+  if (!Array.isArray(saved)) return [];
+  const links: ProfileLink[] = [];
+  for (const l of saved) {
+    const site = socialSite(l?.site);
+    if (site) {
+      const handle = readHandle(site, String(l.handle ?? ''));
+      if (handle) links.push({ site: site.id, handle });
+    } else if (typeof l?.url === 'string' && l.url.includes('/')) {
+      for (const s of SOCIAL_SITES) {
+        const handle = readHandle(s, l.url);
+        if (!handle) continue;
+        links.push({ site: s.id, handle });
+        break;
+      }
+    }
+  }
+  return links.slice(0, MAX_LINKS);
+}
+
+/** The same links as a page shows them: the site's name, the person's name there, and the address the two make. */
+function shownLinks(json: string) {
+  return profileLinks(json).map(({ site, handle }) => {
+    const s = socialSite(site)!;
+    return { site, name: s.name, handle, text: s.show(handle), url: s.url(handle) };
+  });
 }
 
 /** What anyone may see about a user. */
@@ -88,7 +123,9 @@ export function publicUser(u: UserRow) {
     displayName: u.display_name,
     bio: u.bio,
     accent: u.accent,
-    links: safeLinks(u.links),
+    links: shownLinks(u.links),
+    banner: isBanner(u.banner) ? u.banner : 'plain',
+    levelOrder: isLevelOrder(u.level_order) ? u.level_order : 'popular',
     isCreator: !!u.is_creator,
     /** True when supporters can tip this creator. */
     tipsEnabled: paypalEnabled() && !!u.paypal_email && !u.is_guest,
@@ -105,5 +142,5 @@ export function privateUser(u: UserRow) {
   } catch {
     avatar = null;
   }
-  return { ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, agreedToTerms: agreedToTerms(u), avatar, paypalEmail: u.paypal_email };
+  return { ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, agreedToTerms: agreedToTerms(u), avatar, paypalEmail: u.paypal_email, pinnedLevel: u.pinned_level };
 }

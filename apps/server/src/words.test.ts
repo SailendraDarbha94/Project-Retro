@@ -78,24 +78,24 @@ test('a guest cannot save an account under an offensive username', async () => {
   await ok(guest, 'POST', '/auth/claim', { username: 'big_clock', password: PASSWORD });
 });
 
-test('a profile refuses an offensive name, bio or link label, and keeps what was there', async () => {
+test('a profile refuses an offensive name, bio or name on another site, and keeps what was there', async () => {
   const me = person();
   const before = one<{ display_name: string }>('SELECT display_name FROM users WHERE id = ?', me.id)!.display_name;
   await refused(call(me, 'PATCH', '/me', { displayName: 'b1tch' }), 'name');
   await refused(call(me, 'PATCH', '/me', { bio: 'I make levels. Fuck you all.' }), 'bio');
-  await refused(call(me, 'PATCH', '/me', { links: [{ label: 'my porn', url: 'https://example.com' }] }), 'link label');
+  await refused(call(me, 'PATCH', '/me', { links: [{ site: 'x', handle: 'my_porn' }] }), 'X name');
   // One bad field stops the whole save.
   await refused(call(me, 'PATCH', '/me', { bio: 'Hello', displayName: 'Nazi' }), 'name');
   assert.deepEqual({ ...one<object>('SELECT display_name, bio, links FROM users WHERE id = ?', me.id) }, { display_name: before, bio: '', links: '[]' });
-  const u = (await ok(me, 'PATCH', '/me', { displayName: 'Ishita', bio: 'I make cockpit levels.', links: [{ label: 'My site', url: 'https://example.com' }] })).user;
-  assert.deepEqual([u.displayName, u.bio, u.links[0].label], ['Ishita', 'I make cockpit levels.', 'My site']);
+  const u = (await ok(me, 'PATCH', '/me', { displayName: 'Ishita', bio: 'I make cockpit levels.', links: [{ site: 'github', handle: 'ishita-makes' }] })).user;
+  assert.deepEqual([u.displayName, u.bio, u.links[0].text], ['Ishita', 'I make cockpit levels.', 'ishita-makes']);
 });
 
 test('a name from before the filter does not block saving something else, but cannot be typed again', async () => {
   const me = person();
-  run("UPDATE users SET display_name = 'Shithead', bio = 'old shit', links = ? WHERE id = ?", JSON.stringify([{ label: 'porn', url: 'https://example.com' }]), me.id);
+  run("UPDATE users SET display_name = 'Shithead', bio = 'old shit', links = ? WHERE id = ?", JSON.stringify([{ site: 'x', handle: 'porn' }]), me.id);
   // The website sends every field back when one changes.
-  const same = { displayName: 'Shithead', bio: 'old shit', links: [{ label: 'porn', url: 'https://example.com' }] };
+  const same = { displayName: 'Shithead', bio: 'old shit', links: [{ site: 'x', handle: 'porn' }] };
   assert.equal((await ok(me, 'PATCH', '/me', { ...same, accent: '#3ec6b8' })).user.accent, '#3ec6b8');
   await refused(call(me, 'PATCH', '/me', { ...same, bio: 'new shit' }), 'bio');
   await ok(me, 'PATCH', '/me', { displayName: 'Sam' });

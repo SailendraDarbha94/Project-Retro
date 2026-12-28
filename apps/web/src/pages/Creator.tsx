@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, errText, type LevelCard, type User } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
+import { Banner } from '../ui/banner.tsx';
 
 interface Page { user: User; blocked: boolean; levels: LevelCard[]; assets: { id: number; name: string; imageUrl: string }[]; stats: { levels: number; plays: number; likes: number } }
 interface TipConfig { enabled: boolean; currency: string; sandbox: boolean; minCents: number; maxCents: number; presets: number[] }
@@ -114,7 +115,7 @@ export function Creator() {
 
   return (
     <>
-      <div className="profile-band" style={{ background: user.accent }} />
+      <Banner kind={user.banner} color={user.accent} />
       <div className="wrap">
         <div className="profile-head">
           <img className="avatar" src={user.avatarUrl} alt="" />
@@ -122,7 +123,12 @@ export function Creator() {
             <h1 style={{ color: user.accent, fontSize: 30 }}>{user.displayName}</h1>
             <div className="dim small">@{user.username}{user.isCreator ? ' · creator' : ''} · joined {new Date(user.joinedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</div>
             {user.bio && <p style={{ margin: '10px 0 0', maxWidth: '60ch' }}>{user.bio}</p>}
-            {user.links.length > 0 && <div className="row" style={{ marginTop: 10 }}>{user.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer noopener nofollow" className="tag">{l.label}</a>)}</div>}
+            {/* Only the creator's own pages on the listed sites. Ways to pay a creator belong with Send a tip, in the column beside this one. */}
+            {user.links.length > 0 && (
+              <ul className="social-links" aria-label={`${user.displayName} on other sites`}>
+                {user.links.map((l) => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener nofollow"><b>{l.name}</b> {l.text}</a></li>)}
+              </ul>
+            )}
           </div>
           <div className="stack" style={{ alignItems: 'flex-end' }}>
             {own ? <Link className="btn ghost" to="/studio/profile">Edit profile</Link>

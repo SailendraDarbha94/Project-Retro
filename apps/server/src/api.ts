@@ -1,9 +1,9 @@
 /** REST API: accounts, social, catalogue, levels, leaderboards, assets and admin. */
 import { Router, type Request } from 'express';
-import { GAMES, gameInfo, getGame, validateLevel, type GameDef, type LevelData } from '@retro/engine';
+import { GAMES, MAX_LINKS, gameInfo, getGame, isBanner, isLevelOrder, readHandle, socialSite, validateLevel, type GameDef, type LevelData, type LevelOrderId, type ProfileLink } from '@retro/engine';
 import { aiConfigured, aiLevel, aiSprite } from './ai.ts';
 import { readAppLinks } from './app-links.ts';
-import { admin, agreedToTerms, auth, maybeAuth, privateUser, publicUser, sessionToken, type UserRow } from './auth.ts';
+import { admin, agreedToTerms, auth, maybeAuth, privateUser, profileLinks, publicUser, sessionToken, type UserRow } from './auth.ts';
 import { all, now, one, run, tx } from './db.ts';
 import { env } from './env.ts';
 import { amountText, captureOrder, createOrder, paypalEnabled } from './paypal.ts';
@@ -145,16 +145,36 @@ api.patch('/me', wrap((req, res) => {
     run('UPDATE users SET accent = ? WHERE id = ?', b.accent.toLowerCase(), me.id);
   }
   if (b.links !== undefined) {
-    if (!Array.isArray(b.links) || b.links.length > 6) throw bad('Up to six links');
-    const had = new Set((JSON.parse(me.links || '[]') as { label: string }[]).map((l) => l.label));
-    const links = b.links.map((l: any) => {
-      const label = str(l?.label, 'Link label', 30);
-      if (!had.has(label)) clean(label, 'link label');
-      const url = str(l?.url, 'Link URL', 200);
-      if (!/^https?:\/\//i.test(url)) throw bad('Links must start with http:// or https://');
-      return { label, url };
-    });
-    run('UPDATE users SET links = ? WHERE id = ?', JSON.stringify(links), me.id);
+    if (!Array.isArray(b.links) || b.links.length > MAX_LINKS) throw bad(`Up to ${MAX_LINKS} links`);
+    const key = (l: ProfileLink) => `${l.site} ${l.handle.toLowerCase()}`;
+    const had = new Set(profileLinks(me.links).map(key));
+    const links = new Map<string, ProfileLink>();
+    for (const l of b.links) {
+      // A link is a site from the list and the person's name there. The address is never taken from the client.
+      const site = socialSite(l?.site);
+      if (!site) throw bad('Pick a site from the list for each link');
+      const handle = readHandle(site, str(l?.handle, `Your name on ${site.name}`, 300));
+      if (!handle) throw bad(`That does not look like a name on ${site.name}. Type only your name there, like ${site.example}.`);
+      const link = { site: site.id, handle };
+      if (!had.has(key(link))) clean(handle, `${site.name} name`);
+      links.set(key(link), link);
+    }
+    run('UPDATE users SET links = ? WHERE id = ?', JSON.stringify([...links.values()]), me.id);
+  }
+  if (b.banner !== undefined) {
+    if (!isBanner(b.banner)) throw bad('Pick a banner from the list');
+    run('UPDATE users SET banner = ? WHERE id = ?', b.banner, me.id);
+  }
+  if (b.levelOrder !== undefined) {
+    if (!isLevelOrder(b.levelOrder)) throw bad('Pick an order from the list');
+    run('UPDATE users SET level_order = ? WHERE id = ?', b.levelOrder, me.id);
+  }
+  if (b.pinnedLevel !== undefined) {
+    // 0 or null takes the pin off.
+    const id = b.pinnedLevel === null ? 0 : Number(b.pinnedLevel);
+    if (!Number.isInteger(id) || id < 0) throw bad('Pick one of your levels to pin');
+    if (id && !one("SELECT 1 FROM levels WHERE id = ? AND creator_id = ? AND status = 'published'", id, me.id)) throw bad('Only one of your own published levels can be pinned.');
+    run('UPDATE users SET pinned_level = ? WHERE id = ?', id, me.id);
   }
   if (b.paypalEmail !== undefined) {
     const email = String(b.paypalEmail ?? '').trim();
@@ -748,15 +768,23 @@ api.get('/users/:username', wrap((req, res) => {
   const me = maybeAuth(req);
   const u = one<UserRow>('SELECT * FROM users WHERE username = ?', req.params.username);
   if (!u || u.banned) throw new HttpError(404, 'Creator not found.');
-  const levels = all<LevelRow>(`${LEVEL_SELECT} WHERE l.creator_id = ? AND l.status = 'published' ORDER BY l.featured DESC, l.plays DESC, l.created_at DESC LIMIT 60`, u.id);
-  const totals = one<{ plays: number; likes: number }>("SELECT COALESCE(SUM(plays), 0) AS plays, COALESCE(SUM(likes), 0) AS likes FROM levels WHERE creator_id = ? AND status = 'published'", u.id)!;
+  // The level they pinned comes first, then the rest in the order they chose for their page.
+  const orders: Record<LevelOrderId, string> = {
+    popular: 'l.featured DESC, l.plays DESC, l.created_at DESC',
+    new: 'l.created_at DESC, l.id DESC',
+    name: 'l.name COLLATE NOCASE, l.id',
+  };
+  const order = orders[isLevelOrder(u.level_order) ? u.level_order : 'popular'];
+  const levels = all<LevelRow>(`${LEVEL_SELECT} WHERE l.creator_id = ? AND l.status = 'published' ORDER BY l.id = ? DESC, ${order} LIMIT 60`, u.id, u.pinned_level);
+  const totals = one<{ n: number; plays: number; likes: number }>("SELECT COUNT(*) AS n, COALESCE(SUM(plays), 0) AS plays, COALESCE(SUM(likes), 0) AS likes FROM levels WHERE creator_id = ? AND status = 'published'", u.id)!;
   const assets = all<{ id: number; name: string }>('SELECT id, name FROM assets WHERE creator_id = ? AND is_public = 1 ORDER BY created_at DESC LIMIT 40', u.id);
   res.json({
     user: publicUser(u),
     blocked: !!me && hasBlocked(me.id, u.id),
-    levels: levels.map(levelCard),
+    // A pin only shows while the level is still theirs and published, because only those are listed here.
+    levels: levels.map((l) => ({ ...levelCard(l), pinned: l.id === u.pinned_level })),
     assets: assets.map((a) => ({ ...a, imageUrl: `/api/assets/${a.id}/image.png` })),
-    stats: { levels: levels.length, plays: totals.plays, likes: totals.likes },
+    stats: { levels: totals.n, plays: totals.plays, likes: totals.likes },
   });
 }));
 

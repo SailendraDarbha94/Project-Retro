@@ -25,7 +25,7 @@ export function Privacy() {
       <h3>Your profile</h3>
       <ul>
         <li>Your username, and your password in a scrambled form that cannot be turned back into the password. These sign you in.</li>
-        <li>Your display name and colour and, if you add them, a picture you drew, a short text about yourself and up to six links. These are what other players see of you.</li>
+        <li>Your display name and colour and, if you add them, a picture you drew, a short text about yourself and up to six links to your pages on other sites, each kept as the site and your name there. Also how you set up your page: its banner, the order of your levels and a pinned level. These are what other players see of you.</li>
         <li>When the profile was made and when you were last active. The second is how friends can tell that you are online.</li>
         <li>Whether the profile is a guest, a creator or an admin, and whether it is suspended.</li>
         <li>When you agreed to the <Link to="/terms">terms</Link>.</li>

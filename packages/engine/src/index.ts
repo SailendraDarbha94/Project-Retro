@@ -17,6 +17,7 @@ export * from './net.ts';
 export * from './protocol.ts';
 export * from './party.ts';
 export * from './platform.ts';
+export * from './profile.ts';
 export * from './voice.ts';
 export * from './prefs.ts';
 export * from './invite.ts';
