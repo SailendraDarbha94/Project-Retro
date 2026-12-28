@@ -133,7 +133,7 @@
   #who div { background: var(--bg); border: 2px solid; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
   #who div::before { content: "))) "; letter-spacing: -.1em; }
 
-  /* Match, upright: bar, picture, controls from top to bottom. --pad and --side are set by fit(). */
+  /* Match, upright: bar, picture, controls from top to bottom. --dpad, --pad (A and B), their columns and --side are set by fit(). */
   #topbar { flex: 0 0 36px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; color: var(--dim); }
   #topbar button { box-shadow: none; padding: 4px; min-width: 40px; min-height: 30px; }
   #topbar #hud-room { flex: 0 1 auto; min-width: 0; margin: 0 auto; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 4px 10px; font-size: 11px; color: var(--dim); overflow: hidden; }
@@ -141,14 +141,17 @@
   #hud-room i { font-style: normal; white-space: pre; }
   #stage { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; background: #000; position: relative; }
   #cv { image-rendering: pixelated; image-rendering: crisp-edges; display: block; background: #000; }
+  /* The two columns share the width in proportion to what stands in them, so neither control is crowded. */
   #pad { flex: 1; position: relative; min-height: 0; touch-action: none; display: grid; align-items: center; justify-items: center;
-    grid-template: "d ab" 1fr "t t" auto / 1fr 1fr; }
-  .lefty #pad { grid-template-areas: "ab d" "t t"; }
-  #dpad { grid-area: d; position: relative; width: var(--pad); height: var(--pad); border-radius: 50%; touch-action: none;
+    grid-template: "d ab" 1fr "t t" auto / minmax(0, var(--col-d, 1fr)) minmax(0, var(--col-ab, 1fr)); }
+  .lefty #pad { grid-template: "ab d" 1fr "t t" auto / minmax(0, var(--col-ab, 1fr)) minmax(0, var(--col-d, 1fr)); }
+  /* The d-pad answers to a thumb anywhere in its part of the screen, not only on the disc drawn in the middle of it. */
+  #dpad { grid-area: d; align-self: stretch; justify-self: stretch; display: grid; place-items: center; touch-action: none; }
+  #dpad .disc { position: relative; width: var(--dpad); height: var(--dpad); border-radius: 50%; pointer-events: none;
     background: radial-gradient(circle at 50% 50%, #23263a 0 30%, #171926 31% 100%); border: 2px solid var(--line); }
-  #dpad::before, #dpad::after { content: ""; position: absolute; background: #3a3e5c; border-radius: 6px; }
-  #dpad::before { left: 50%; top: 12%; width: 30%; height: 76%; margin-left: -15%; }
-  #dpad::after { top: 50%; left: 12%; height: 30%; width: 76%; margin-top: -15%; }
+  #dpad .disc::before, #dpad .disc::after { content: ""; position: absolute; background: #3a3e5c; border-radius: 6px; }
+  #dpad .disc::before { left: 50%; top: 12%; width: 30%; height: 76%; margin-left: -15%; }
+  #dpad .disc::after { top: 50%; left: 12%; height: 30%; width: 76%; margin-top: -15%; }
   #ab { grid-area: ab; position: relative; width: var(--pad); height: calc(var(--pad) * .72); touch-action: none; }
   .ab { position: absolute; width: 48%; aspect-ratio: 1; border-radius: 50%; border: 2px solid #000; font-size: 20px; font-weight: 800;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; line-height: 1;
@@ -186,12 +189,14 @@
   .sides #stage { width: 100%; }
   .sides #who { top: 16vh; }
   .sides #overlay { left: var(--side); right: var(--side); }
-  .sides #pad { position: absolute; inset: 0; z-index: 3; pointer-events: none; padding: 0 0 10px; align-items: end;
+  .sides #pad { position: absolute; inset: 0; z-index: 3; pointer-events: none; align-items: end;
     grid-template: "t . ." 1fr "d . ab" auto / var(--side) 1fr var(--side); }
   .sides.lefty #pad { grid-template-areas: ". . t" "ab . d"; }
   .sides #dpad, .sides #ab, .sides .talk { pointer-events: auto; }
-  .sides #ab { margin-bottom: calc(var(--pad) * .12); }
-  .sides #talkbar { padding: 0 4px 28px; max-width: 100%; }
+  /* The d-pad's part of the screen is its whole bar, from a little above the disc down to the screen's edge. */
+  .sides #dpad { padding: 12px 0 10px; }
+  .sides #ab { margin-bottom: calc(var(--pad) * .12 + 10px); }
+  .sides #talkbar { padding: 0 4px 16px; max-width: 100%; }
   .sides #talkbar .talk { min-width: 0; font-size: 11px; padding: 8px 10px; letter-spacing: .02em; }
 
   /* With a mouse and keyboard there is nothing to touch. */
@@ -230,8 +235,8 @@
   .smooth #cv { image-rendering: auto; }
   .smooth .slot .more .line { stroke-width: 3.2; }
   svg.line { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-  .smooth #dpad { border-width: 1px; background: radial-gradient(circle at 50% 38%, #2c3150, #171a2c 75%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 6px 18px rgba(0, 0, 0, .45); }
-  .smooth #dpad::before, .smooth #dpad::after { background: #444a72; border-radius: 12px; }
+  .smooth #dpad .disc { border-width: 1px; background: radial-gradient(circle at 50% 38%, #2c3150, #171a2c 75%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 6px 18px rgba(0, 0, 0, .45); }
+  .smooth #dpad .disc::before, .smooth #dpad .disc::after { background: #444a72; border-radius: 12px; }
   .smooth .ab { border: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .35); }
   .smooth .ab.down { transform: scale(.94); }
   .smooth .ab.unused { box-shadow: none; }
@@ -267,7 +272,7 @@
     </div>
     <div id="pad">
       <div id="who"></div>
-      <div id="dpad"></div>
+      <div id="dpad"><div class="disc"></div></div>
       <div id="ab">
         <div id="btn-b" class="ab" role="button" aria-label="B">B</div>
         <div id="btn-a" class="ab" role="button" aria-label="A">A</div>

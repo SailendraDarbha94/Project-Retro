@@ -4,8 +4,8 @@
  * in a browser for testing, and embedded in the level editor for test play.
  */
 import {
-  BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
-  cleanPrefs, feltBy, getGame, validateLevel,
+  AB_SIZE, BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
+  cleanPrefs, feltBy, fitTouch, getGame, validateLevel,
   type Buzz, type C2S, type Felt, type GameDef, type LevelData, type LevelPick, type LevelSkin, type Prefs, type RoomPlayer, type RoomState, type S2C,
 } from '@retro/engine';
 import { Audio } from './audio';
@@ -532,8 +532,6 @@ function copyCode(code: string): void {
 
 // ---------------------------------------------------------------- match
 
-const PAD_SIZE = { s: 128, m: 152, l: 182 };
-
 /**
  * Lay out the match screen. Upright, the controls sit below the picture. On its side, a phone shows the
  * picture at full height with the controls in the free space left and right of it. With a mouse
@@ -551,27 +549,23 @@ function fit(): void {
   body.classList.toggle('mouse', fine);
   if (!game || screen !== 'game') return;
 
-  const want = PAD_SIZE[prefs.pad];
-  let pad = want;
-  let availW = w;
-  let availH = h - (sides ? 0 : 36);
-  if (sides) {
-    // Keep room for a usable d-pad on each side, even if that costs a little picture on squarer screens.
-    availW = w - 2 * (Math.min(want, 132) + 12);
-  } else if (!fine) {
-    const talk = $('talkbar').classList.contains('hidden') ? 0 : 76;
-    availH -= Math.max(pad + 24 + talk, Math.round(h * 0.34));
-  } else availH -= wide ? 0 : 70;
-  const scale = Math.max(0.5, Math.min(availW / game.view.w, availH / game.view.h));
-  const cw = Math.floor(game.view.w * scale);
-  canvas.style.width = `${cw}px`;
-  canvas.style.height = `${Math.floor(game.view.h * scale)}px`;
-  const side = Math.floor((w - cw) / 2);
-  if (sides) pad = Math.min(want, side - 12);
-  else pad = Math.min(want, Math.floor(w / 2) - 16);
-  body.style.setProperty('--pad', `${pad}px`);
-  body.style.setProperty('--side', `${side}px`);
-  renderButtons(pad);
+  if (fine) {
+    // No touch controls: the picture takes what the bar above it and the key hints below leave.
+    const scale = Math.max(0.5, Math.min(w / game.view.w, (h - 36 - (wide ? 0 : 70)) / game.view.h));
+    canvas.style.width = `${Math.floor(game.view.w * scale)}px`;
+    canvas.style.height = `${Math.floor(game.view.h * scale)}px`;
+    renderButtons(AB_SIZE[prefs.pad]);
+    return;
+  }
+  const f = fitTouch({ w, h, view: game.view, dpad: prefs.dpad, pad: prefs.pad, sides, talk: !$('talkbar').classList.contains('hidden') });
+  canvas.style.width = `${f.cw}px`;
+  canvas.style.height = `${f.ch}px`;
+  body.style.setProperty('--dpad', `${f.dpad}px`);
+  body.style.setProperty('--pad', `${f.ab}px`);
+  body.style.setProperty('--col-d', `${f.dpad}fr`);
+  body.style.setProperty('--col-ab', `${f.ab}fr`);
+  body.style.setProperty('--side', `${f.side}px`);
+  renderButtons(f.ab);
 }
 window.addEventListener('resize', fit);
 
@@ -580,7 +574,7 @@ let buttonsFor = '';
 
 /**
  * Put on A and B what they do in the game on screen: the game's own drawing under the letter. A button
- * the game has no use for is dimmed and switched off. `pad` is the width the controls were given.
+ * the game has no use for is dimmed and switched off. `pad` is the width the two buttons were given together.
  */
 function renderButtons(pad: number): void {
   const g = game;

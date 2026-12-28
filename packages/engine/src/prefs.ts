@@ -13,7 +13,9 @@ export interface Prefs {
   /** Hold the talk button while speaking, or tap once to start and again to stop. */
   talk: 'hold' | 'tap';
   haptics: 'off' | 'buttons' | 'full';
-  /** Size of the on-screen controls. */
+  /** Size of the on-screen d-pad. */
+  dpad: 's' | 'm' | 'l';
+  /** Size of the on-screen A and B buttons. */
   pad: 's' | 'm' | 'l';
   /** Swap sides: A and B on the left, d-pad on the right. */
   lefty: boolean;
@@ -45,14 +47,15 @@ export type ButtonColor = keyof typeof BUTTON_COLORS;
 export const BUTTON_COLOR_NAMES = Object.keys(BUTTON_COLORS) as ButtonColor[];
 
 export const DEFAULT_PREFS: Prefs = {
-  look: 'pixel', sound: 1, voice: 1, voiceOn: true, hear: true, talk: 'hold', haptics: 'full', pad: 'm', lefty: false,
+  look: 'pixel', sound: 1, voice: 1, voiceOn: true, hear: true, talk: 'hold', haptics: 'full', dpad: 'm', pad: 'm', lefty: false,
   btnA: 'red', btnB: 'gold',
 };
 
-const ONE_OF: { [K in 'look' | 'talk' | 'haptics' | 'pad' | 'btnA' | 'btnB']: readonly Prefs[K][] } = {
+const ONE_OF: { [K in 'look' | 'talk' | 'haptics' | 'dpad' | 'pad' | 'btnA' | 'btnB']: readonly Prefs[K][] } = {
   look: ['pixel', 'smooth'],
   talk: ['hold', 'tap'],
   haptics: ['off', 'buttons', 'full'],
+  dpad: ['s', 'm', 'l'],
   pad: ['s', 'm', 'l'],
   btnA: BUTTON_COLOR_NAMES,
   btnB: BUTTON_COLOR_NAMES,
@@ -66,7 +69,7 @@ export function cleanPrefs(raw: unknown): Prefs {
   const flag = (k: 'voiceOn' | 'hear' | 'lefty') => (typeof r[k] === 'boolean' ? (r[k] as boolean) : DEFAULT_PREFS[k]);
   return {
     look: pick('look'), sound: level('sound'), voice: level('voice'), voiceOn: flag('voiceOn'), hear: flag('hear'),
-    talk: pick('talk'), haptics: pick('haptics'), pad: pick('pad'), lefty: flag('lefty'),
+    talk: pick('talk'), haptics: pick('haptics'), dpad: pick('dpad'), pad: pick('pad'), lefty: flag('lefty'),
     btnA: pick('btnA'), btnB: pick('btnB'),
   };
 }

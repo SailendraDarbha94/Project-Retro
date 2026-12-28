@@ -49,8 +49,10 @@ export class Controls {
 
   private bindDpad(): void {
     const el = this.dpad;
+    // The element takes touches in the whole of its part of the screen. Directions are read from the disc drawn in it.
+    const disc = el.querySelector('.disc') ?? el;
     const update = (e: PointerEvent) => {
-      const r = el.getBoundingClientRect();
+      const r = disc.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2);
       const dy = e.clientY - (r.top + r.height / 2);
       const dead = r.width * 0.12;
