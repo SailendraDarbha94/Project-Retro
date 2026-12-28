@@ -5,7 +5,8 @@
  */
 import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, chance, feelFor, sfxFor, sfxForAll, findTiles, flood, level, mapRows, overlap, px, rndInt } from '../core.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'boom';
 const TS = 16;
@@ -1558,6 +1559,43 @@ function draw(s: S, g: Gfx, viewer: number): void {
   }
 }
 
+/** A march for wind-up tin robots, played by a music box. F major. In sudden death it is wound up tighter. */
+const MARCH_TUNE: Tune = {
+  bpm: 132,
+  key: 'F G A A# C D E',
+  tracks: [
+    {
+      wave: 'box', env: 'bell', vol: 0.15,
+      notes: `
+        C5 - - C5 F5 - - - A5 - - A5 C6 - - - |
+        A5 - F5 - C5 - F5 - A5 - - - . . . . |
+        D5 - - D5 F5 - - - A#5 - - A#5 D6 - - - |
+        C6 - A#5 - G5 - E5 - C5 - - - . . . . |
+        C5 - - C5 F5 - - - A5 - - A5 C6 - - - |
+        D6 - C6 - A5 - F5 - D5 - - - . . . . |
+        G5 - A#5 - D6 - A#5 - G5 - E5 - C5 - E5 - |
+        F5 - - - C5 - - - F5 - - - . . . .`,
+    },
+    {
+      wave: 'square', env: 'pluck', vol: 0.03,
+      set: { f: 'A4+C5', b: 'A#4+D5', c: 'A#4+E5', d: 'A4+D5', g: 'G4+A#4' },
+      notes: [riff('. . . . 1 - . . . . . . 1 - . .', 'f', 'f', 'b', 'c', 'f', 'd'), '. . . . g - . . . . . . c - . .', riff('. . . . 1 - . . . . . . 1 - . .', 'f')].join(' | '),
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.17,
+      notes: [riff('1 - . . . . . . 2 - . . . . . .', 'F2 C3', 'F2 C3', 'A#2 F2', 'C3 G2', 'F2 C3', 'D3 A2', 'G2 C3'), 'F2 - . . . . . . C3 - . . F2 - . .'].join(' | '),
+    },
+  ],
+  drums: [
+    ...new Array(3).fill('k . t . s . t . k . t . s . t .'), 'k . t . s . t . k . t . s . s s',
+    ...new Array(3).fill('k . t . s . t . k . t . s . t .'), 'k . t . s . t . s . s s s . . .',
+  ].join(' | '),
+  drumVol: 0.8,
+};
+
+/** Music only: the march, and the same march faster once the slabs start to fall. */
+const lasting = (s: S): Lasting[] => (s.over ? [] : [{ k: 'tune', tune: s.rt >= SD_START ? 'sudden' : 'march', a: 1 }]);
+
 export const boom: GameDef<S> = {
   id: ID,
   name: 'Boom Room',
@@ -1642,6 +1680,8 @@ export const boom: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
+  tunes: { march: MARCH_TUNE, sudden: { ...MARCH_TUNE, bpm: 160 } },
   status: (s) => ({
     over: s.over > 0 && s.overT <= 0,
     won: s.over > 0 && s.win >= 0,

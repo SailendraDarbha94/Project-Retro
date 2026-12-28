@@ -7,7 +7,8 @@ import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, clamp, feelFor, sfxFor, findTiles, level, overlap, pick, pressed, px, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, LEDGE, SOLID, moveBody, pxOf, type Body, type TileKind } from '../platform.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'island';
 const TS = 16;
@@ -1957,6 +1958,40 @@ function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
   }
 }
 
+/** Steel pans in the sun. C major, with the lilt on the off-beats. */
+const ISLAND_TUNE: Tune = {
+  bpm: 126,
+  key: 'C D E F G A B',
+  tracks: [
+    {
+      wave: 'pan', env: 'bell', vol: 0.17,
+      notes: `
+        E5 . G5 . . E5 . G5 A5 - G5 . E5 - . . |
+        D5 . E5 . . D5 . C5 . . C5 - . . . . |
+        F5 . A5 . . F5 . A5 C6 - A5 . F5 - . . |
+        G5 . B5 . . G5 . D5 . . G5 - . . . . |
+        E5 . G5 . . E5 . G5 C6 - B5 . G5 - . . |
+        A5 . G5 . . E5 . C5 . . E5 - . . . . |
+        F5 . A5 . C6 . A5 . G5 . B5 . D6 . B5 . |
+        C6 - . G5 . . E5 . C5 - - - . . . .`,
+    },
+    {
+      wave: 'square', env: 'pluck', vol: 0.028,
+      set: { c: 'E4+G4', f: 'F4+A4', g: 'D4+G4', a: 'E4+A4' },
+      notes: [riff('. . 1 . . . 1 . . . 1 . . . 1 .', 'c', 'c', 'f', 'g', 'c', 'a'), '. . f . . . f . . . g . . . g .', '. . c . . . c . c - - - . . . .'].join(' | '),
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.16,
+      notes: [riff('1 - . 1 . . 2 - . . 1 - 3 . 2 .', 'C3 G2 E3', 'C3 G2 E3', 'F2 C3 A2', 'G2 D3 B2', 'C3 G2 E3', 'A2 E3 C3'), 'F2 - . F2 . . C3 - G2 - . G2 . . D3 -', 'C3 - . C3 . . G2 - C3 - - - . . . .'].join(' | '),
+    },
+  ],
+  drums: new Array(8).fill('k . h . h . k . k . h . s . h .').join(' | '),
+  drumVol: 0.7,
+};
+
+/** Music only: the island's tune for as long as the run lasts. */
+const lasting = (s: S): Lasting[] => (s.over ? [] : [{ k: 'tune', tune: 'island', a: 1 }]);
+
 export const island: GameDef<S> = {
   id: ID,
   name: 'Coconut Run',
@@ -2055,6 +2090,8 @@ export const island: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
+  tunes: { island: ISLAND_TUNE },
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.scores }),
   bot,
 };

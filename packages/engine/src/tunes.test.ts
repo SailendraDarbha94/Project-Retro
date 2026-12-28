@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { BAR, GAMES, noteHz, tuneProblems, tuneRows, tuneSeconds, type Tune } from './index.ts';
+import { BAR, GAMES, HOUSE_TUNES, noteHz, riff, tuneProblems, tuneRows, tuneSeconds, type Tune } from './index.ts';
 
 const bar = (w: string) => new Array(BAR).fill(w).join(' ');
 const tune = (over: Partial<Tune> = {}): Tune => ({
@@ -59,17 +59,27 @@ test('a note outside the key, a word that is no note, and tracks of different le
   assert.ok(tuneProblems(tune({ tracks: [] })).includes('no tracks'));
 });
 
-test("every game's tunes are well written, quiet enough together, and neither a jingle nor endless", () => {
-  let tunes = 0;
+test('bars that share a rhythm are written once', () => {
+  assert.equal(riff('1 . 2 . 3 - x .', 'E4 G4 B4', 'C4 E4 G4'), 'E4 . G4 . B4 - x . | C4 . E4 . G4 - x .');
+  assert.equal(riff('1 1', 'k'), 'k k');
+  // A figure that asks for a note its bar does not have is caught as a wrong note, not passed over.
+  const short = tune({ tracks: [{ wave: 'square', env: 'pluck', vol: 0.1, notes: riff(bar('2'), 'C4') }], drums: undefined });
+  assert.ok(tuneProblems(short).length > 0);
+});
+
+test("every game's tunes and the tunes around the games are well written, quiet enough together, and neither a jingle nor endless", () => {
+  const all: [string, Tune][] = Object.entries(HOUSE_TUNES).map(([name, t]) => [`around the games: ${name}`, t]);
   for (const g of GAMES) {
-    for (const [name, t] of Object.entries(g.tunes ?? {})) {
-      tunes++;
-      assert.deepEqual(tuneProblems(t), [], `${g.id}: ${name}`);
-      const secs = tuneSeconds(t);
-      assert.ok(secs >= 6 && secs <= 60, `${g.id}: ${name} lasts ${secs}s`);
-      // Notes of every track can land on one step; together they must leave room for the effects.
-      assert.ok(t.tracks.reduce((sum, tr) => sum + tr.vol * (tr.set ? 3 : 1), 0) <= 0.8, `${g.id}: ${name} is too loud`);
-    }
+    assert.ok(Object.keys(g.tunes ?? {}).length > 0, `${g.id} has no tune`);
+    for (const [name, t] of Object.entries(g.tunes!)) all.push([`${g.id}: ${name}`, t]);
   }
-  assert.ok(tunes > 0, 'no game has a tune');
+  for (const [name, t] of all) {
+    assert.deepEqual(tuneProblems(t), [], name);
+    const secs = tuneSeconds(t);
+    assert.ok(secs >= 6 && secs <= 60, `${name} lasts ${secs}s`);
+    // Notes of every track can land on one step; together they must leave room for the effects.
+    assert.ok(t.tracks.reduce((sum, tr) => sum + tr.vol * (tr.set ? 3 : 1), 0) <= 0.8, `${name} is too loud`);
+  }
+  // Only the fanfare at the end of a party night stops by itself.
+  assert.deepEqual(all.filter(([, t]) => t.once).map(([name]) => name), ['around the games: night']);
 });

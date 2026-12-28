@@ -10,7 +10,8 @@
 import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, chance, feelFor, sfxFor, findTiles, flood, level, mapRows, pick, px, rnd32, rndInt } from '../core.ts';
 import { FONT, pad } from '../font.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'neon';
 const CELL = 4;
@@ -1241,6 +1242,43 @@ function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
   }
 }
 
+/**
+ * A pulse more than a melody: stabs on the off-beats over a bass that jumps the octave, the way the
+ * darts never stop moving. A minor. Once the walls start to close it runs faster.
+ */
+const PULSE_TUNE: Tune = {
+  bpm: 128,
+  key: 'A B C D E F G G#',
+  tracks: [
+    {
+      wave: 'square', env: 'lead', vol: 0.06,
+      notes: `
+        A4 . . A4 . . C5 . E5 - . D5 . . C5 . |
+        A4 . . A4 . . C5 . D5 - - - . . . . |
+        F4 . . F4 . . A4 . C5 - . A4 . . C5 . |
+        G4 . . G4 . . B4 . D5 - - - . . B4 . |
+        E5 . . E5 . . A5 . G5 - . E5 . . D5 . |
+        C5 . . C5 . . E5 . A4 - - - . . . . |
+        F5 . . F5 . . C5 . A4 - . C5 . . F5 . |
+        E5 . . E5 . . G#5 . B5 - - - G#5 - E5 -`,
+    },
+    {
+      wave: 'triangle', env: 'soft', vol: 0.045,
+      set: { a: 'A3+C4+E4', f: 'F3+A3+C4', g: 'G3+B3+D4', e: 'E3+G#3+B3' },
+      notes: riff('1 - - - - - - - - - - - - - - -', 'a', 'a', 'f', 'g', 'a', 'a', 'f', 'e'),
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.16,
+      notes: riff('1 . 2 . 1 . 2 . 1 . 2 . 1 . 2 .', 'A2 A3', 'A2 A3', 'F2 F3', 'G2 G3', 'A2 A3', 'A2 A3', 'F2 F3', 'E2 E3'),
+    },
+  ],
+  drums: new Array(8).fill('k . h . s . h . k . h . s . h .').join(' | '),
+  drumVol: 0.8,
+};
+
+/** Music only: the pulse, and the same pulse faster from the first ring the closing wall takes. */
+const lasting = (s: S): Lasting[] => (s.over ? [] : [{ k: 'tune', tune: s.shrink > 0 ? 'tight' : 'pulse', a: 1 }]);
+
 export const neon: GameDef<S> = {
   id: ID,
   name: 'Neon Trails',
@@ -1300,6 +1338,8 @@ export const neon: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
+  tunes: { pulse: PULSE_TUNE, tight: { ...PULSE_TUNE, bpm: 146 } },
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over > 0 && s.winner >= 0, scores: s.scores, winner: s.winner }),
   bot,
 };

@@ -22,7 +22,8 @@
 import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, chance, sfxFor, clamp, level, mapRows, overlap, pressed, px, rndInt } from '../core.ts';
 import { FONT, pad } from '../font.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'bounce';
 const TS = 16;
@@ -2136,6 +2137,60 @@ function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
   }
 }
 
+/** On tiptoe through a museum at night: single plucked notes with room between them. G minor. */
+const TIPTOE_TUNE: Tune = {
+  bpm: 104,
+  key: 'G A A# C D D# F F#',
+  tracks: [
+    {
+      wave: 'pulse12', env: 'pluck', vol: 0.2,
+      notes: `
+        G4 . . . A#4 . . . D5 . . . A#4 . G4 . |
+        D5 . . . . . C5 . A#4 . . . . . . . |
+        C5 . . . D#5 . . . G5 . . . D#5 . C5 . |
+        D5 . . . . . F#5 . A5 . . . . . . . |
+        G5 . . . D5 . . . A#4 . . . D5 . G5 . |
+        G5 . . . . . D#5 . A#4 . . . . . . . |
+        C5 . . . D#5 . . . D5 . . . F#4 . A4 . |
+        G4 . . . . . . . . . D4 . G4 . . .`,
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.15,
+      notes: [riff('1 - . . . . . . 2 - . . . . . .', 'G2 D3', 'G2 D3', 'C3 G2', 'D3 A2', 'G2 D3', 'D#3 A#2', 'C3 D3'), 'G2 - . . . . . . . . D3 - G2 - . .'].join(' | '),
+    },
+  ],
+  drums: new Array(8).fill('. . . . t . . . . . . . t . t .').join(' | '),
+  drumVol: 1.2,
+};
+
+/** The alarm is ringing: the same key at a run, four bars that keep coming round. */
+const CHASE_TUNE: Tune = {
+  bpm: 150,
+  key: 'G A A# C D D# F F#',
+  tracks: [
+    {
+      wave: 'pulse25', env: 'lead', vol: 0.08,
+      notes: `
+        G5 - D5 - G5 - A#5 - A5 - G5 - D5 - A#4 - |
+        G5 - D#5 - G5 - A#5 - G5 - D#5 - A#4 - D#5 - |
+        G5 - D#5 - C5 - D#5 - G5 - C6 - A#5 - G5 - |
+        A5 - F#5 - D5 - F#5 - A5 - D6 - C6 - A5 -`,
+    },
+    {
+      wave: 'square', env: 'pluck', vol: 0.03,
+      notes: riff('1 2 3 2 1 2 3 2 1 2 3 2 1 2 3 2', 'G3 A#3 D4', 'D#3 G3 A#3', 'C4 D#4 G4', 'D4 F#4 A4'),
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.16,
+      notes: riff('1 . 1 . 2 . 1 . 1 . 2 . 1 . 2 .', 'G2 G3', 'D#2 D#3', 'C2 C3', 'D2 D3'),
+    },
+  ],
+  drums: new Array(4).fill('k . h . s . h . k . h k s . h .').join(' | '),
+};
+
+/** Music only: on tiptoe, and at a run while the alarm rings or the last gem is taken. */
+const lasting = (s: S): Lasting[] => (s.over ? [] : [{ k: 'tune', tune: s.alarm > 0 || s.left === 0 ? 'chase' : 'tiptoe', a: 1 }]);
+
 export const bounce: GameDef<S> = {
   id: ID,
   name: 'Bounce Heist',
@@ -2262,6 +2317,8 @@ export const bounce: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
+  tunes: { tiptoe: TIPTOE_TUNE, chase: CHASE_TUNE },
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.scores }),
   bot,
 };
