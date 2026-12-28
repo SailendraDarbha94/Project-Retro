@@ -2,10 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errText, type Me, type PixelSprite } from '../api.ts';
 import { useAuth } from '../auth.tsx';
-import { Modal, useToast } from '../ui/bits.tsx';
+import { Modal, useLoad, useToast } from '../ui/bits.tsx';
 import { PixelEditor, blankSprite } from '../ui/PixelEditor.tsx';
 import { RecoveryEmail } from '../ui/email.tsx';
 import { PixelText, Sprite } from '../ui/pixel.tsx';
+
+interface SupportSite { id: string; name: string; at: string }
+/** What is in each site's box: the name this creator has there, or nothing. */
+const supportNames = (me: Me): Record<string, string> => Object.fromEntries(me.support.map((s) => [s.site, s.handle]));
 
 const ACCENTS = ['#f2c14e', '#3ec6b8', '#ef6f6c', '#63c74d', '#6fb3ff', '#ff77a8', '#9a5bd9', '#ef8a3c'];
 
@@ -18,7 +22,8 @@ export function ProfileSettings() {
   const [accent, setAccent] = useState(me.accent);
   const [links, setLinks] = useState(me.links.length ? me.links : [{ label: '', url: '' }]);
   const [avatar, setAvatar] = useState<PixelSprite | null>(me.avatar);
-  const [paypalEmail, setPaypalEmail] = useState(me.paypalEmail);
+  const sites = useLoad(() => api<{ sites: SupportSite[] }>('/support/sites'));
+  const [support, setSupport] = useState(supportNames(me));
   const [drawing, setDrawing] = useState<PixelSprite | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -27,9 +32,16 @@ export function ProfileSettings() {
     try {
       const r = await api<{ user: Me }>('/me', {
         method: 'PATCH',
-        body: { displayName, bio, accent, avatar, paypalEmail, links: links.filter((l) => l.label.trim() && l.url.trim()) },
+        body: {
+          displayName, bio, accent, avatar,
+          links: links.filter((l) => l.label.trim() && l.url.trim()),
+          // Every site is sent with what is in its box, and an empty box takes that link off. Left out while the list of sites has not arrived.
+          support: sites.data?.sites.map((s) => ({ site: s.id, handle: support[s.id] ?? '' })),
+        },
       });
       setUser(r.user);
+      // A whole address pasted into a box comes back as the name in it.
+      setSupport(supportNames(r.user));
       say('Profile saved');
     } catch (e) {
       say(errText(e));
@@ -68,9 +80,23 @@ export function ProfileSettings() {
               {links.length < 6 && <button type="button" className="btn small ghost" style={{ alignSelf: 'flex-start' }} onClick={() => setLinks([...links, { label: '', url: '' }])}>Add a link</button>}
             </div>
           </div>
-          <label className="field">PayPal email for tips (never shown publicly)
-            <input type="email" value={paypalEmail} maxLength={120} placeholder="Leave empty to keep tips off" onChange={(e) => setPaypalEmail(e.target.value)} />
-          </label>
+          <div>
+            <div className="small dim" style={{ textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Support links</div>
+            <p className="small dim" style={{ margin: '0 0 8px' }}>
+              Can people give you money on one of these sites? Type your name there, and your public page gets a Support button that opens your page on that site.
+              Nothing is paid through Project Retro. Only add a page that is your own.
+            </p>
+            {sites.error && <p className="error small" role="alert" style={{ margin: 0 }}>{sites.error}</p>}
+            <div className="support-form">
+              {sites.data?.sites.map((s) => (
+                <div className="site" key={s.id}>
+                  <span className="small">{s.name}</span>
+                  <span className="small dim at">{s.at}</span>
+                  <input value={support[s.id] ?? ''} maxLength={200} placeholder="your name there" aria-label={`Your name on ${s.name}`} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setSupport({ ...support, [s.id]: e.target.value })} />
+                </div>
+              ))}
+            </div>
+          </div>
           <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving...' : 'Save profile'}</button>
         </div>
 

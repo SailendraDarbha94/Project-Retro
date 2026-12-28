@@ -28,14 +28,12 @@ export function blockedPairs(ids: string[]): Set<string> {
 }
 
 /**
- * Delete an account for good. Sessions, friends, scores, levels, sprites, blocks and tips received all
+ * Delete an account for good. Sessions, friends, scores, levels, sprites and blocks all
  * belong to the user row and go with it. Reports this person sent stay for the moderators, without their name.
  */
 export function deleteAccount(userId: string): void {
   tx(() => {
     run('UPDATE levels SET likes = MAX(0, likes - 1) WHERE id IN (SELECT level_id FROM level_likes WHERE user_id = ?)', userId);
-    // A tip this person gave stays on the creator's list as an amount from "a supporter".
-    run("UPDATE payments SET payer_id = NULL, note = '' WHERE payer_id = ?", userId);
     run('DELETE FROM users WHERE id = ?', userId);
   });
 }

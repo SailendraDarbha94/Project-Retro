@@ -36,22 +36,18 @@ test('deleting an account removes everything that belonged to it and nothing els
   await ok(me, 'POST', `/levels/${theirs}/report`, { reason: 'Broken' });
   score(me, 10);
   score(friend, 20);
-  const pay = "INSERT INTO payments (order_id, payer_id, creator_id, amount_cents, currency, status, note, created_at, captured_at) VALUES (?, ?, ?, 500, 'USD', 'COMPLETED', 'hello from me', 1, 1)";
-  run(pay, 'given', me.id, friend.id);
-  run(pay, 'received', friend.id, me.id);
 
   await ok(me, 'POST', '/me/delete', { password: PASSWORD });
 
   assert.equal((await call(me, 'GET', '/me')).status, 401);
   for (const [table, column] of [['users', 'id'], ['sessions', 'user_id'], ['friends', 'user_id'], ['friends', 'friend_id'], ['levels', 'creator_id'], ['level_likes', 'user_id'],
-    ['bookmarks', 'user_id'], ['scores', 'user_id'], ['assets', 'creator_id'], ['payments', 'creator_id'], ['payments', 'payer_id'], ['reports', 'reporter_id']]) {
+    ['bookmarks', 'user_id'], ['scores', 'user_id'], ['assets', 'creator_id'], ['reports', 'reporter_id']]) {
     assert.equal(rowsIn(table, `${column} = ?`, me.id), 0, `${table}.${column}`);
   }
   // The friend keeps what is theirs, the like is taken back, and the report still reaches the moderators.
   assert.equal(rowsIn('scores', 'user_id = ?', friend.id), 1);
   assert.equal(one('SELECT likes FROM levels WHERE id = ?', theirs).likes, 0);
   assert.equal(rowsIn('reports', 'level_id = ? AND reporter_id IS NULL', String(theirs)), 1);
-  assert.deepEqual({ ...one<object>("SELECT payer_id, note, amount_cents FROM payments WHERE order_id = 'given'") }, { payer_id: null, note: '', amount_cents: 500 });
   assert.deepEqual((await ok(friend, 'GET', '/friends')).friends, []);
   // The username is free again.
   assert.equal((await ok(null, 'POST', '/auth/register', { username: me.username, password: PASSWORD })).user.username, me.username);

@@ -1,55 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { api, errText, type LevelCard, type User } from '../api.ts';
+import { Link, useParams } from 'react-router-dom';
+import { api, errText, type LevelCard, type SupportLink, type User } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
 
-interface Page { user: User; blocked: boolean; levels: LevelCard[]; assets: { id: number; name: string; imageUrl: string }[]; stats: { levels: number; plays: number; likes: number } }
-interface TipConfig { enabled: boolean; currency: string; sandbox: boolean; minCents: number; maxCents: number; presets: number[] }
-
-function TipModal({ creator, onClose }: { creator: User; onClose(): void }) {
-  const cfg = useLoad(() => api<TipConfig>('/tips/config'));
-  const [amount, setAmount] = useState(500);
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const send = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const r = await api<{ approveUrl: string }>('/tips', { body: { creator: creator.username, amountCents: amount, note } });
-      // PayPal takes over from here; the supporter approves the payment on PayPal's own page.
-      window.location.href = r.approveUrl;
-    } catch (e) {
-      setError(errText(e));
-      setBusy(false);
-    }
-  };
-  const c = cfg.data;
-  return (
-    <Modal onClose={onClose}>
-      <h3 style={{ marginBottom: 6 }}>Tip {creator.displayName}</h3>
-      <p className="small dim">The tip goes straight to {creator.displayName}'s PayPal account. You confirm the amount on PayPal before anything is charged.</p>
-      {c && (
-        <div className="stack">
-          <div className="row">
-            {c.presets.map((p) => <button key={p} className={`btn small ${amount === p ? 'on' : 'ghost'}`} onClick={() => setAmount(p)}>{(p / 100).toFixed(0)} {c.currency}</button>)}
-            <label className="row small dim" style={{ gap: 6 }}>Other
-              <input type="number" style={{ width: 90 }} min={c.minCents / 100} max={c.maxCents / 100} step="1" value={amount / 100} onChange={(e) => setAmount(Math.round(Number(e.target.value) * 100))} />
-            </label>
-          </div>
-          <label className="field">Add a note (optional)<input value={note} maxLength={140} onChange={(e) => setNote(e.target.value)} /></label>
-          {c.sandbox && <div className="notice warn">PayPal is in sandbox mode on this server: no real money moves.</div>}
-          {error && <p className="error small" role="alert">{error}</p>}
-          <div className="row">
-            <button className="btn" onClick={send} disabled={busy || amount < c.minCents || amount > c.maxCents}>{busy ? 'Opening PayPal...' : `Continue to PayPal (${(amount / 100).toFixed(2)} ${c.currency})`}</button>
-            <button className="btn ghost" onClick={onClose}>Cancel</button>
-          </div>
-        </div>
-      )}
-    </Modal>
-  );
-}
+interface Page { user: User; support: SupportLink[]; blocked: boolean; levels: LevelCard[]; assets: { id: number; name: string; imageUrl: string }[]; stats: { levels: number; plays: number; likes: number } }
 
 const REASONS = ['Offensive name or picture', 'Bullying or threats', 'Copied from someone', 'Something else'];
 
@@ -87,21 +42,19 @@ function ReportModal({ person, onClose, onSent }: { person: User; onClose(): voi
 
 export function Creator() {
   const { username } = useParams();
-  const [params] = useSearchParams();
   const { user: me } = useAuth();
   const page = useLoad(() => api<Page>(`/users/${encodeURIComponent(username ?? '')}`), [username]);
-  const [tipping, setTipping] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [toast, say] = useToast();
 
   if (page.error) return <p className="center-note">{page.error}</p>;
   if (!page.data) return <p className="center-note">Loading...</p>;
-  const { user, blocked, levels, assets, stats } = page.data;
+  const { user, support, blocked, levels, assets, stats } = page.data;
   const own = me?.id === user.id;
   const signedIn = !!me && !me.isGuest;
 
   const setBlocked = async (on: boolean) => {
-    if (on && !window.confirm(`Block ${user.displayName}? You will not hear each other in rooms, they cannot find you, invite you or tip you, and their levels and scores are hidden from you. If you are friends, that ends. They are not told.`)) return;
+    if (on && !window.confirm(`Block ${user.displayName}? You will not hear each other in rooms, they cannot find you or invite you, and their levels and scores are hidden from you. If you are friends, that ends. They are not told.`)) return;
     try {
       if (on) await api('/blocks', { body: { userId: user.id } });
       else await api(`/blocks/${user.id}`, { method: 'DELETE' });
@@ -125,8 +78,7 @@ export function Creator() {
             {user.links.length > 0 && <div className="row" style={{ marginTop: 10 }}>{user.links.map((l) => <a key={l.url} href={l.url} target="_blank" rel="noreferrer noopener nofollow" className="tag">{l.label}</a>)}</div>}
           </div>
           <div className="stack" style={{ alignItems: 'flex-end' }}>
-            {own ? <Link className="btn ghost" to="/studio/profile">Edit profile</Link>
-              : user.tipsEnabled && <button className="btn" onClick={() => setTipping(true)}>Send a tip</button>}
+            {own && <Link className="btn ghost" to="/studio/profile">Edit profile</Link>}
             {signedIn && !own && (
               <div className="row" style={{ gap: 8 }}>
                 <button className="btn small ghost" onClick={() => setReporting(true)}>Report</button>
@@ -135,8 +87,19 @@ export function Creator() {
             )}
           </div>
         </div>
+        {support.length > 0 && (
+          <div className="support-box">
+            <div className="grow">
+              <b>Support {user.displayName}</b>
+              <p className="small dim">Each button opens {user.displayName}&apos;s own page on that site. What you give there goes straight to them: Project Retro takes no part in it and no share of it.</p>
+            </div>
+            <div className="row">
+              {/* The addresses are built by the server from a fixed list of sites, so a button can only lead to the site it names. */}
+              {support.map((s) => <a key={s.site} className="btn small" href={s.url} target="_blank" rel="noreferrer noopener nofollow" title={`Opens ${s.url.replace('https://', '')} in a new tab`}>{s.name}</a>)}
+            </div>
+          </div>
+        )}
         {blocked && <div className="notice" style={{ marginBottom: 18 }}>You have blocked {user.displayName}.</div>}
-        {params.get('tip') === 'cancelled' && <div className="notice" style={{ marginBottom: 18 }}>The tip was cancelled. Nothing was charged.</div>}
 
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', marginBottom: 30 }}>
           <div className="card stat"><div className="n" style={{ color: user.accent }}>{stats.levels}</div><div className="l">Levels</div></div>
@@ -157,7 +120,6 @@ export function Creator() {
           </>
         )}
       </div>
-      {tipping && <TipModal creator={user} onClose={() => setTipping(false)} />}
       {reporting && <ReportModal person={user} onClose={() => setReporting(false)} onSent={() => { setReporting(false); say('Thanks. A moderator will take a look.'); }} />}
       {toast}
     </>
