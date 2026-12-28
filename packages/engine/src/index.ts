@@ -12,6 +12,7 @@ import { tanks } from './games/tanks.ts';
 
 export * from './types.ts';
 export * from './core.ts';
+export * from './buttons.ts';
 export * from './font.ts';
 export * from './net.ts';
 export * from './protocol.ts';

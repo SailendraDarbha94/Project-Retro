@@ -3,7 +3,8 @@
  * Pip the castaway dashes across a chain of little islands, eating fruit to keep
  * going, lobbing coconuts at the wildlife and racing for the Golden Conch.
  */
-import { BTN, PLAYER_COLORS, clamp, findTiles, level, overlap, pick, pressed, px, rndInt, shiftRows, tileRows } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, clamp, feelFor, sfxFor, findTiles, level, overlap, pick, pressed, px, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, LEDGE, SOLID, moveBody, pxOf, type Body, type TileKind } from '../platform.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
@@ -1296,7 +1297,7 @@ function init(o: { level: LevelData; players: number; seed: number }): S {
   const st = findTiles(lv, 'S')[0] ?? { x: 1, y: 1 };
   const go = findTiles(lv, 'G')[0] ?? { x: lv.w - 1, y: 1 };
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     pl: [], en: [], nuts: [], fx: [], got: [], gone: [],
     sx: st.x, sy: st.y, gx: go.x,
     scores: new Array(o.players).fill(0),
@@ -1321,11 +1322,13 @@ function knockOut(s: S, p: Hero, how: number): void {
   p.dead = DEAD_T;
   p.vx = 0;
   p.vy = 0;
+  const slot = s.pl.indexOf(p);
   if (how === 1) {
     addFx(s, pxOf(p.x) - 3, Math.min(pxOf(p.y), LH * TS - 16), 1);
     s.sfx.push('splash');
-  } else s.sfx.push('hurt');
-  if (p.lives <= 0) s.sfx.push('die');
+    feelFor(s, slot, 'hurt');
+  } else sfxFor(s, slot, 'hurt');
+  if (p.lives <= 0) sfxFor(s, slot, 'die');
 }
 
 function defeat(s: S, e: Foe, slot: number, w: number): void {
@@ -1489,7 +1492,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
     if (p.cd > 0) p.cd--;
     const ev = physStep(p, inp, kind, lv);
     if (ev & 1) s.sfx.push('jump');
-    if (ev & 2) s.sfx.push('bounce');
+    if (ev & 2) sfxFor(s, i, 'bounce');
     const x = pxOf(p.x);
     const y = pxOf(p.y);
 
@@ -1505,7 +1508,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
           o: i, t: 150,
         });
         p.cd = NUT_CD;
-        s.sfx.push('shoot');
+        sfxFor(s, i, 'shoot');
       }
     }
 
@@ -1526,7 +1529,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
           if (p.ck !== idx && (p.ck < 0 || tx > p.ck % W)) {
             p.ck = idx;
             s.scores[i] += 100;
-            s.sfx.push('power');
+            sfxFor(s, i, 'power');
           }
         } else if (c === 'G') win(s, i, lv);
       }
@@ -1625,7 +1628,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
         defeat(s, e, i, W);
         p.vy = inputs[i] & BTN.A ? -JUMP : -STOMP;
         p.j = 0;
-        s.sfx.push('bounce');
+        sfxFor(s, i, 'bounce');
       } else if (p.inv === 0) {
         knockOut(s, p, 0);
         break;
@@ -1967,6 +1970,7 @@ export const island: GameDef<S> = {
     'Land on crabs, hoppers and flyers to squash them',
     'Anyone reaching the conch wins it for the team',
   ],
+  buttons: { a: { does: 'JUMP', icon: 'btnA' }, b: { does: 'THROW', icon: 'btnB' } },
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,
@@ -1986,6 +1990,8 @@ export const island: GameDef<S> = {
     p3: { p: '#ff77a8', P: '#b0305c', x: '#ffc4dc' },
   },
   sprites: {
+    btnA: buttonArt('jump', 'w'),
+    btnB: buttonArt('toss', 'w'),
     heroIdle: HERO_IDLE,
     heroRun1: HERO_RUN1,
     heroRun2: HERO_RUN2,

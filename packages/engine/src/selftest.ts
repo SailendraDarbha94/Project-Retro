@@ -3,10 +3,12 @@
  *
  * Checks, per game: art is well formed, built-in and generated levels validate,
  * the simulation never throws, state stays plain JSON, the rules are
- * deterministic, prediction through the netcode matches the server, and the
- * computer player finishes matches and plays the seats the server gives it.
+ * deterministic, prediction through the netcode matches the server, the
+ * computer player finishes matches and plays the seats the server gives it,
+ * the action buttons are drawn and named, a button the game leaves out does
+ * nothing, and every moment a player should feel belongs to a real seat.
  */
-import { AIR, FP, GAMES, Predictor, SOLID, ServerSim, TICK_MS, moveBody, onGround, rnd32, stepGame, validateLevel, type Body } from './index.ts';
+import { AIR, BTN, BUTTON_ICON, EVERYONE, FP, GAMES, Predictor, SFX, SOLID, ServerSim, TICK_MS, moveBody, onGround, rnd32, stepGame, validateLevel, type Body } from './index.ts';
 import { FONT } from './font.ts';
 import type { GameDef, Gfx } from './types.ts';
 
@@ -32,6 +34,20 @@ function checkArt(g: GameDef): void {
   }
   const chars = g.tiles.map((t) => t.ch);
   if (new Set(chars).size !== chars.length) fail('duplicate tile characters in legend');
+}
+
+/** What a game says about its A and B buttons: a word the pixel font can write, and a drawing of the right size. */
+function checkButtons(g: GameDef): void {
+  if (!g.buttons.a && !g.buttons.b) fail('a game needs at least one action button');
+  for (const [key, b] of Object.entries(g.buttons)) {
+    if (!b) continue;
+    const what = `button ${key.toUpperCase()}`;
+    if (!/^[A-Z][A-Z ]{0,7}$/.test(b.does)) fail(`${what}: "${b.does}" should be one or two short words in capitals`);
+    const rows = g.sprites[b.icon];
+    if (!rows) fail(`${what}: icon sprite ${b.icon} missing`);
+    else if (rows.length !== BUTTON_ICON || rows.some((r) => r.length !== BUTTON_ICON)) fail(`${what}: icon sprite ${b.icon} must be ${BUTTON_ICON} by ${BUTTON_ICON}`);
+    else if (!rows.some((r) => /[^.]/.test(r))) fail(`${what}: icon sprite ${b.icon} is empty`);
+  }
 }
 
 /** Gfx double that checks every draw call refers to something real. */
@@ -66,7 +82,8 @@ function randomInputs(r: { rng: number }, players: number, prev: number[]): numb
   return prev.map((p) => (rnd32(r) % 8 === 0 ? rnd32(r) & 0x3f : p)).slice(0, players);
 }
 
-function simulate(g: GameDef, levelIdx: number, players: number, seed: number, ticks: number): string {
+/** `keep` is the buttons that reach the game; the rest are pressed in vain. */
+function simulate(g: GameDef, levelIdx: number, players: number, seed: number, ticks: number, keep = 0x7f): string {
   const level = g.levels[levelIdx];
   const s = g.init({ level, players, seed });
   const r = { rng: seed ^ 0x5bd1e995 };
@@ -74,7 +91,12 @@ function simulate(g: GameDef, levelIdx: number, players: number, seed: number, t
   const gfx = checkingGfx(g);
   for (let i = 0; i < ticks; i++) {
     inputs = randomInputs(r, players, inputs);
-    stepGame(g, s, inputs, level);
+    stepGame(g, s, inputs.map((m) => m & keep), level);
+    for (const n of s.sfx) if (!(SFX as readonly string[]).includes(n)) fail(`raises a sound nobody can play: "${n}"`);
+    for (const [slot, n] of s.felt) {
+      if (slot !== EVERYONE && !(Number.isInteger(slot) && slot >= 0 && slot < players)) fail(`"${n}" is to be felt by seat ${slot}, and there are ${players}`);
+      if (!(SFX as readonly string[]).includes(n)) fail(`a moment to feel is named after no sound: "${n}"`);
+    }
     if (i % 20 === 0) for (let v = 0; v < players; v++) g.draw(s, gfx, v, level);
     const st = g.status(s);
     if (st.scores.length !== players) {
@@ -187,6 +209,7 @@ checkBody();
 for (const g of await gamesToTest()) {
   console.log(`${g.id}: ${g.name}`);
   checkArt(g);
+  checkButtons(g);
   if (g.levels.length === 0) fail('no built-in levels');
   g.levels.forEach((lv, i) => {
     const errs = validateLevel(g, lv);
@@ -208,6 +231,11 @@ for (const g of await gamesToTest()) {
       } catch (e) {
         fail(`level ${li} with ${players}p threw: ${(e as Error).stack}`);
       }
+    }
+    // A button the game does not name is switched off on the play screen, so pressing it must change nothing.
+    for (const [key, bit] of [['a', BTN.A], ['b', BTN.B]] as const) {
+      if (g.buttons[key]) continue;
+      if (simulate(g, 0, players, 99, 3000) !== simulate(g, 0, players, 99, 3000, 0x7f & ~bit)) fail(`button ${key.toUpperCase()} does something with ${players}p, but the game does not say what`);
     }
     try {
       checkNetcode(g, players);

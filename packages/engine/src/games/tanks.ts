@@ -2,7 +2,8 @@
  * Brick Brigade — co-op tank defence.
  * Guard the radio tower while waves of enemy tanks roll in from the gates.
  */
-import { BTN, PLAYER_COLORS, chance, clamp, findTiles, flood, level, mapRows, overlap, px, rndInt, shiftRows, tileRows } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, chance, clamp, feelFor, sfxFor, sfxForAll, findTiles, flood, level, mapRows, overlap, px, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
 
@@ -460,7 +461,7 @@ function init(o: { level: LevelData; players: number; seed: number }): S {
   const espawn = findTiles(lv, 'E');
   const diff = Math.max(1, Math.min(5, Number(lv.props?.difficulty ?? 2)));
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     name: lv.name, grid,
     players: [], enemies: [], bullets: [], pickups: [], fx: [],
     pspawn, espawn,
@@ -538,7 +539,7 @@ function bulletsOf(s: S, id: number): number {
 function fire(s: S, tk: Tank): void {
   const pl = tk.kind === 0 ? 1 : 0;
   s.bullets.push({ x: tk.x + 8 + DX[tk.d] * 8, y: tk.y + 8 + DY[tk.d] * 8, d: tk.d, owner: tk.id, pl, spd: pl ? 4 : 3 });
-  if (pl) s.sfx.push('shoot');
+  if (pl) sfxFor(s, tk.id, 'shoot');
 }
 
 function boom(s: S, x: number, y: number, big: number): void {
@@ -559,7 +560,7 @@ function killEnemy(s: S, e: Tank, slot: number): void {
   e.alive = false;
   if (slot >= 0 && slot < s.scores.length) s.scores[slot] += POINTS[e.kind];
   boom(s, e.x, e.y, 1);
-  s.sfx.push('boom');
+  sfxFor(s, slot, 'boom');
   if (e.carrier) spawnPickup(s);
 }
 
@@ -569,7 +570,7 @@ function killPlayer(s: S, p: Tank): void {
   p.respawn = p.lives > 0 ? 90 : 0;
   p.rapid = 0;
   boom(s, p.x, p.y, 1);
-  s.sfx.push('die');
+  sfxFor(s, p.id, 'die');
 }
 
 function lose(s: S): void {
@@ -601,7 +602,7 @@ function hitTile(s: S, tx: number, ty: number): boolean {
   if (c === HQ) {
     s.grid[i] = RUBBLE;
     boom(s, tx * TS, ty * TS, 1);
-    s.sfx.push('bigboom');
+    sfxForAll(s, 'bigboom');
     lose(s);
     return true;
   }
@@ -610,7 +611,7 @@ function hitTile(s: S, tx: number, ty: number): boolean {
 
 function applyPickup(s: S, p: Tank, kind: number): void {
   s.scores[p.id] += 50;
-  s.sfx.push('power');
+  sfxFor(s, p.id, 'power');
   if (kind === 0) p.shield = 420;
   else if (kind === 1) p.rapid = 720;
   else if (kind === 2) s.freeze = 480;
@@ -791,8 +792,10 @@ function step(s: S, inputs: number[]): void {
         for (const p of s.players) {
           if (!p.alive || !overlap(b.x - 2, b.y - 2, 4, 4, p.x + 1, p.y + 1, 14, 14)) continue;
           b.spd = 0;
-          if (p.shield > 0) s.sfx.push('tink');
-          else killPlayer(s, p);
+          if (p.shield > 0) {
+            s.sfx.push('tink');
+            feelFor(s, p.id, 'bounce');
+          } else killPlayer(s, p);
           break;
         }
       }
@@ -1168,6 +1171,7 @@ export const tanks: GameDef<S> = {
   tagline: 'Hold the tower. Break the bricks.',
   genre: 'Tank defence',
   howTo: ['D-PAD drive', 'A fire', 'Grab crates dropped by flashing tanks'],
+  buttons: { a: { does: 'FIRE', icon: 'btnA' } },
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,
@@ -1188,6 +1192,7 @@ export const tanks: GameDef<S> = {
     flash: { y: '#ffffff', o: '#ffc0c0' },
   },
   sprites: {
+    btnA: buttonArt('shell', 'w'),
     tankA: TANK_A,
     tankB: treadShift(TANK_A),
     foe: mapRows([...TANK_A].reverse(), { y: 'e', o: 'R' }),
