@@ -383,6 +383,21 @@ test('using one reset link, or changing the password in the profile, ends the ot
   assert.match(sent[0].text, /changed in its profile\. Every other phone and browser/);
 });
 
+test('a link is only good while the account has the address it was sent to, however the address came to change', async (t) => {
+  newDay(t);
+  const who = await withEmail('before@example.test');
+  await forgot(who.username);
+  const token = secret(last(), '/reset-password');
+  assert.equal((await ok(null, 'POST', '/auth/reset/check', { token })).username, who.username);
+  // Changing the address through the API erases its links. This is the second lock: the address changes
+  // some other way, such as by hand in the database, and the link's record is still there.
+  run("UPDATE users SET email = 'after@example.test' WHERE id = ?", who.id);
+  assert.equal(rowsIn('mail_links', "kind = 'reset' AND user_id = ?", who.id), 1);
+  await refused(call(null, 'POST', '/auth/reset/check', { token }), 400, DEAD);
+  await refused(call(null, 'POST', '/auth/reset', { token, password: NEXT }), 400, DEAD);
+  assert.equal((await signIn(who, PASSWORD)).status, 200);
+});
+
 test('one address on several accounts gets one email with a link for each', async (t) => {
   newDay(t);
   const family = [await withEmail('family@example.test'), await withEmail('family@example.test'), await withEmail('FAMILY@example.test')];
