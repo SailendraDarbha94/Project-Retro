@@ -10,13 +10,16 @@ type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports' | 'payments';
 /** Suspending a player or removing a level closes the reports about them, so the count in the top bar is asked again. */
 const recount = () => window.dispatchEvent(new Event(REPORTS_CHANGED));
 
-interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; tipsCents: number; live: { rooms: number; players: number; playing: number } }
+interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; tipsCents: number; ai: { enabled: boolean; generations: number; spentMicros: number; budgetMicros: number; dailyLimit: number }; live: { rooms: number; players: number; playing: number } }
 interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
 interface Report {
   id: number; reason: string; reporter: string; createdAt: number;
   level: { id: number; name: string; game: string; thumbUrl: string } | null;
   user: Pick<User, 'id' | 'username' | 'displayName' | 'avatarUrl'> & { seenName: string } | null;
 }
+
+/** Millionths of a dollar as dollars and cents. */
+const dollars = (micros: number): string => (micros / 1_000_000).toFixed(2);
 
 function Overview() {
   const s = useLoad(() => api<Stats>('/admin/stats'));
@@ -28,6 +31,9 @@ function Overview() {
     ['Rooms open', d.live.rooms], ['Players in rooms', d.live.players], ['Matches running', d.live.playing], ['Matches today', d.matchesToday],
     ['Matches all time', d.matches], ['Published levels', d.levelsPublished], ['Draft levels', d.levelsDraft], ['Open reports', d.openReports],
     ['Tips paid to creators', (d.tipsCents / 100).toFixed(2)],
+    ['AI generations this month', d.ai.generations],
+    // What Claude has cost this calendar month. No new AI generation starts once it reaches the budget.
+    [`AI cost this month, of $${dollars(d.ai.budgetMicros)}${d.ai.enabled ? '' : ' (AI is off)'}`, `$${dollars(d.ai.spentMicros)}`],
   ];
   return (
     <>

@@ -1,7 +1,8 @@
 /** REST API: accounts, social, catalogue, levels, leaderboards, assets and admin. */
 import { Router, type Request } from 'express';
 import { GAMES, gameInfo, getGame, validateLevel, type GameDef, type LevelData } from '@retro/engine';
-import { aiConfigured, aiLevel, aiSprite } from './ai.ts';
+import { aiConfigured, aiLevel, aiSprite, freeLevel, freeSprite, type AiResult } from './ai.ts';
+import { allowance, budgetLeft, finish, generationsThisMonth, limitsAllowAi, monthStart, spentThisMonth, start, type AiKind } from './ai-limits.ts';
 import { readAppLinks } from './app-links.ts';
 import { admin, agreedToTerms, auth, maybeAuth, privateUser, publicUser, sessionToken, type UserRow } from './auth.ts';
 import { all, now, one, run, tx } from './db.ts';
@@ -854,7 +855,10 @@ api.get('/assets/:id/image.png', wrap((req, res) => {
 
 // ---------------------------------------------------------------- AI generators
 
-/** AI generation costs money per call, so it needs a real account and is rate limited. */
+/**
+ * AI generation costs money per call, so it needs a real account. The rate limit here only slows a flood of
+ * requests; what the generators may cost is capped by the limits in ai-limits.ts.
+ */
 function aiUser(req: Request): UserRow {
   const me = auth(req);
   if (me.is_guest) throw new HttpError(403, 'Create an account to use the AI generators.');
@@ -862,27 +866,70 @@ function aiUser(req: Request): UserRow {
   return me;
 }
 
-api.get('/ai/status', wrap((_req, res) => {
-  res.json({ enabled: aiConfigured() });
+/** Whether a request would be put to Claude at all: it is set up, and no setting has turned it off. */
+const aiOn = (): boolean => aiConfigured() && limitsAllowAi();
+
+/** What the website shows a creator beside the generators: whether AI is on, and what this account has left today. */
+function aiStatus(me: UserRow | null) {
+  const mine = me && !me.is_guest ? allowance(me.id) : null;
+  return { enabled: aiOn(), limit: env.ai.dailyLimit, left: mine ? mine.left : null, nextAt: mine ? mine.nextAt : null, budgetLeft: budgetLeft() };
+}
+
+/** "5 minutes", "1 hour", "3 hours": a wait, rounded up. */
+function wait(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  const hours = Math.ceil(minutes / 60);
+  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+}
+
+/**
+ * One generation, kept inside the limits. Claude is asked only while the account has a generation left
+ * today and the month's budget is not used up. Otherwise the built-in generator answers and says why.
+ */
+async function generate<T>(me: UserRow, kind: AiKind, ask: () => Promise<AiResult<T>>, builtin: (why: string) => AiResult<T>): Promise<AiResult<T>> {
+  if (!aiConfigured()) return ask(); // It answers with the built-in generator and says that AI is not set up.
+  if (!limitsAllowAi()) return builtin('AI generation is switched off on this server.');
+  const id = start(me.id, kind);
+  if (id === 'budget') {
+    const back = new Date(monthStart(now(), 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    return builtin(`The AI generators have used up this month's budget on this server and are back on ${back}.`);
+  }
+  if (id === 'daily') {
+    const { limit, nextAt } = allowance(me.id);
+    return builtin(`You have used your ${limit} AI ${limit === 1 ? 'generation' : 'generations'} for today. The next one is free in about ${wait((nextAt ?? now()) - now())}.`);
+  }
+  let made: AiResult<T> | undefined;
+  try {
+    made = await ask();
+    return made;
+  } finally {
+    // Counted once Claude has answered at all, also when its answer could not be used: that was paid for too.
+    finish(id, made && made.answers > 0 ? made.micros : null);
+  }
+}
+
+api.get('/ai/status', wrap((req, res) => {
+  res.json(aiStatus(maybeAuth(req)));
 }));
 
 api.post('/ai/level', wrap(async (req, res) => {
-  aiUser(req);
+  const me = aiUser(req);
   const game = getGame(str(req.body.game, 'Game', 40));
   if (!game) throw bad('Unknown game');
   const prompt = str(req.body.prompt, 'Description', 600, 3);
   const difficulty = req.body.difficulty === undefined ? 2 : int(req.body.difficulty, 'Difficulty', 1, 5);
-  const r = await aiLevel(game, prompt, difficulty);
-  res.json({ level: { ...r.value, name: safeName(r.value.name, 'New level') }, source: r.source, note: r.note ?? null });
+  const r = await generate(me, 'level', () => aiLevel(game, prompt, difficulty), (why) => freeLevel(game, prompt, difficulty, why));
+  res.json({ level: { ...r.value, name: safeName(r.value.name, 'New level') }, source: r.source, note: r.note ?? null, ai: aiStatus(me) });
 }));
 
 api.post('/ai/sprite', wrap(async (req, res) => {
-  aiUser(req);
+  const me = aiUser(req);
   const prompt = str(req.body.prompt, 'Description', 400, 3);
   const w = req.body.w === undefined ? 16 : int(req.body.w, 'Width', 4, 32);
   const h = req.body.h === undefined ? 16 : int(req.body.h, 'Height', 4, 32);
-  const r = await aiSprite(prompt, w, h);
-  res.json({ name: safeName(r.value.name, 'Sprite'), sprite: r.value.sprite, source: r.source, note: r.note ?? null });
+  const r = await generate(me, 'sprite', () => aiSprite(prompt, w, h), (why) => freeSprite(prompt, w, h, why));
+  res.json({ name: safeName(r.value.name, 'Sprite'), sprite: r.value.sprite, source: r.source, note: r.note ?? null, ai: aiStatus(me) });
 }));
 
 // ---------------------------------------------------------------- tips (PayPal)
@@ -978,6 +1025,8 @@ api.get('/admin/stats', wrap((req, res) => {
     matchesToday: n('SELECT COUNT(*) AS n FROM scores WHERE created_at > ?', now() - 86_400_000),
     openReports: n("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"),
     tipsCents: n("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payments WHERE status = 'COMPLETED'"),
+    // What the AI generators have cost this calendar month, in millionths of a dollar, against the month's budget.
+    ai: { enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
     live: roomStats(),
   });
 }));

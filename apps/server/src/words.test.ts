@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { GAMES } from '@retro/engine';
 import { PASSWORD, call, enter, ok, person } from './testkit.ts';
 
-const { aiConfigured } = await import('./ai.ts');
 const { one, run } = await import('./db.ts');
 const { offensive, safeName } = await import('./words.ts');
 
@@ -135,8 +134,8 @@ test('someone joining a room without an account gets a plain name instead of an 
   assert.equal(nameOf('Harshit'), 'HARSHIT');
 });
 
-test('a generated level or sprite never comes back with an offensive name', { skip: aiConfigured() && 'AI is set up on this machine, and a test should not spend on it' }, async () => {
-  // Without AI the name is taken from the first words of the description.
+test('a generated level or sprite never comes back with an offensive name', async () => {
+  // Without AI, which the tests never have (testkit.ts), the name is taken from the first words of the description.
   const me = person();
   const lv = await ok(me, 'POST', '/ai/level', { game: GAMES[0].id, prompt: 'fuck this level' });
   assert.equal(lv.level.name, 'New level');

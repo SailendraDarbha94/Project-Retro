@@ -290,9 +290,22 @@ date in `apps/web/src/ui/legal.tsx`.
 
 Copy `apps/server/.env.example` to `apps/server/.env`.
 
-- **AI generators** (levels from a description, sprites from a description) call Claude. Sign in with
-  `ant auth login`, or set `ANTHROPIC_API_KEY`. Without either, the same buttons use the built-in
+- **AI generators** (levels from a description, sprites from a description) call Claude Sonnet. Sign in
+  with `ant auth login`, or set `ANTHROPIC_API_KEY`. Without either, the same buttons use the built-in
   procedural generators and say so.
+
+  Every answer from Claude costs money, so two settings cap the bill. `AI_DAILY_LIMIT` (5 unless set) is
+  how many AI generations one account gets in any 24 hours. `AI_MONTHLY_BUDGET_USD` (10 unless set) is
+  what all accounts together may spend in a calendar month, counted in UTC: once the month's spend
+  reaches it, no new AI generation starts until the next month. In both cases the built-in generators
+  answer instead and say why. A generation that is already running finishes, so a month can end over
+  the budget by the cost of the generations running at that moment: a few cents each as a rule, about
+  60 cents at the very most. Setting either to `0` turns the AI generators off.
+
+  The cost of each answer is worked out from the token counts Claude reports and the prices in
+  `apps/server/src/ai.ts`; check those against Anthropic's price list when changing the model. Creators
+  see how many generations they have left beside the buttons, and the admin Overview shows the month's
+  count and cost. The server's figure is its own sum, not the bill: the bill is in the Claude Console.
 - **Creator tips** go through PayPal checkout, from the supporter straight to the creator's PayPal
   address; the platform never holds the money. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`
   (sandbox by default, `PAYPAL_ENV=live` for real payments). Without them, tipping is switched off.
@@ -391,6 +404,8 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | `DB_FILE` | Where the database file is kept: a full path on storage that survives restarts and new versions. Unset, it is `apps/server/data/retro.db`; in the container it is `/data/retro.db`. |
 | `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent, and about a new creator's level when it starts waiting for approval. |
 | `ANTHROPIC_API_KEY` | For the AI generators. Without it the built-in generators are used. |
+| `AI_DAILY_LIMIT` | How many AI generations one account gets in any 24 hours. 5 unless set. |
+| `AI_MONTHLY_BUDGET_USD` | What the AI generators may cost in a calendar month, in US dollars, for all accounts together. 10 unless set. `0` for this or the daily limit turns the AI generators off. See [Optional services](#optional-services). |
 | `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_CURRENCY` | For creator tips. `PAYPAL_ENV=live` takes real payments. Without the id and secret, tipping is off. |
 | `ALLOW_GUESTS` | `0` to turn away anyone who joins a room without a profile, which is only possible on the play page opened in a browser. The app always has a profile, a guest one at least, so it is not affected. |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | Let an invite link open the app. Empty until the store accounts exist. See [Invite links](#invite-links). |

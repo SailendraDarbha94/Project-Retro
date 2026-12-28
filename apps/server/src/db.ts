@@ -150,6 +150,15 @@ CREATE TABLE IF NOT EXISTS blocks (
   PRIMARY KEY (user_id, blocked_id)
 );
 CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  micros INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_usage_time ON ai_usage(created_at);
+CREATE INDEX IF NOT EXISTS ai_usage_user ON ai_usage(user_id, created_at);
 `);
 
 // A new creator's first level waits for an admin's approval: see review.ts. A database from before that rule
