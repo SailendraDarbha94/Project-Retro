@@ -15,9 +15,14 @@ const { api } = await import('./api.ts');
 const { roomPlayer } = await import('./auth.ts');
 const { env } = await import('./env.ts');
 const { one, run } = await import('./db.ts');
+const { useSender } = await import('./mail.ts');
 const { handleSocket } = await import('./rooms.ts');
 const { HttpError, hashPassword } = await import('./util.ts');
 
+// A developer's own .env may hold the key of the company that sends email. Tests must never send one.
+// A test about email puts its own stand-in here with useSender.
+env.mail = { resendKey: '', from: '' };
+useSender(null);
 // A developer's own .env may name a real chat to alert about reports. Tests must never post there.
 env.reportWebhook = '';
 // Nor may they call Claude, which the developer's machine may be signed in to and which costs money. A test of

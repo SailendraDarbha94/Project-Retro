@@ -1,9 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { errText } from '@/lib/api';
+import { useEmailOn } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
-import { Btn, Card, Field, Note, Screen, Segmented, T } from '@/ui/kit';
+import { Btn, Card, Field, Note, Screen, Segmented, T, type FieldInput } from '@/ui/kit';
 import { SiteLink } from '@/ui/terms';
 
 type Mode = 'claim' | 'signin';
@@ -15,16 +17,23 @@ export default function Account() {
   const [mode, setMode] = useState<Mode>(params.mode === 'signin' || !canClaim ? 'signin' : 'claim');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // An address is only asked for, and a forgotten password only offered a way back, where the server can send email.
+  const emailOn = useEmailOn();
+  const emailField = useRef<FieldInput>(null);
+  const askEmail = mode === 'claim' && !!emailOn;
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     try {
-      if (mode === 'claim') await claim(username.trim(), password);
+      const address = askEmail ? email.trim() : '';
+      if (mode === 'claim') await claim(username.trim(), password, address);
       else await signIn(username.trim(), password);
       router.back();
+      if (mode === 'claim' && address) Alert.alert('Check your email', `We sent a link to ${address}. Open it to confirm the address. Until then a forgotten password cannot be reset.`);
     } catch (e) {
       setError(errText(e));
       setBusy(false);
@@ -51,12 +60,36 @@ export default function Account() {
           autoComplete={mode === 'claim' ? 'new-password' : 'current-password'}
           textContentType={mode === 'claim' ? 'newPassword' : 'password'}
           maxLength={200}
-          returnKeyType="go"
-          onSubmitEditing={() => ready && void submit()}
+          returnKeyType={askEmail ? 'next' : 'go'}
+          submitBehavior={askEmail ? 'submit' : undefined}
+          onSubmitEditing={() => (askEmail ? emailField.current?.focus() : ready && void submit())}
           placeholder={mode === 'claim' ? 'At least 8 characters' : ''}
         />
+        {askEmail ? (
+          <>
+            <Field
+              ref={emailField}
+              label="Email address (optional)"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              autoComplete="email"
+              textContentType="emailAddress"
+              keyboardType="email-address"
+              maxLength={254}
+              returnKeyType="go"
+              onSubmitEditing={() => ready && void submit()}
+            />
+            <T small dim>Only for sending you a link if you forget your password. Nobody else sees it. We send one email first, to confirm it is yours.</T>
+          </>
+        ) : null}
         {error ? <Note tone="error">{error}</Note> : null}
         <Btn label={mode === 'claim' ? 'Save my account' : 'Sign in'} onPress={submit} busy={busy} disabled={!ready} />
+        {mode === 'signin' && emailOn ? (
+          <T small dim>
+            <SiteLink to="/forgot-password">Forgot your password?</SiteLink> The website sends a link to the email address on your account.
+          </T>
+        ) : null}
         {mode === 'claim' ? (
           <T small dim>
             By saving an account you agree to the <SiteLink to="/terms">Terms</SiteLink> and the <SiteLink to="/privacy">Privacy policy</SiteLink>.

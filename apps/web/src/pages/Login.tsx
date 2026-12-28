@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { errText } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { useEmailOn } from '../ui/email.tsx';
 import { PixelText } from '../ui/pixel.tsx';
 
 export function Login() {
@@ -11,6 +12,9 @@ export function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [display, setDisplay] = useState('');
+  const [email, setEmail] = useState('');
+  // An address is only asked for, and a forgotten password only offered a way back, where the server can send email.
+  const emailOn = useEmailOn();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -22,7 +26,7 @@ export function Login() {
     setError('');
     try {
       if (mode === 'in') await signIn(username.trim(), password);
-      else await register(username.trim(), password, display.trim());
+      else await register(username.trim(), password, display.trim(), emailOn ? email.trim() : '');
     } catch (err) {
       setError(errText(err));
     } finally {
@@ -53,8 +57,18 @@ export function Login() {
           <label className="field">Password
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required minLength={mode === 'new' ? 8 : 1} />
           </label>
+          {mode === 'new' && emailOn && (
+            <>
+              <label className="field">Email address (optional)
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={254} aria-describedby="email-why" />
+              </label>
+              {/* Beside the label and not inside it, so that a screen reader reads the field's name first and this after. */}
+              <p id="email-why" className="dim small" style={{ margin: '-6px 0 0' }}>Only for sending you a link if you forget your password. Nobody else sees it. We send one email first, to confirm it is yours.</p>
+            </>
+          )}
           {error && <p className="error small" role="alert">{error}</p>}
           <button className="btn block" disabled={busy}>{busy ? 'One moment...' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
+          {mode === 'in' && emailOn && <p className="small" style={{ margin: 0 }}><Link to="/forgot-password">Forgot your password?</Link></p>}
           {mode === 'new' && (
             // Each opens in its own tab, so what was typed into the form is still there afterwards.
             <p className="dim small" style={{ margin: 0 }}>

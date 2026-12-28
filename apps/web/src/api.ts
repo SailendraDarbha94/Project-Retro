@@ -60,6 +60,10 @@ export interface User {
 
 export interface Me extends User {
   isGuest: boolean;
+  /** Where a link to reset a forgotten password is sent. Empty when the account has none. Only the account itself is told it. */
+  email: string;
+  /** False until the address's owner has followed the link in the confirmation email. No reset link is sent before. */
+  emailConfirmed: boolean;
   isAdmin: boolean;
   avatar: PixelSprite | null;
   paypalEmail: string;
