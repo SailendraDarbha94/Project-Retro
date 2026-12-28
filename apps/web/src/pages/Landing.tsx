@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { GAMES, LocalSim, type GameDef } from '@retro/engine';
 import { CanvasGfx } from '@retro/runtime/src/gfx.ts';
 import { api, timeAgo, type LevelCard, type NewsItem } from '../api.ts';
+import { useAiOffered } from '../ui/ai.tsx';
 import { LevelCardView, StoreLinks, useLoad, useStores } from '../ui/bits.tsx';
 import { GameIcon, PixelText } from '../ui/pixel.tsx';
 
@@ -59,6 +60,8 @@ export function Landing() {
   const featured = useLoad(() => api<{ levels: LevelCard[] }>('/levels?limit=8'));
   const news = useLoad(() => api<{ news: NewsItem[] }>('/news'));
   const stores = useStores();
+  // False until the server has said that it offers them, and when it cannot be asked.
+  const aiOffered = useAiOffered(false);
   return (
     <>
       <section className="hero">
@@ -126,11 +129,14 @@ export function Landing() {
         <div className="wrap">
           <div className="head">
             <PixelText text="MADE BY PLAYERS" px={4} />
-            <p className="lede">Every game takes community levels. The studio runs in your browser: paint tiles, let the AI rough out an idea, test it on the spot, and publish it to every phone.</p>
+            <p className="lede">Every game takes community levels. The studio runs in your browser: paint tiles, {aiOffered ? 'let the AI rough out an idea' : 'roll a fresh layout'}, test it on the spot, and publish it to every phone.</p>
           </div>
           <div className="features">
             <div className="card"><span className="tag teal">Level editor</span><h3 style={{ margin: '10px 0 6px' }}>Paint, check, play</h3><p className="small dim">A tile editor for each game with the game's own rules built in. It tells you what is wrong before anyone has to find out the hard way, and a test-play window sits next to the canvas.</p></div>
-            <div className="card"><span className="tag gold">AI generators</span><h3 style={{ margin: '10px 0 6px' }}>Describe it, get a draft</h3><p className="small dim">"A river splits the map with two bridges." The level generator answers with a playable layout to refine. The sprite generator draws pixel art from a sentence.</p></div>
+            {/* The AI generators are advertised only where the server offers them. Otherwise the card is about the generator every game has. */}
+            {aiOffered
+              ? <div className="card"><span className="tag gold">AI generators</span><h3 style={{ margin: '10px 0 6px' }}>Describe it, get a draft</h3><p className="small dim">"A river splits the map with two bridges." The level generator answers with a playable layout to refine. The sprite generator draws pixel art from a sentence.</p></div>
+              : <div className="card"><span className="tag gold">Generators</span><h3 style={{ margin: '10px 0 6px' }}>Roll a fresh layout</h3><p className="small dim">Every game has its own generator. One click gives you a new layout at the difficulty you pick, one that already passes the game's checks, ready to refine by hand.</p></div>}
             <div className="card"><span className="tag coral">Custom art</span><h3 style={{ margin: '10px 0 6px' }}>Reskin any level</h3><p className="small dim">Draw your own sprites in the pixel editor and swap them into a level, so your stage looks like nobody else's.</p></div>
             <div className="card"><span className="tag green">Creator profiles</span><h3 style={{ margin: '10px 0 6px' }}>A page of your own</h3><p className="small dim">Your avatar, colours, links and everything you have published. Add your page on Buy Me a Coffee, Ko-fi, PayPal or Patreon and supporters can give to you directly.</p></div>
           </div>

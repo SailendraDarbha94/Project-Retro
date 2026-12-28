@@ -40,7 +40,7 @@ export function Terms() {
         <li>The first level you publish is looked at by a moderator before anyone else can see or play it. If it is not approved, the studio tells you why, and you can change it and send it again. Once a level of yours has been approved, what you publish is live at once, and you can share sprites with the community.</li>
         <li>Publish only your own original work. Nothing copied from existing games or from other people: no names, characters, art or level layouts that belong to someone else.</li>
         <li>Nothing offensive, hateful or sexual, and nothing made to harass a person. The filter reads text only, so it cannot see what is drawn in a level or a sprite.</li>
-        <li>You are responsible for everything you publish, including what the AI generators made for you. Check their results before you publish them.</li>
+        <li>You are responsible for everything you publish, including what a generator made for you. Check its results before you publish them.</li>
         <li>You can unpublish or delete your levels and sprites whenever you like. An account can hold up to 500 levels and 500 sprites.</li>
       </ul>
 

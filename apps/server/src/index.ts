@@ -29,6 +29,9 @@ server.listen(env.port, () => {
   console.log(`Project Retro server on http://localhost:${env.port}  (${GAMES.length} games)`);
   if (!play) console.log('The play page is not built, so rooms cannot be opened yet. Run: npm run build');
   if (!website) console.log('The website is not built, so only the API and the play page are served. Run: npm run build');
+  // Said when it is on, since it can cost money, and when a key for Claude is waiting for a switch that is off.
+  if (env.ai.offered) console.log('The AI generators are switched on (AI_GENERATORS).');
+  else if (env.anthropicKey) console.log('ANTHROPIC_API_KEY is set, but the AI generators are switched off, so nothing uses it. AI_GENERATORS=on switches them on.');
   // Which phones an invite link opens the app on. Said on a hosted server, and anywhere a setting for it is wrong.
   const links = readAppLinks(env.app);
   for (const problem of links.problems) console.error(problem);

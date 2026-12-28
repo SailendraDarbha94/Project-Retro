@@ -1,11 +1,18 @@
 import { Link } from 'react-router-dom';
+import { useAiOffered } from '../ui/ai.tsx';
 import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.tsx';
 
 /**
  * Open to everyone: app stores ask for a public privacy policy. Each statement here describes what the
  * server and the apps do today, so a change to what is stored, sent on or deleted needs a change here too.
+ *
+ * The statements about the AI generators are shown only where the server offers them (AI_GENERATORS).
+ * Where it does not, nothing is sent to the AI service and no record of a generation names an account,
+ * so the policy says nothing of them. If the server cannot be asked they are shown: a policy may say
+ * too much, never too little.
  */
 export function Privacy() {
+  const ai = useAiOffered(true);
   return (
     <LegalPage title="PRIVACY POLICY" dated>
       <p>
@@ -40,7 +47,7 @@ export function Privacy() {
       <h3>Making things</h3>
       <ul>
         <li>The levels and sprites you make on this website, as drafts or published, with their names and how many players have played and liked each level.</li>
-        <li>Each time an AI generator makes something for you: when, whether it was a level or a sprite, and what the answer cost us. For about a day the entry also names your account, so that the daily limit on AI generations can be counted. What you typed and what was made are not part of it.</li>
+        {ai && <li>Each time an AI generator makes something for you: when, whether it was a level or a sprite, and what the answer cost us. For about a day the entry also names your account, so that the daily limit on AI generations can be counted. What you typed and what was made are not part of it.</li>}
       </ul>
       <h3>Reports</h3>
       <ul>
@@ -65,7 +72,7 @@ export function Privacy() {
         <li><b>Your voice.</b> While your talk button is on, your phone sends what you say to our server, which passes it straight on to the other people in your room who have voices switched on. It is not recorded, saved or listened to. That is also why a report about voice chat depends on you describing what you heard.</li>
         <li><b>The microphone when you are not talking.</b> It is on only while your talk button is on, and never while the app is in the background.</li>
         <li><b>Who you are outside the game.</b> The app does not ask for your real name, phone number, age, contacts, photos or location, and it uses no advertising ID.</li>
-        <li><b>What you type into the AI generators.</b> It is passed on, as described below, and not kept by us.</li>
+        {ai && <li><b>What you type into the AI generators.</b> It is passed on, as described below, and not kept by us.</li>}
         <li><b>Cookies.</b> This website sets none.</li>
       </ul>
 
@@ -80,7 +87,7 @@ export function Privacy() {
       <ul>
         <li><b>Other players and visitors.</b> Other players can see your username, display name, picture and colour: in rooms, in search, and on leaderboards next to your scores. Your page on this website is public. It also shows your text about yourself, your links and support links, when you joined, your published levels and the sprites you shared. Your friends can see whether you are online and which room you are in. Someone whose friend request is still waiting cannot: until it is accepted, the request shows each of you only the other&apos;s username, display name, picture and colour.</li>
         <li><b>The sites behind Support buttons.</b> A Support button on a creator&apos;s page leads to another company&apos;s site: Buy Me a Coffee, Ko-fi, PayPal, Patreon or GitHub. We send that site nothing about you, not even which page you came from. What you do there is under that site&apos;s own privacy policy.</li>
-        <li><b>An AI service</b>, for the generators only. When a creator asks for a level or a sprite from a description, the description they typed is sent to Claude, an AI service run by Anthropic, together with the rules of the game or the size of the sprite. Nothing about the account is sent, and Anthropic handles the description under its own terms. Where the AI service is not set up, a built-in generator answers instead and nothing leaves our server.</li>
+        {ai && <li><b>An AI service</b>, for the generators only. When a creator asks for a level or a sprite from a description, the description they typed is sent to Claude, an AI service run by Anthropic, together with the rules of the game or the size of the sprite. Nothing about the account is sent, and Anthropic handles the description under its own terms. Where the AI service is not set up, a built-in generator answers instead and nothing leaves our server.</li>}
         <li><b>Our moderators&apos; chat.</b> When a report comes in, one line about it may be posted to a private Slack or Discord chat that our moderators use: the level&apos;s name or the player&apos;s username, the reason given, and a link to the reports page. It never says who sent the report. The same chat is told when a new creator&apos;s first level starts waiting for approval: the level&apos;s name, its game and its creator&apos;s username.</li>
         <li><b>Our hosting company.</b> The server and its database run on computers we rent. The company that runs them stores the data for us and can see the internet addresses that connect.</li>
         <li><b>Resend</b>, for emails only. Our server cannot deliver email by itself, so each email is handed to Resend, a company that sends email for websites and apps. Resend receives the address the email goes to and the email itself, which holds your username and, in most cases, a link. It keeps a record of the emails it has sent for a limited time, under its own privacy policy. Nothing else about you is sent to it, and nothing at all if your account has no email address. Where email is not set up on our server, no address can be added and nothing is sent.</li>
@@ -96,7 +103,7 @@ export function Privacy() {
         <li><b>Game invites:</b> they stop showing after 30 minutes, or sooner if the room closes. The record itself goes when it is dismissed, when a newer invite from the same friend replaces it, or when either account is deleted.</li>
         <li><b>Reports:</b> kept after they are closed, as a record for the moderators. A report is erased when the account or the level it is about is deleted.</li>
         <li><b>A level that a moderator removed:</b> hidden, not erased. It is erased together with its creator&apos;s account.</li>
-        <li><b>The entries about AI generations:</b> your account is taken off each one after about a day, or at once when you delete your account. What is left, the time, level or sprite, and the cost, is kept as our record of what the AI service cost and says nothing about who asked.</li>
+        {ai && <li><b>The entries about AI generations:</b> your account is taken off each one after about a day, or at once when you delete your account. What is left, the time, level or sprite, and the cost, is kept as our record of what the AI service cost and says nothing about who asked.</li>}
         <li><b>Rooms and voice:</b> nothing is kept. A room lives only in the server&apos;s memory and is gone shortly after the last player leaves.</li>
         <li><b>Backups:</b> a backup copy of the database made before you deleted something still contains it, until that backup is replaced by a newer one.</li>
       </ul>
@@ -112,8 +119,9 @@ export function Privacy() {
         invites, blocks, stars and likes, every level and sprite you made, including published ones, and any reports about you.
       </p>
       <p>
-        Two things stay. Reports you sent are kept without your name on them. Entries about AI generations from the last day stay without your
-        account on them. Money given to you through a support link was never with us, so deleting your account here changes nothing on that site.
+        {ai ? 'Two things stay.' : 'One thing stays.'} Reports you sent are kept without your name on them.
+        {ai && ' Entries about AI generations from the last day stay without your account on them.'} Money given to you through a support
+        link was never with us, so deleting your account here changes nothing on that site.
       </p>
       <p>
         If you cannot sign in, for example because you lost your password and the account has no confirmed email address to{' '}

@@ -18,8 +18,21 @@ export function amount(name: string, raw: string | undefined, fallback: number, 
   if (!text) return fallback;
   const n = Number(text);
   if (Number.isFinite(n) && n >= 0 && (!whole || Number.isInteger(n))) return n;
-  console.error(`${name} is set to "${text}", which is not a ${whole ? 'whole number' : 'number'} of zero or more. It counts as 0 until it is fixed, which turns the AI generators off.`);
+  console.error(`${name} is set to "${text}", which is not a ${whole ? 'whole number' : 'number'} of zero or more. It counts as 0 until it is fixed, so Claude is not asked.`);
   return 0;
+}
+
+/**
+ * A setting that switches something on. Unset, empty or a plain word for off leaves it off. Anything else
+ * that is not a plain word for on leaves it off too and is reported, because off is the reading that
+ * shows and spends nothing.
+ */
+export function switchedOn(name: string, raw: string | undefined): boolean {
+  const text = raw?.trim() ?? '';
+  const word = text.toLowerCase();
+  if (['1', 'on', 'true', 'yes'].includes(word)) return true;
+  if (!['', '0', 'off', 'false', 'no'].includes(word)) console.error(`${name} is set to "${text}", which says neither on nor off. It counts as off until it is fixed.`);
+  return false;
 }
 
 export const env = {
@@ -30,8 +43,13 @@ export const env = {
   webOrigin: (process.env.WEB_ORIGIN?.trim() || 'http://localhost:5173').replace(/\/+$/, ''),
   allowGuests: process.env.ALLOW_GUESTS !== '0',
   anthropicKey: process.env.ANTHROPIC_API_KEY || '',
-  /** What the AI generators may cost. Either one at zero turns them off. See ai-limits.ts. */
+  /** The AI generators: whether the server offers them at all, and what they may cost. A limit at zero keeps Claude from being asked. See ai-limits.ts. */
   ai: {
+    /**
+     * Whether making a level or a sprite from a typed description is offered at all. Off unless AI_GENERATORS
+     * is on: the website then shows nothing of it and the server refuses requests for it.
+     */
+    offered: switchedOn('AI_GENERATORS', process.env.AI_GENERATORS),
     /** How many AI generations one account gets in any 24 hours. */
     dailyLimit: amount('AI_DAILY_LIMIT', process.env.AI_DAILY_LIMIT, 5, true),
     /** What all accounts together may spend on Claude in a calendar month, in millionths of a US dollar. */
