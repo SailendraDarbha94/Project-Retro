@@ -14,6 +14,7 @@ export function Studio() {
   const publishing = usePublishing();
   const nav = useNavigate();
   const [toast, say] = useToast();
+  const [renaming, setRenaming] = useState<LevelCard | null>(null);
   const [picking, setPicking] = useState(false);
   const levels = useLoad(() => api<{ levels: LevelCard[] }>('/levels/mine'));
   const tips = useLoad(() => api<Tips>('/tips/received'));
@@ -75,6 +76,7 @@ export function Studio() {
         {mine.map((l) => (
           <LevelCardView key={l.id} level={l}>
             <Link className="btn small" to={`/studio/level/${l.id}`}>Edit</Link>
+            <button className="btn small ghost" onClick={() => setRenaming(l)}>Rename</button>
             {l.status === 'published'
               ? <button className="btn small ghost" onClick={() => act(() => api(`/levels/${l.id}/unpublish`, { method: 'POST' }), 'Moved back to drafts')}>Unpublish</button>
               : l.status === 'pending'
@@ -114,7 +116,53 @@ export function Studio() {
           </div>
         </Modal>
       )}
+      {renaming && (
+        <RenameModal
+          level={renaming}
+          onClose={() => setRenaming(null)}
+          onDone={(name) => {
+            setRenaming(null);
+            say(`Renamed to "${name}"`);
+            levels.reload();
+          }}
+        />
+      )}
       {toast}
     </div>
+  );
+}
+
+/** A small dialog that changes a level's name and nothing else, so a creator need not open the editor for it. */
+function RenameModal({ level, onClose, onDone }: { level: LevelCard; onClose(): void; onDone(name: string): void }) {
+  const [name, setName] = useState(level.name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api<{ name: string }>(`/levels/${level.id}`, { method: 'PATCH', body: { name } });
+      onDone(r.name);
+    } catch (e) {
+      setError(errText(e));
+      setBusy(false);
+    }
+  };
+  const unchanged = name.trim() === level.name;
+  return (
+    <Modal onClose={onClose}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!busy && name.trim() && !unchanged) void save(); }}>
+        <h3>Rename level</h3>
+        <label className="field">Level name ({name.length}/40)
+          <input value={name} maxLength={40} autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {level.status === 'published' && <p className="small dim" style={{ margin: 0 }}>It stays published and keeps its plays and likes. Players see the new name from now on.</p>}
+        {error && <p className="error small" role="alert" style={{ margin: 0 }}>{error}</p>}
+        <div className="row">
+          <button className="btn" type="submit" disabled={busy || !name.trim() || unchanged}>{busy ? 'Saving...' : 'Rename'}</button>
+          <button className="btn ghost" type="button" onClick={onClose}>Cancel</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

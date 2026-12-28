@@ -625,6 +625,19 @@ api.post('/levels', wrap((req, res) => {
   res.json({ id: r.id, errors: validateLevel(game, level) });
 }));
 
+/**
+ * Rename a level without opening it in the editor. The name is kept twice, in the list's own column and
+ * inside the level, and both change. Nothing else about the level does: its layout, whether it is
+ * published, and its plays and likes stay as they are.
+ */
+api.patch('/levels/:id', wrap((req, res) => {
+  const { me, row } = ownLevel(req);
+  mayPost(me);
+  const name = clean(str(req.body?.name, 'Level name', 40), 'level name');
+  run('UPDATE levels SET name = ?, data = ?, updated_at = ? WHERE id = ?', name, JSON.stringify({ ...JSON.parse(row.data), name }), now(), row.id);
+  res.json({ id: row.id, name });
+}));
+
 api.put('/levels/:id', wrap((req, res) => {
   const { me, row } = ownLevel(req);
   mayPost(me);
