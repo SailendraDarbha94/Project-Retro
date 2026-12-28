@@ -81,16 +81,16 @@ test('a computer player counts as a player of the game, so one person can play a
   host.say({ y: 'start' });
   const [start] = got(host, 'start');
   assert.deepEqual([start.game, start.players, start.slot], ['neon', 2, 0]);
-  // Nobody sends buttons for the second seat, and yet it steers: the server plays it. On this open board it
-  // can glide for a good while before it has to turn, and every match starts differently, so it gets until
-  // shortly before a match with one idle player ends. Ten seconds were not enough in one match out of 25.
-  const pressed = new Set<number>();
-  for (let i = 0; i < 30 && pressed.size < 2; i++) {
-    run(60);
-    for (const m of got(host, 'snap')) pressed.add(m.in[1]);
-  }
-  assert.ok(pressed.size > 1, `the computer player only ever held ${[...pressed]}`);
-  assert.ok(got(host, 'snap').every((m) => m.in[0] === 0));
+  // Nobody sends buttons for the second seat, and yet its dart turns: the server plays it. The buttons a
+  // snapshot carries cannot show that: a turn is a press of one tick, a snapshot goes out every third tick,
+  // and every match starts differently, so in one match out of 25 no snapshot catches one. Where the dart
+  // points is in every snapshot, and the dart of the seat nobody steers keeps to the way it set off.
+  run(600);
+  const snaps = got(host, 'snap');
+  const ways = (seat: number) => new Set(snaps.map((m) => m.s.riders[seat].d));
+  assert.ok(ways(1).size > 1, 'the computer player\'s dart never turned');
+  assert.equal(ways(0).size, 1, 'the dart nobody steers turned');
+  assert.ok(snaps.every((m) => m.in[0] === 0));
   host.say({ y: 'leave' });
 });
 
