@@ -281,3 +281,14 @@ test('the computer player never shoots the tower, whatever its rank', () => {
     }
   }
 });
+
+test("a level's own art for the retired cracked brick still passes the level check", () => {
+  const lv = field();
+  assert.equal(g.sprites.crack, undefined, 'the game no longer draws it');
+  lv.skin = { sprites: { crack: g.sprites.brick.slice() } };
+  assert.deepEqual(validateLevel(g, lv), []);
+  lv.skin = { sprites: { crack: ['r'] } };
+  assert.notDeepEqual(validateLevel(g, lv), [], 'it is still held to its old size');
+  lv.skin = { sprites: { nosuch: g.sprites.brick.slice() } };
+  assert.notDeepEqual(validateLevel(g, lv), [], 'a name the game never had is still refused');
+});

@@ -153,15 +153,16 @@ const BRICK_SPR = tileRows(
   2,
 );
 
+// A white plate with a lit top and left edge and a grey lower lip.
 const STEEL_SPR = tileRows(
   px(`
+    WWWWWWsk
+    WXXXXXsk
+    WXXXXXsk
+    WXXXXXsk
+    WXXXXXsk
+    WXXXXXsk
     ssssssSk
-    sWWsssSk
-    sWssssSk
-    ssssssSk
-    ssssssSk
-    ssssssSk
-    SSSSSSSk
     kkkkkkkk
   `),
   2,
@@ -199,22 +200,22 @@ const BUSH_SPR = tileRows(
 );
 
 const ICE_SPR = px(`
-  iiiiiiiiiiiiiiii
-  iiiiiiiiiiiiiiii
-  iiWWWiiiiiiiiiii
-  iiiiiiiiiijjiiii
-  iiiiiiiiiiiijjii
-  iiiiiiiiiiiiiiii
-  iiiiiiWWiiiiiiii
-  iijiiiiiiiiiiiii
-  iiijjiiiiiiiWWWi
-  iiiiijiiiiiiiiii
-  iiiiiiiiiiiiiiii
-  iiiiiiiiijiiiiii
-  iWWiiiiiiijjiiii
-  iiiiiiiiiiiiiiii
-  iiiiiiiiiiiiWWii
-  iiiiiiiiiiiiiiii
+  YYYYYYYYYYYYYYYY
+  YYYYYYYYYYYYYYYY
+  YYWWWYYYYYYYYYYY
+  YYYYYYYYYYZZYYYY
+  YYYYYYYYYYYYZZYY
+  YYYYYYYYYYYYYYYY
+  YYYYYYWWYYYYYYYY
+  YYZYYYYYYYYYYYYY
+  YYYZZYYYYYYYWWWY
+  YYYYYZYYYYYYYYYY
+  YYYYYYYYYYYYYYYY
+  YYYYYYYYYZYYYYYY
+  YWWYYYYYYYZZYYYY
+  YYYYYYYYYYYYYYYY
+  YYYYYYYYYYYYWWYY
+  YYYYYYYYYYYYYYYY
 `);
 
 const HQ_SPR = px(`
@@ -1444,7 +1445,9 @@ export const tanks: GameDef<S> = {
     k: '#14151f', g: '#5d6b82', y: '#f2c14e', o: '#c8862a', w: '#fff4d6',
     r: '#b4502e', R: '#7a2f1e', m: '#d9a066', s: '#aab4c4', S: '#6b7890',
     b: '#2f6fd0', B: '#6fb3ff', G: '#2e8b3d', L: '#63c74d', e: '#e43b44',
-    c: '#3ad6c6', W: '#ffffff', i: '#9fd0df', j: '#6aa3bd',
+    c: '#3ad6c6', W: '#ffffff',
+    // Added after levels could carry colours of their own, which the editor letters from "a" on: X steel, Y and Z ice.
+    X: '#e3e8ef', Y: '#9fd0df', Z: '#6aa3bd',
   },
   swaps: {
     p1: { y: '#63c74d', o: '#2e8b3d' },
@@ -1482,6 +1485,8 @@ export const tanks: GameDef<S> = {
     dent1: DENT1,
     dent2: DENT2,
   },
+  // The cracked brick went when walls began to go piece by piece.
+  retired: { crack: BRICK_SPR },
   icon: 'tankA',
   tiles: [
     { ch: '.', name: 'Ground', color: '#1b1d2a' },
