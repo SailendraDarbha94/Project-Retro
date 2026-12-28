@@ -151,6 +151,8 @@ export interface Tune {
   drumVol?: number;
   /** `ceiling`: heard through a small speaker overhead, thin and boxy. */
   through?: 'ceiling';
+  /** Played through once and then silent, where a tune otherwise comes round again: a fanfare. */
+  once?: boolean;
 }
 
 /** What one of the two action buttons does in a game. */

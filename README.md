@@ -61,8 +61,16 @@ of the lift the player is in or on.
 A tune is text in the game's file (`tunes` in its `GameDef`): sixteen steps to a bar, a note name to
 start a note, `-` to hold it, `.` for silence. `packages/engine/src/tunes.ts` reads and checks it and
 `packages/runtime/src/tunes.ts` plays it, always from where the match's clock puts it, so every phone in
-a room is on the same beat. Lift Agent's is the first: it plays only inside a lift, through a small
-speaker in the ceiling.
+a room is on the same beat. `riff` in the engine's `tunes.ts` writes one rhythm over several bars' notes.
+
+Every game has a tune and lists it for the whole match. A game with more than one lists whichever fits
+the moment, which is all it takes for a tune to follow the match: Lift Agent's sneaking tune gives way
+to the lift's own inside a lift (through a small speaker in the ceiling), Bounce Heist's to a chase
+while the alarm rings, Rift Raiders' to the Warden's, and Turbo Lane's, Boom Room's and Neon Trails'
+speed up for a player's last lap, for sudden death and for the closing walls (the same notes listed
+again with a higher `bpm`). The lobby, the results and the end of a party night have tunes of their own,
+`HOUSE_TUNES` in the engine's `tunes.ts`, which the play page plays by its own clock; the party night
+one is marked `once` and is a fanfare, after which the lobby's returns.
 
 Every game also has a computer player: `bot` in its `GameDef` looks at the game and answers with the
 buttons it would press. It plays the seats a host fills in a room, the other seats of a versus game in
@@ -226,9 +234,9 @@ screen rotation. The ones the play screen needs are the `Prefs` in
   disc: its half of the controls upright, its bar beside the picture sideways.
 - **Button colours.** A and B each take one of eight colours (`BUTTON_COLORS` in `prefs.ts`), chosen so
   the dark letter and drawing stay readable on all of them. They are kept on the phone, not in the account.
-- **Volumes.** Music, Effects and Voices each have their own. Music is a game's tune; Effects are
-  everything else a game plays. The note button beside a match steps through all of a game's sound,
-  the tune off, and no game sound at all, until the room is left. While someone talks the effects dip
+- **Volumes.** Music, Effects and Voices each have their own. Music is the tunes, a game's and the
+  lobby's and results'; Effects are everything else a game plays. The note button beside a match steps
+  through all of a game's sound, the tunes off, and no game sound at all, until the room is left. While someone talks the effects dip
   and the tune dips further, and a limiter keeps many sounds at once from distorting
   (`packages/runtime/src/audio.ts`).
 - **Vibration.** Off, Buttons or Everything. Buttons is a tap for every press and for every shot the game
@@ -487,7 +495,8 @@ that does not exist through.
 validation, the generators and that the server playing a seat gives the same match as the game played
 directly, that each game describes the buttons it uses and marks whose moment a sound is, that the
 sounds a game lists as lasting are ones the play screen can make and that listing them changes nothing in
-the match, that every tune is in time and in its key, that the
+the match, that every tune is in time and in its key, that every game plays one of its tunes from the
+first moment of a match to the last and changes it when the match does, that the
 controls fit beside each other on phones from 360 to 430 points wide, then party night (the list of games, the points, whole nights played in a room), the voice format,
 who in a room may hear whom, computer players in a room, blocking, reporting,
 a new creator's first level waiting for approval and what an admin can decide about it,
@@ -828,10 +837,12 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
 - Vibration has only been checked as far as the play screen asking the app for it. An iPhone gives none in
   Low Power Mode, and probably none while the talk button is held, because iOS keeps vibration quiet while
   the microphone records. Neither has been tried on a phone.
-- The engines, the wheel, the lift's motor and tune and the three volumes have been measured in a desktop
-  browser (what plays, when, how loud and at what pitch) and never heard, on a phone or anywhere else.
-  Whether they sound right, how they balance on a phone's small speaker and what they cost a battery
-  still need a phone and ears.
+- The engines, the wheel, the lift's motor, every tune and the three volumes have been measured in a
+  desktop browser (what plays, when, how loud and at what pitch) and never heard, on a phone or anywhere
+  else. The tunes were written as notes and checked for time, key and clashing notes, which says nothing
+  about whether they are good tunes. Whether any of it sounds right, how it balances on a phone's small
+  speaker, whether a tune wears thin over a long evening and what it all costs a battery still need a
+  phone and ears.
 - Invite links have been tried in a desktop browser only: the website's page for a code, what the app does
   with a link, and what a build would declare. That a tapped link opens the installed app has not been tried
   on any phone. It cannot be until the app is built for a hosted site and, on iPhone, signed by a paid

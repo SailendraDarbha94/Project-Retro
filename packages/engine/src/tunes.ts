@@ -16,6 +16,20 @@ export function noteHz(name: string): number {
   return m ? 440 * 2 ** ((SEMITONE[m[1]] + (Number(m[2]) + 1) * 12 - 69) / 12) : 0;
 }
 
+/**
+ * Bars that share a rhythm, written once. A digit in `pattern` stands for that note of a bar's own list,
+ * so `riff('1 . 2 . 3 . 2 .', 'E4 G4 B4', 'C4 E4 G4')` is the same figure on two chords, one bar each.
+ */
+export function riff(pattern: string, ...bars: string[]): string {
+  const steps = pattern.trim().split(/\s+/);
+  return bars
+    .map((bar) => {
+      const own = bar.trim().split(/\s+/);
+      return steps.map((w) => (/^[1-9]$/.test(w) ? own[Number(w) - 1] ?? '?' : w)).join(' ');
+    })
+    .join(' | ');
+}
+
 const words = (text: string): string[] => text.trim().split(/\s+/).filter((w) => w !== '|');
 
 /** A track with its words laid out one to a step, chords spelled out as their notes. */
@@ -94,3 +108,85 @@ export function tuneProblems(tune: Tune): string[] {
   if (tune.drums) for (const w of words(tune.drums)) if (!'.ksht'.includes(w) || w.length !== 1) errs.push(`drums: "${w}" is not a drum`);
   return [...new Set(errs)];
 }
+
+/**
+ * The tunes around the games, which belong to no game: `lobby` while a room waits for its players,
+ * `results` behind the results of a match, and `night` once, when a party night's final table comes up.
+ */
+export const HOUSE_TUNES: Record<'lobby' | 'results' | 'night', Tune> = {
+  // G major, unhurried: a music box over a held chord. Something to wait to, and to talk over.
+  lobby: {
+    bpm: 96,
+    key: 'G A B C D E F#',
+    tracks: [
+      {
+        wave: 'box', env: 'bell', vol: 0.1,
+        notes: `
+          B4 - - - D5 - - - G5 - - - D5 - - - |
+          E5 - - - - - B4 - G4 - - - B4 - - - |
+          C5 - - - E5 - - - G5 - - - E5 - - - |
+          F#5 - - - - - D5 - A4 - - - D5 - - - |
+          G5 - - - D5 - - - B5 - - - A5 - G5 - |
+          E5 - - - - - G5 - B5 - - - G5 - - - |
+          E5 - - - C5 - - - D5 - - - F#5 - A5 - |
+          G5 - - - - - - - D5 - - - B4 - - -`,
+      },
+      {
+        wave: 'triangle', env: 'soft', vol: 0.045,
+        set: { g: 'G3+B3+D4', e: 'E3+G3+B3', c: 'C4+E4+G4', d: 'D4+F#4+A4' },
+        notes: [riff('1 - - - - - - - - - - - - - - -', 'g', 'e', 'c', 'd', 'g', 'e'), 'c - - - - - - - d - - - - - - -', riff('1 - - - - - - - - - - - - - - -', 'g')].join(' | '),
+      },
+      {
+        wave: 'bass', env: 'bass', vol: 0.13,
+        notes: riff('1 - - - . . . . 2 - - - . . . .', 'G2 D3', 'E2 B2', 'C3 G2', 'D3 A2', 'G2 D3', 'E2 B2', 'C3 D3', 'G2 D3'),
+      },
+    ],
+    drums: new Array(8).fill('k . . . h . . . k . . . h . h .').join(' | '),
+    drumVol: 0.5,
+  },
+  // C major, four bars that neither gloat nor sulk, since the winner and the loser both hear them.
+  results: {
+    bpm: 92,
+    key: 'C D E F G A B',
+    tracks: [
+      {
+        wave: 'box', env: 'bell', vol: 0.1,
+        notes: `
+          E5 - - - G5 - - - C6 - - - G5 - - - |
+          E5 - - - A5 - - - C6 - - - A5 - - - |
+          F5 - - - A5 - - - C6 - - - A5 - F5 - |
+          D5 - - - G5 - - - B5 - - - D6 - - -`,
+      },
+      {
+        wave: 'bass', env: 'bass', vol: 0.12,
+        notes: riff('1 - - - - - - - 2 - - - - - - -', 'C3 G2', 'A2 E3', 'F2 C3', 'G2 D3'),
+      },
+    ],
+  },
+  // The end of a party night: four bars of fanfare, once.
+  night: {
+    bpm: 132,
+    key: 'C D E F G A B',
+    once: true,
+    tracks: [
+      {
+        wave: 'pulse25', env: 'lead', vol: 0.085,
+        notes: `
+          C5 - E5 - G5 - C6 - - - G5 - C6 - - - |
+          A5 - - - F5 - A5 - C6 - - - A5 - - - |
+          B5 - - - G5 - B5 - D6 - - - B5 - D6 - |
+          E6 - - - - - - - C6 - - - - - - -`,
+      },
+      {
+        wave: 'square', env: 'pluck', vol: 0.03,
+        set: { c: 'E4+G4+C5', f: 'F4+A4+C5', g: 'D4+G4+B4' },
+        notes: [riff('1 - . . 1 - . . 1 - . . 1 - . .', 'c', 'f', 'g'), 'c - - - - - - - c - - - - - - -'].join(' | '),
+      },
+      {
+        wave: 'bass', env: 'bass', vol: 0.16,
+        notes: [riff('1 - . . 2 - . . 1 - . . 2 - . .', 'C3 G2', 'F2 C3', 'G2 D3'), 'C3 - - - - - - - C2 - - - - - - -'].join(' | '),
+      },
+    ],
+    drums: [...new Array(3).fill('k . h . s . h . k . h . s . h .'), 'k . . . s . . . k . . . . . . .'].join(' | '),
+  },
+};

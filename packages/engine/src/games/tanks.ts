@@ -5,7 +5,8 @@
 import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, chance, clamp, feelFor, sfxFor, sfxForAll, findTiles, flood, level, mapRows, overlap, px, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
-import type { BaseState, GameDef, Gfx, Lasting, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'tanks';
 const TS = 16;
@@ -1354,9 +1355,11 @@ function drawTank(g: Gfx, s: S, tk: Tank, swap: string | undefined): void {
 
 /** The player's own tank: its engine ticks over while it stands, and its tracks clatter while it rolls. */
 function lasting(s: S, viewer: number): Lasting[] {
+  if (s.over) return [];
+  const out: Lasting[] = [{ k: 'tune', tune: 'drill', a: 1 }];
   const p = s.players[viewer];
-  if (s.over || !p || !p.alive) return [];
-  return [{ k: 'tank', a: 1, v: p.moving ? 1 : 0 }];
+  if (p?.alive) out.push({ k: 'tank', a: 1, v: p.moving ? 1 : 0 });
+  return out;
 }
 
 function draw(s: S, g: Gfx): void {
@@ -1437,6 +1440,35 @@ function draw(s: S, g: Gfx): void {
   }
 }
 
+/**
+ * A drum call more than a tune: a parade-ground snare, a bugle that keeps to the three notes a bugle
+ * has, and long gaps, so the engines and the guns are what you hear. A minor.
+ */
+const DRILL_TUNE: Tune = {
+  bpm: 108,
+  key: 'A B C D E F G G#',
+  tracks: [
+    {
+      wave: 'pulse25', env: 'lead', vol: 0.07,
+      notes: `
+        A4 - - A4 A4 - C5 - E5 - - - . . . . |
+        E5 - - C5 C5 - A4 - E4 - - - . . . . |
+        F4 - - A4 A4 - C5 - F5 - - - . . . . |
+        G4 - - B4 B4 - D5 - G5 - - - . . D5 - |
+        E5 - - E5 E5 - C5 - A4 - - - C5 - E5 - |
+        A5 - - - E5 - - - C5 - - - A4 - - - |
+        D5 - - F5 F5 - A5 - G#5 - - E5 E5 - B4 - |
+        A4 - - - - - - - . . . . . . . .`,
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.15,
+      notes: [riff('1 - . . 2 - . . 1 - . . 2 - . .', 'A2 E2', 'A2 E2', 'F2 C3', 'G2 D3', 'A2 E2', 'A2 E2'), 'D3 - . . A2 - . . E2 - . . E3 - . .', 'A2 - . . E2 - . . A2 - - - . . . .'].join(' | '),
+    },
+  ],
+  drums: [...new Array(7).fill('k . . s s . s . k . . s s s s .'), 'k . s s k . s s k s s s s . . .'].join(' | '),
+  drumVol: 0.8,
+};
+
 export const tanks: GameDef<S> = {
   id: ID,
   name: 'Brick Brigade',
@@ -1514,6 +1546,7 @@ export const tanks: GameDef<S> = {
   step,
   draw,
   lasting,
+  tunes: { drill: DRILL_TUNE },
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.scores }),
   bot,
 };

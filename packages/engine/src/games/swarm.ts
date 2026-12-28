@@ -5,7 +5,8 @@
 import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, sfxFor, level, overlap, px, rndInt } from '../core.ts';
 import { pad } from '../font.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'swarm';
 const VW = 256;
@@ -1303,6 +1304,39 @@ function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
   }
 }
 
+/** Deep space: a slow, thin line a long way above a figure that never stops turning. D minor. */
+const SWARM_TUNE: Tune = {
+  bpm: 138,
+  key: 'D E F G A A# C C#',
+  tracks: [
+    {
+      wave: 'pulse12', env: 'lead', vol: 0.08,
+      notes: `
+        D5 - - - - - F5 - A5 - - - - - G5 - |
+        F5 - - - - - E5 - D5 - - - . . . . |
+        D5 - - - - - F5 - A#5 - - - - - A5 - |
+        G5 - - - - - E5 - C5 - - - . . E5 - |
+        F5 - - - A5 - - - D6 - - - - - C6 - |
+        A5 - - - - - F5 - D5 - - - . . . . |
+        G5 - - - A#5 - - - D6 - - - A#5 - G5 - |
+        A5 - - - - - E5 - C#5 - - - E5 - A5 -`,
+    },
+    {
+      wave: 'square', env: 'pluck', vol: 0.028,
+      notes: riff('1 2 3 4 3 2 1 2 3 4 3 2 1 2 3 2', 'D4 F4 A4 D5', 'D4 F4 A4 D5', 'A#3 D4 F4 A#4', 'C4 E4 G4 C5', 'D4 F4 A4 D5', 'D4 F4 A4 D5', 'G3 A#3 D4 G4', 'A3 C#4 E4 A4'),
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.15,
+      notes: riff('1 . 1 . 1 . 1 . 1 . 1 . 1 . 2 .', 'D3 A2', 'D3 A2', 'A#2 F2', 'C3 G2', 'D3 A2', 'D3 A2', 'G2 D3', 'A2 E3'),
+    },
+  ],
+  drums: new Array(8).fill('k . h . h . h . k . h . h . h h').join(' | '),
+  drumVol: 0.6,
+};
+
+/** Music only: the tune plays for everyone for as long as the swarm is fought. */
+const lasting = (s: S): Lasting[] => (s.over ? [] : [{ k: 'tune', tune: 'swarm', a: 1 }]);
+
 export const swarm: GameDef<S> = {
   id: ID,
   name: 'Nova Swarm',
@@ -1370,6 +1404,8 @@ export const swarm: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
+  tunes: { swarm: SWARM_TUNE },
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.scores }),
   bot,
 };

@@ -11,7 +11,8 @@ import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, clamp, feelFor, findTiles, level, mapRows, overlap, pick, px, rndInt, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, LEDGE, SOLID, moveBody, pxOf, type Body } from '../platform.ts';
-import type { BaseState, GameDef, Gfx, Lasting, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'bigtop';
 const TS = 16;
@@ -2081,9 +2082,11 @@ function drawRunner(g: Gfx, s: S, p: Runner, i: number, camX: number, isGhost: b
  * others being ghosts. In the air and while stunned the wheel spins on with no foot on the pedals.
  */
 function lasting(s: S, viewer: number): Lasting[] {
+  if (s.over) return [];
+  const out: Lasting[] = [{ k: 'tune', tune: 'circus', a: 1 }];
   const p = s.run[viewer];
-  if (s.over || !p || p.done !== 0 || s.t < START_T) return [];
-  return [{ k: 'wheel', a: 1, v: Math.abs(p.vx) / VMAX, on: p.ground && p.stun === 0 }];
+  if (p && p.done === 0 && s.t >= START_T) out.push({ k: 'wheel', a: 1, v: Math.abs(p.vx) / VMAX, on: p.ground && p.stun === 0 });
+  return out;
 }
 
 function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
@@ -2229,6 +2232,37 @@ function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
   }
 }
 
+/** The band in the ring: an oom-pah under a tune that runs up and down the chord. C major. */
+const CIRCUS_TUNE: Tune = {
+  bpm: 120,
+  key: 'C D E F G A B',
+  tracks: [
+    {
+      wave: 'pulse25', env: 'lead', vol: 0.08,
+      notes: `
+        E5 - G5 - C6 - G5 - E5 - G5 - C6 - - - |
+        C6 - A5 - G5 - E5 - C5 - E5 - G5 - - - |
+        D5 - G5 - B5 - G5 - D5 - G5 - B5 - - - |
+        B5 - G5 - D5 - G5 - B4 - D5 - G5 - - - |
+        F5 - A5 - C6 - A5 - F5 - A5 - C6 - D6 - |
+        C6 - G5 - E5 - G5 - C6 - - - G5 - - - |
+        F5 - D5 - B4 - D5 - G5 - B5 - D6 - B5 - |
+        C6 - - - G5 - - - C5 - - - . . . .`,
+    },
+    {
+      wave: 'square', env: 'pluck', vol: 0.03,
+      set: { c: 'E4+G4+C5', g: 'D4+G4+B4', f: 'F4+A4+C5' },
+      notes: riff('. . . . 1 - . . . . . . 1 - . .', 'c', 'c', 'g', 'g', 'f', 'c', 'g', 'c'),
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.16,
+      notes: riff('1 - . . . . . . 2 - . . . . . .', 'C3 G2', 'C3 G2', 'G2 D3', 'G2 D3', 'F2 C3', 'C3 G2', 'G2 D3', 'C3 G2'),
+    },
+  ],
+  drums: new Array(8).fill('k . . . s . . . k . . . s . h h').join(' | '),
+  drumVol: 0.8,
+};
+
 export const bigtop: GameDef<S> = {
   id: ID,
   name: 'Big Top Dash',
@@ -2338,6 +2372,7 @@ export const bigtop: GameDef<S> = {
   step,
   draw,
   lasting,
+  tunes: { circus: CIRCUS_TUNE },
   status: (s) => {
     const win = winner(s);
     return { over: s.over > 0 && s.overT <= 0, won: win >= 0, scores: s.scores, winner: win };

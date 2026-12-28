@@ -4,8 +4,8 @@
  * in a browser for testing, and embedded in the level editor for test play.
  */
 import {
-  AB_SIZE, BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
-  cleanPrefs, feltBy, fitTouch, getGame, validateLevel,
+  AB_SIZE, BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, HOUSE_TUNES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
+  cleanPrefs, feltBy, fitTouch, getGame, tuneSeconds, validateLevel,
   type BaseState, type Buzz, type C2S, type Felt, type GameDef, type LevelData, type LevelPick, type LevelSkin, type Prefs, type RoomPlayer, type RoomState, type S2C,
 } from '@retro/engine';
 import { Audio, type SoundMode } from './audio';
@@ -513,6 +513,10 @@ function renderLobby(): void {
 let lobbyView = '';
 /** The night whose end has been announced on this phone, so that it sounds once. */
 let cheered = '';
+/** The winning or losing jingle is let finish before a tune comes in behind it. */
+const AFTER_JINGLE_MS = 900;
+/** Until when the fanfare for the end of a party night is playing, on the page's clock. */
+let fanfareUntil = 0;
 
 /** The moment a party night ends: a fanfare for whoever won it, and the other tune for the rest. */
 function cheerNight(): void {
@@ -523,6 +527,7 @@ function cheerNight(): void {
   cheered = key;
   const won = night.table.some((row) => row.place === 1 && row.id === me?.id);
   audio.play(won ? 'win' : 'lose');
+  fanfareUntil = performance.now() + AFTER_JINGLE_MS + tuneSeconds(HOUSE_TUNES.night) * 1000;
   buzz(won ? 'good' : 'bad');
 }
 
@@ -966,18 +971,37 @@ $('btn-mute').addEventListener('click', () => {
   toast(next === 'effects' ? 'MUSIC OFF' : next === 'none' ? 'GAME SOUND OFF' : 'GAME SOUND ON');
 });
 
+let houseTune: keyof typeof HOUSE_TUNES | '' = '';
+let houseSince = 0;
+
 /**
- * The sounds that last (an engine, a lift's tune) follow the picture just drawn: the game lists what this
- * player hears right now and the sound code keeps up. They stop behind the results.
+ * The tunes around the games: the lobby's, the one behind the results, the fanfare of a party night. They
+ * have no match to keep time by, so each starts from its beginning when its moment comes. `''` is silence.
+ */
+function house(name: keyof typeof HOUSE_TUNES | '', waitMs = 0): void {
+  const now = performance.now();
+  if (name !== houseTune) {
+    houseTune = name;
+    houseSince = now + waitMs;
+  }
+  const playing = name !== '' && now >= houseSince && !document.hidden;
+  audio.follow(playing ? [{ k: 'tune', tune: name, a: 1 }] : [], (now - houseSince) * 0.06, HOUSE_TUNES);
+}
+
+/**
+ * The sounds that last (an engine, a game's tune) follow the picture just drawn: the game lists what this
+ * player hears right now and the sound code keeps up. Behind the results they give way to the results' own tune.
  */
 function hear(g: GameDef, s: BaseState, viewer: number, level: LevelData): void {
-  const shown = $('overlay').classList.contains('hidden') && !document.hidden;
-  audio.follow(shown && g.lasting ? g.lasting(s, viewer, level) : [], s.t, g.tunes);
+  if (!$('overlay').classList.contains('hidden')) return house('results', AFTER_JINGLE_MS);
+  houseTune = '';
+  audio.follow(g.lasting && !document.hidden ? g.lasting(s, viewer, level) : [], s.t, g.tunes);
 }
 
 function frame(): void {
   requestAnimationFrame(frame);
-  if (screen !== 'game' || !game) return audio.follow([]);
+  if (screen === 'lobby') return performance.now() < fanfareUntil ? house('night', AFTER_JINGLE_MS) : house('lobby');
+  if (screen !== 'game' || !game) return house('');
   const now = performance.now();
   if (predictor) {
     const target = clock.ready ? clock.target(now) : 0;
@@ -986,7 +1010,7 @@ function frame(): void {
       game.draw(predictor.state, gfx, Math.max(0, mySlot), predictor.level);
       hear(game, predictor.state, Math.max(0, mySlot), predictor.level);
     } else {
-      audio.follow([]);
+      house('');
       gfx.clear('#0c0d14');
       if (room?.party) gfx.text(partyGameNo(room), game.view.w / 2, game.view.h / 2 - 20, '#8b8fa8', { align: 'center' });
       gfx.text('GET READY', game.view.w / 2, game.view.h / 2 - 4, '#f2c14e', { align: 'center' });

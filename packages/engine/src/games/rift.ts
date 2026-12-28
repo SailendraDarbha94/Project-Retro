@@ -7,7 +7,8 @@ import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, feelFor, findTiles, sfxFor, sfxForAll, level, overlap, px, rndInt, shiftRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, LEDGE, SOLID, moveBody, type Body } from '../platform.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'rift';
 const TS = 16;
@@ -1813,6 +1814,61 @@ function bot(s: S, slot: number, lv: LevelData): number {
   return best;
 }
 
+/** At a gallop through the caverns: the rhythm of a horse under a tune that keeps climbing. B minor. */
+const RUN_TUNE: Tune = {
+  bpm: 144,
+  key: 'B C# D E F# G A A#',
+  tracks: [
+    {
+      wave: 'pulse25', env: 'lead', vol: 0.08,
+      notes: `
+        B4 - B4 B4 D5 - D5 D5 F#5 - F#5 F#5 B5 - - - |
+        A5 - A5 A5 F#5 - F#5 F#5 D5 - - - B4 - - - |
+        G4 - G4 G4 B4 - B4 B4 D5 - D5 D5 G5 - - - |
+        A5 - A5 A5 E5 - E5 E5 C#5 - - - E5 - - - |
+        B4 - B4 B4 D5 - D5 D5 F#5 - F#5 F#5 B5 - D6 - |
+        B5 - - - F#5 - - - D5 - F#5 - B5 - - - |
+        G5 - G5 G5 D5 - D5 D5 B4 - D5 - G5 - B5 - |
+        A#5 - - - F#5 - - - C#5 - F#5 - A#5 - C#6 -`,
+    },
+    {
+      wave: 'square', env: 'pluck', vol: 0.028,
+      set: { b: 'B3+D4+F#4', g: 'G3+B3+D4', a: 'A3+C#4+E4', f: 'F#3+A#3+C#4' },
+      notes: riff('. . 1 . . . 1 . . . 1 . . . 1 .', 'b', 'b', 'g', 'a', 'b', 'b', 'g', 'f'),
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.15,
+      notes: riff('1 . 1 1 1 . 1 1 1 . 1 1 1 . 1 1', 'B2', 'B2', 'G2', 'A2', 'B2', 'B2', 'G2', 'F#2'),
+    },
+  ],
+  drums: new Array(8).fill('k . h h s . h h k . h h s . h h').join(' | '),
+  drumVol: 0.8,
+};
+
+/** The Warden: lower, heavier and with nowhere to go. Four bars, round and round, for as long as it stands. */
+const WARDEN_TUNE: Tune = {
+  bpm: 156,
+  key: 'B C# D E F# G A A#',
+  tracks: [
+    {
+      wave: 'square', env: 'lead', vol: 0.065,
+      notes: `
+        B4 - - B4 . . B4 - D5 - - C#5 . . B4 - |
+        F#4 - - F#4 . . F#4 - A#4 - - B4 . . C#5 - |
+        D5 - - D5 . . D5 - G5 - - F#5 . . D5 - |
+        C#5 - - C#5 . . A#4 - F#4 - - - A#4 - C#5 -`,
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.17,
+      notes: riff('1 1 . 1 1 . 1 . 1 1 . 1 1 . 1 .', 'B2', 'F#2', 'G2', 'F#2'),
+    },
+  ],
+  drums: new Array(4).fill('k . k . s . k k . k k . s . s s').join(' | '),
+};
+
+/** Music only: the run, and the Warden's own tune from the moment it wakes until it falls. */
+const lasting = (s: S): Lasting[] => (s.over ? [] : [{ k: 'tune', tune: s.boss.on === 1 ? 'warden' : 'run', a: 1 }]);
+
 export const rift: GameDef<S> = {
   id: ID,
   name: 'Rift Raiders',
@@ -1905,6 +1961,8 @@ export const rift: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
+  tunes: { run: RUN_TUNE, warden: WARDEN_TUNE },
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.sc }),
   bot,
 };

@@ -120,6 +120,7 @@ function drum(kit: Kit, out: AudioNode, kind: string, t: number, vol: number): v
 export class TunePlayer {
   private rows: TuneRows;
   private drumVol: number;
+  private once: boolean;
   private level: GainNode;
   /** Where the tune's very first step falls on the audio clock, and the next step still to be handed over. */
   private t0 = NaN;
@@ -129,6 +130,7 @@ export class TunePlayer {
     const { ctx, out } = kit;
     this.rows = tuneRows(tune);
     this.drumVol = tune.drumVol ?? 1;
+    this.once = tune.once === true;
     this.level = gain(ctx, 0);
     // A small speaker overhead has neither bottom nor top.
     if (tune.through === 'ceiling') chain(this.level, filter(ctx, 'highpass', 420, 0.7), filter(ctx, 'lowpass', 3200, 0.7), out);
@@ -150,6 +152,8 @@ export class TunePlayer {
     }
     const upTo = Math.ceil((t + AHEAD - this.t0) / stepS);
     for (; this.next < upTo; this.next++) {
+      // A fanfare is over when it has been through once.
+      if (this.once && this.next >= steps) break;
       const at = this.t0 + this.next * stepS;
       // After a stall, what should already have sounded is let go instead of all landing at once.
       if (at < t - 0.03) continue;

@@ -10,7 +10,8 @@
 import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, clamp, feelFor, sfxFor, findTiles, level, mapRows, overlap, px, rnd32, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
-import type { BaseState, GameDef, GameStatus, Gfx, InitOpts, Lasting, LevelData } from '../types.ts';
+import { riff } from '../tunes.ts';
+import type { BaseState, GameDef, GameStatus, Gfx, InitOpts, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'racer';
 const TS = 16;
@@ -1752,6 +1753,44 @@ function standings(s: S): number[] {
 }
 
 /** How far off, in pixels of road, another driver's engine can still be heard. */
+/** Flat out in E minor. On the last lap the same tune is played faster. */
+const RACE_TUNE: Tune = {
+  bpm: 152,
+  key: 'E F# G A B C D D#',
+  tracks: [
+    {
+      wave: 'pulse25', env: 'lead', vol: 0.085,
+      notes: `
+        E5 - . E5 G5 - A5 - B5 - - - A5 - G5 - |
+        E5 - - - . . D5 E5 G5 - E5 - D5 - B4 - |
+        C5 - . C5 E5 - G5 - A5 - - - G5 - E5 - |
+        D5 - - - F#5 - A5 - B5 - A5 - F#5 - D5 - |
+        E5 - . E5 G5 - A5 - B5 - - - D6 - B5 - |
+        E6 - - - D6 - B5 - A5 - G5 - E5 - . . |
+        G5 - E5 - C5 - E5 - G5 - C6 - B5 - G5 - |
+        A5 - F#5 - D5 - F#5 - B5 - - - D#5 - F#5 -`,
+    },
+    {
+      wave: 'square', env: 'pluck', vol: 0.03,
+      notes: [
+        riff('1 2 3 2 1 2 3 2 1 2 3 2 1 2 3 2', 'E4 G4 B4', 'E4 G4 B4', 'C4 E4 G4', 'D4 F#4 A4', 'E4 G4 B4', 'E4 G4 B4', 'C4 E4 G4'),
+        'D4 F#4 A4 F#4 D4 F#4 A4 F#4 B3 D#4 F#4 D#4 B3 D#4 F#4 D#4',
+      ].join(' | '),
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.16,
+      notes: [
+        riff('1 . 1 . 2 . 1 . 1 . 2 . 1 . 2 .', 'E2 E3', 'E2 E3', 'C2 C3', 'D2 D3', 'E2 E3', 'E2 E3', 'C2 C3'),
+        'D2 . D2 . D3 . D2 . B1 . B1 . B2 . B2 .',
+      ].join(' | '),
+    },
+  ],
+  drums: [
+    ...new Array(3).fill('k . h . s . h . k . h k s . h .'), 'k . h . s . h . k . h k s . h h',
+    ...new Array(3).fill('k . h . s . h . k . h k s . h .'), 'k . h . s . h . k . s . s s s s',
+  ].join(' | '),
+};
+
 const EARSHOT = 200;
 
 /**
@@ -1763,7 +1802,8 @@ function lasting(s: S, viewer: number): Lasting[] {
   if (s.over) return [];
   const vi = s.cars[viewer] ? viewer : standings(s)[0];
   const me = s.cars[vi];
-  const out: Lasting[] = [{ k: 'car', id: vi, a: 1, v: me.v / V_ROAD }];
+  const lastLap = s.laps > 1 && me.place === 0 && me.lap === s.laps - 1;
+  const out: Lasting[] = [{ k: 'tune', tune: lastLap ? 'last' : 'race', a: 1 }, { k: 'car', id: vi, a: 1, v: me.v / V_ROAD }];
   const near: [gap: number, seat: number][] = [];
   for (let i = 0; i < s.cars.length; i++) {
     const gap = Math.abs(s.cars[i].y - me.y) >> 8;
@@ -2267,6 +2307,7 @@ export const racer: GameDef<S> = {
   step,
   draw,
   lasting,
+  tunes: { race: RACE_TUNE, last: { ...RACE_TUNE, bpm: 168 } },
   status,
   bot,
 };

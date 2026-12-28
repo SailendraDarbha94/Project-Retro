@@ -7,6 +7,7 @@ import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, chance, sfxFor, sfxForAll, clamp, findTiles, level, mapRows, overlap, pressed, px, rndInt, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, SOLID, moveBody, pxOf, type Body } from '../platform.ts';
+import { riff } from '../tunes.ts';
 import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'lift';
@@ -1972,18 +1973,56 @@ const LIFT_TUNE: Tune = {
   drumVol: 0.45,
 };
 
+/** Sneaking down the tower: mostly gaps, a line that looks over its shoulder. D minor with a raised sixth. */
+const SNEAK_TUNE: Tune = {
+  bpm: 112,
+  key: 'D E F G A A# B C C#',
+  tracks: [
+    {
+      wave: 'pulse12', env: 'pluck', vol: 0.17,
+      notes: `
+        . . . . A4 . D5 . . . F5 - E5 . D5 . |
+        . . . . B4 . D5 . . . E5 - - - . . |
+        . . . . A4 . D5 . . . F5 - G5 . F5 . |
+        E5 - - - C#5 - - - A4 - - - . . . . |
+        . . . . A4 . D5 . . . F5 - E5 . D5 . |
+        . . . . B4 . D5 . . . A5 - - - . . |
+        G5 . F5 . D5 . A#4 . G4 - - - . . . . |
+        A4 . C#5 . E5 . G5 . A5 - - - . . . .`,
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.17,
+      notes: `
+        D2 - . . F2 - . . A2 - . . C3 - . . |
+        B2 - . . A2 - . . F2 - . . E2 - . . |
+        A#1 - . . D2 - . . F2 - . . A2 - . . |
+        A1 - . . C#2 - . . E2 - . . G2 - . . |
+        D2 - . . F2 - . . A2 - . . C3 - . . |
+        B2 - . . A2 - . . F2 - . . E2 - . . |
+        G1 - . . A#1 - . . D2 - . . F2 - . . |
+        A1 - . . A1 - . . A2 - G2 - E2 - C#2 -`,
+    },
+  ],
+  drums: [
+    'h . . . t . h . h . . . t . h h', 'h . . . t . h . h . . . t . h .', 'h . . . t . h . h . . . t . h h', 'h . . . t . h . h . . . t . . .',
+    'h . . . t . h . h . . . t . h h', 'h . . . t . h . h . . . t . h .', 'h . . . t . h . h . . . t . h h', 'h . . . t . h . t . . . t . t t',
+  ].join(' | '),
+  drumVol: 1.5,
+};
+
 /**
- * Lifts. An agent inside a car hears its motor and the lift's own tune; on a car's roof only the motor,
- * more faintly. The motor is `v` 1 while the car moves and 0 while it stands, which is when it chimes.
+ * The sneaking tune everywhere but inside a lift, where the lift's own tune takes over. An agent inside
+ * a car also hears its motor; on a car's roof the motor more faintly. The motor is `v` 1 while the car
+ * moves and 0 while it stands, which is when it chimes.
  */
 function lasting(s: S, viewer: number): Lasting[] {
+  if (s.over) return [];
   const p = s.ps[viewer];
-  if (s.over || !p || !playing(p)) return [];
-  const inside = s.cars[p.car];
-  const car = inside ?? s.cars[p.roof];
-  if (!car) return [];
-  const out: Lasting[] = [{ k: 'lift', a: inside ? 1 : 0.6, v: car.d ? 1 : 0 }];
-  if (inside) out.push({ k: 'tune', tune: 'lift', a: 1 });
+  const here = p && playing(p) ? p : undefined;
+  const inside = here && s.cars[here.car];
+  const car = inside ?? (here && s.cars[here.roof]);
+  const out: Lasting[] = [{ k: 'tune', tune: inside ? 'lift' : 'sneak', a: 1 }];
+  if (car) out.push({ k: 'lift', a: inside ? 1 : 0.6, v: car.d ? 1 : 0 });
   return out;
 }
 
@@ -2245,7 +2284,7 @@ export const lift: GameDef<S> = {
   step,
   draw,
   lasting,
-  tunes: { lift: LIFT_TUNE },
+  tunes: { sneak: SNEAK_TUNE, lift: LIFT_TUNE },
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.scores }),
   bot,
 };
