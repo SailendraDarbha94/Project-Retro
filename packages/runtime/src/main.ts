@@ -4,10 +4,12 @@
  * in a browser for testing, and embedded in the level editor for test play.
  */
 import {
-  EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS, cleanPrefs, getGame, validateLevel,
-  type Buzz, type C2S, type GameDef, type LevelData, type LevelPick, type Prefs, type RoomPlayer, type RoomState, type S2C,
+  BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
+  cleanPrefs, feltBy, getGame, validateLevel,
+  type Buzz, type C2S, type Felt, type GameDef, type LevelData, type LevelPick, type LevelSkin, type Prefs, type RoomPlayer, type RoomState, type S2C,
 } from '@retro/engine';
 import { Audio } from './audio';
+import { buttonStamp, howTo } from './buttons';
 import { Controls } from './controls';
 import { $, h, type Kid } from './dom';
 import { CanvasGfx, artCanvas, iconCanvas } from './gfx';
@@ -89,7 +91,7 @@ const gfx = new CanvasGfx(canvas);
 const controls = new Controls($('dpad'), $('btn-a'), $('btn-b'));
 const voices = new VoicePlayer(audio, renderTalkers);
 controls.onFirstInput = () => audio.unlock();
-controls.onFeel = (kind) => buzz(kind);
+controls.onFeel = (kind) => touched(kind);
 document.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
 
 let ws: WebSocket | null = null;
@@ -104,6 +106,9 @@ let wantPick: LevelPick | undefined;
 /** The app asked for the new room to be a party night. */
 let wantParty = false;
 let game: GameDef | null = null;
+/** The custom art of the level being played, and a count of matches so that what was drawn for one is not kept for the next. */
+let skin: LevelSkin | undefined;
+let matchNo = 0;
 let predictor: Predictor | null = null;
 let clock = new TickClock();
 let local: LocalSim | null = null;
@@ -244,6 +249,8 @@ function onMessage(msg: S2C): void {
       if (!g) return toast('UNKNOWN GAME');
       game = g;
       gfx.load(g, msg.level.skin);
+      skin = msg.level.skin;
+      matchNo++;
       mySlot = msg.slot;
       clock = new TickClock();
       predictor = new Predictor(g, msg.slot, msg.level);
@@ -478,7 +485,7 @@ function renderLobby(): void {
     h('p', null, g.tagline),
     h('h2', null, isHost ? 'PICK A LEVEL' : 'LEVEL'),
     h('div', { class: 'levels' }, ...levels),
-    h('div', { class: 'howto' }, ...g.howTo.map((t) => h('div', null, t))),
+    howTo(g, prefs.look === 'smooth'),
   ));
   // On a party night its list of games, or its standings, stand where one game and its level are chosen.
   const choices = body.lastElementChild!;
@@ -515,7 +522,7 @@ function cheerNight(): void {
   cheered = key;
   const won = night.table.some((row) => row.place === 1 && row.id === me?.id);
   audio.play(won ? 'win' : 'lose');
-  buzz(won ? 'good' : 'bad', 0);
+  buzz(won ? 'good' : 'bad');
 }
 
 function copyCode(code: string): void {
@@ -552,7 +559,7 @@ function fit(): void {
     // Keep room for a usable d-pad on each side, even if that costs a little picture on squarer screens.
     availW = w - 2 * (Math.min(want, 132) + 12);
   } else if (!fine) {
-    const talk = $('talkbar').classList.contains('hidden') ? 0 : 56;
+    const talk = $('talkbar').classList.contains('hidden') ? 0 : 76;
     availH -= Math.max(pad + 24 + talk, Math.round(h * 0.34));
   } else availH -= wide ? 0 : 70;
   const scale = Math.max(0.5, Math.min(availW / game.view.w, availH / game.view.h));
@@ -564,8 +571,41 @@ function fit(): void {
   else pad = Math.min(want, Math.floor(w / 2) - 16);
   body.style.setProperty('--pad', `${pad}px`);
   body.style.setProperty('--side', `${side}px`);
+  renderButtons(pad);
 }
 window.addEventListener('resize', fit);
+
+/** What A and B were last drawn for, so that a resize which changes nothing draws nothing. */
+let buttonsFor = '';
+
+/**
+ * Put on A and B what they do in the game on screen: the game's own drawing under the letter. A button
+ * the game has no use for is dimmed and switched off. `pad` is the width the controls were given.
+ */
+function renderButtons(pad: number): void {
+  const g = game;
+  if (!g) return;
+  // A button is 48% of the pad across. Whole and half steps keep the drawing's pixels even on a phone's screen.
+  const scale = Math.max(2, Math.min(5, Math.floor((pad * 0.48 * 0.42 * 2) / BUTTON_ICON) / 2));
+  const key = [g.id, matchNo, scale, prefs.look].join();
+  if (key === buttonsFor) return;
+  buttonsFor = key;
+  let unused = 0;
+  const keys = ['ARROWS / WASD MOVE'];
+  for (const [id, letter, info, bit, press] of [['btn-a', 'A', g.buttons.a, BTN.A, 'Z OR SPACE'], ['btn-b', 'B', g.buttons.b, BTN.B, 'X']] as const) {
+    const el = $(id);
+    const stamp = info ? buttonStamp(g, info, scale, prefs.look === 'smooth', skin) : null;
+    el.classList.toggle('drawn', !!stamp);
+    el.classList.toggle('unused', !info);
+    el.setAttribute('aria-label', info ? `${letter}: ${info.does}` : `${letter}: not used in this game`);
+    el.setAttribute('aria-disabled', String(!info));
+    el.replaceChildren(letter, ...(stamp ? [stamp] : []));
+    if (info) keys.push(`${press} = ${letter} ${info.does}`);
+    else unused |= bit;
+  }
+  controls.setUnused(unused);
+  $('keys').textContent = keys.join('\u00a0 \u00b7 \u00a0');
+}
 
 // ---------------------------------------------------------------- settings from the app
 
@@ -584,6 +624,14 @@ function icon(name: string): Element {
 function applyPrefs(): void {
   document.body.classList.toggle('smooth', prefs.look === 'smooth');
   document.body.classList.toggle('lefty', prefs.lefty);
+  // The player's own colours for A and B, here and wherever the page shows small copies of the buttons.
+  const css = document.body.style;
+  css.setProperty('--ink-btn', BUTTON_INK);
+  for (const [k, c] of [['a', BUTTON_COLORS[prefs.btnA]], ['b', BUTTON_COLORS[prefs.btnB]]] as const) {
+    css.setProperty(`--${k}`, c.flat);
+    css.setProperty(`--${k}-top`, c.top);
+    css.setProperty(`--${k}-bottom`, c.bottom);
+  }
   gfx.setSmooth(prefs.look === 'smooth');
   audio.setLevels({ game: prefs.sound, voice: prefs.voice });
   if (!hearing()) voices.clear();
@@ -615,27 +663,57 @@ function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
   applyPrefs();
 }
 
-let lastBuzz = 0;
-/** Ask the phone for a small vibration. The app decides how each kind feels. */
-function buzz(kind: Buzz, gap = 40): void {
+/**
+ * Ask the phone for a small vibration. The app decides how each kind feels. The setting's middle step,
+ * "Buttons", stops at what the buttons themselves do.
+ */
+function buzz(kind: Buzz): void {
   if (prefs.haptics === 'off') return;
-  const now = performance.now();
-  if (now - lastBuzz < gap) return;
-  lastBuzz = now;
+  if (prefs.haptics === 'buttons' && kind !== 'tap' && kind !== 'press') return;
   toApp({ type: 'haptic', kind });
 }
 
-/** Moments in a match that are worth feeling as well as hearing. */
-const FEEL: Record<string, Buzz> = { hurt: 'heavy', die: 'heavy', bigboom: 'heavy', boom: 'light', bounce: 'light', power: 'good' };
-function sounds(names: string[]): void {
+/** When each kind of vibration was last asked for by a finger or by the match. */
+const last = { tap: -1e9, press: -1e9, shot: -1e9, moment: -1e9, heavy: -1e9 };
+
+/** A finger came down on a button, or slid to a new direction. A thumb wobbling between two directions ticks once. */
+function touched(kind: 'tap' | 'press'): void {
+  const now = performance.now();
+  if (kind === 'tap' && now - last.tap < 40) return;
+  last[kind] = now;
+  buzz(kind);
+}
+
+/** A shot fired by the press that has just been felt needs no pulse of its own. */
+const PRESS_COVERS_MS = 110;
+/** The fastest that held fire pulses, however fast the weapon. */
+const SHOT_GAP_MS = 90;
+/** A shot right behind something stronger is lost in it. */
+const MOMENT_COVERS_MS = 60;
+
+/** One tick's sounds, for everyone, and its moments, for whoever they belong to: this player or the whole room. */
+function sounds(names: string[], felt: Felt[]): void {
   audio.playAll(names);
-  if (prefs.haptics !== 'full') return;
-  const hit = names.find((n) => FEEL[n] === 'heavy') ?? names.find((n) => FEEL[n]);
-  if (hit) buzz(FEEL[hit], 120);
+  if (prefs.haptics === 'off') return;
+  // The seat played in this match, which is none for someone who came in while it was running.
+  const kind = feltBy(felt, predictor ? predictor.me : mySlot);
+  if (!kind || (prefs.haptics === 'buttons' && kind !== 'press')) return;
+  const now = performance.now();
+  if (kind === 'press') {
+    if (now - last.press < PRESS_COVERS_MS || now - last.shot < SHOT_GAP_MS || now - last.moment < MOMENT_COVERS_MS) return;
+    last.shot = now;
+  } else if (kind === 'heavy') {
+    if (now - last.heavy < 120) return;
+    last.heavy = last.moment = now;
+  } else {
+    if (now - last.moment < 120) return;
+    last.moment = now;
+  }
+  buzz(kind);
 }
 
 document.addEventListener('click', (e) => {
-  if ((e.target as Element | null)?.closest?.('button, .game')) buzz('tap');
+  if ((e.target as Element | null)?.closest?.('button, .game')) touched('tap');
 });
 
 // ---------------------------------------------------------------- walkie-talkie
@@ -678,7 +756,7 @@ function stopTalking(): void {
     if (talk === 'starting') {
       talk = 'live';
       audio.setLevels({ talking: true });
-      buzz('press', 0);
+      buzz('press');
       talkTimer = window.setTimeout(() => {
         stopTalking();
         toast('LET SOMEONE ELSE TALK');
@@ -816,7 +894,7 @@ function renderNetResults(msg: OverMsg): void {
   // The seat played in this match, which is none for someone who came in while it was running.
   const seat = predictor ? predictor.me : mySlot;
   const mine = msg.coop ? msg.won : seat >= 0 && msg.winner === seat;
-  if (resultsFor !== msg) buzz(mine ? 'good' : 'bad', 0);
+  if (resultsFor !== msg) buzz(mine ? 'good' : 'bad');
   // Drawn again when someone joins or leaves, but only announced once.
   if (resultsFor !== msg) audio.play(mine ? 'win' : 'lose');
   resultsFor = msg;
@@ -825,6 +903,8 @@ function renderNetResults(msg: OverMsg): void {
 function startLocal(g: GameDef, level: LevelData): void {
   game = g;
   gfx.load(g, level.skin);
+  skin = level.skin;
+  matchNo++;
   localLevel = level;
   // Versus games fill the other seats with computer players so they can be practised alone.
   localPlayers = g.coop ? Math.max(1, g.minPlayers) : g.maxPlayers;
@@ -841,7 +921,7 @@ function renderLocalResults(): void {
   if (!game || !local) return;
   const st = game.status(local.state);
   toApp({ type: 'result', won: st.won, scores: st.scores });
-  buzz(st.won ? 'good' : 'bad', 0);
+  buzz(st.won ? 'good' : 'bad');
   const g = game;
   $('overlay').replaceChildren(
     h('h1', null, st.won ? (g.coop ? 'YOU WIN!' : 'ROUND OVER') : 'GAME OVER'),
