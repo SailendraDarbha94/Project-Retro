@@ -61,8 +61,10 @@ export function SettingsView({ onBack, right }: { onBack?: () => void; right?: R
 
       <Section title="Sound">
         <Card>
-          <Level label="Game sounds" value={set.sound} onChange={(sound) => setSettings({ sound })} />
+          <Level label="Music" value={set.music} onChange={(music) => setSettings({ music })} />
+          <Level label="Effects" value={set.sound} onChange={(sound) => setSettings({ sound })} />
           <Level label="Voices" value={set.voice} onChange={(voice) => setSettings({ voice })} />
+          <T small dim>Music is a game&apos;s tune. Effects are everything else a game plays, from a jump to an engine.</T>
         </Card>
       </Section>
 

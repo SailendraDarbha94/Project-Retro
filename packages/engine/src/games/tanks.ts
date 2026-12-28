@@ -5,7 +5,7 @@
 import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, chance, clamp, feelFor, sfxFor, sfxForAll, findTiles, flood, level, mapRows, overlap, px, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData } from '../types.ts';
 
 const ID = 'tanks';
 const TS = 16;
@@ -1352,6 +1352,13 @@ function drawTank(g: Gfx, s: S, tk: Tank, swap: string | undefined): void {
   if (mark) g.spr(mark, OX + tk.x, OY + tk.y, { rot: tk.d });
 }
 
+/** The player's own tank: its engine ticks over while it stands, and its tracks clatter while it rolls. */
+function lasting(s: S, viewer: number): Lasting[] {
+  const p = s.players[viewer];
+  if (s.over || !p || !p.alive) return [];
+  return [{ k: 'tank', a: 1, v: p.moving ? 1 : 0 }];
+}
+
 function draw(s: S, g: Gfx): void {
   g.clear('#0c0d14');
   g.rect(OX, OY, FIELD_W, FIELD_H, '#1b1d2a');
@@ -1506,6 +1513,7 @@ export const tanks: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.scores }),
   bot,
 };

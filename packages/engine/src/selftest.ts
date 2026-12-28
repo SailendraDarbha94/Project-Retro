@@ -6,11 +6,12 @@
  * deterministic, prediction through the netcode matches the server, the
  * computer player finishes matches and plays the seats the server gives it,
  * the action buttons are drawn and named, a button the game leaves out does
- * nothing, and every moment a player should feel belongs to a real seat.
+ * nothing, every moment a player should feel belongs to a real seat, the sounds
+ * that last are ones the play screen can keep going, and the tunes are well written.
  */
-import { AIR, BTN, BUTTON_ICON, EVERYONE, FP, GAMES, Predictor, SFX, SOLID, ServerSim, TICK_MS, moveBody, onGround, rnd32, stepGame, validateLevel, type Body } from './index.ts';
+import { AIR, BTN, BUTTON_ICON, EVERYONE, FP, GAMES, LASTING, Predictor, SFX, SOLID, ServerSim, TICK_MS, moveBody, onGround, rnd32, stepGame, tuneProblems, validateLevel, type Body } from './index.ts';
 import { FONT } from './font.ts';
-import type { GameDef, Gfx } from './types.ts';
+import type { BaseState, GameDef, Gfx, LevelData } from './types.ts';
 
 let failures = 0;
 const fail = (msg: string) => {
@@ -78,6 +79,26 @@ function checkingGfx(g: GameDef): Gfx & { calls: number } {
   };
 }
 
+/**
+ * What a game lists as sounding has to be something the play screen can keep going, for every seat and
+ * for someone only watching (a seat nobody plays).
+ */
+function checkLasting(g: GameDef, s: BaseState, players: number, level: LevelData): void {
+  if (!g.lasting) return;
+  for (let v = -1; v <= players; v++) {
+    const seen = new Set<string>();
+    for (const l of g.lasting(s, v, level)) {
+      if (!(LASTING as readonly string[]).includes(l.k)) fail(`lists a lasting sound nobody can play: "${l.k}"`);
+      if (!(l.a >= 0 && l.a <= 1)) fail(`lasting sound "${l.k}" has a loudness of ${l.a}`);
+      if (l.v !== undefined && !(l.v >= 0 && l.v <= 4)) fail(`lasting sound "${l.k}" has a speed of ${l.v}`);
+      if (l.k === 'tune' && !(l.tune && g.tunes?.[l.tune])) fail(`lists a tune the game does not have: "${l.tune}"`);
+      const key = `${l.k} ${l.id ?? ''} ${l.tune ?? ''}`;
+      if (seen.has(key)) fail(`lists the lasting sound "${key.trim()}" twice for seat ${v}; tell them apart with an id`);
+      seen.add(key);
+    }
+  }
+}
+
 function randomInputs(r: { rng: number }, players: number, prev: number[]): number[] {
   return prev.map((p) => (rnd32(r) % 8 === 0 ? rnd32(r) & 0x3f : p)).slice(0, players);
 }
@@ -98,6 +119,12 @@ function simulate(g: GameDef, levelIdx: number, players: number, seed: number, t
       if (!(SFX as readonly string[]).includes(n)) fail(`a moment to feel is named after no sound: "${n}"`);
     }
     if (i % 20 === 0) for (let v = 0; v < players; v++) g.draw(s, gfx, v, level);
+    if (i % 20 === 0 && g.lasting) {
+      // Like the picture, the sounds that last are read off the state and leave it alone.
+      const before = i % 400 === 0 ? JSON.stringify(s) : '';
+      checkLasting(g, s, players, level);
+      if (before && JSON.stringify(s) !== before) fail('listing the lasting sounds changed the state');
+    }
     const st = g.status(s);
     if (st.scores.length !== players) {
       fail(`status.scores has ${st.scores.length} entries for ${players} players`);
@@ -210,6 +237,7 @@ for (const g of await gamesToTest()) {
   console.log(`${g.id}: ${g.name}`);
   checkArt(g);
   checkButtons(g);
+  for (const [name, tune] of Object.entries(g.tunes ?? {})) for (const e of tuneProblems(tune)) fail(`tune "${name}": ${e}`);
   if (g.levels.length === 0) fail('no built-in levels');
   g.levels.forEach((lv, i) => {
     const errs = validateLevel(g, lv);

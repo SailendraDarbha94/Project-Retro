@@ -11,7 +11,7 @@ import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, clamp, feelFor, findTiles, level, mapRows, overlap, pick, px, rndInt, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, LEDGE, SOLID, moveBody, pxOf, type Body } from '../platform.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData } from '../types.ts';
 
 const ID = 'bigtop';
 const TS = 16;
@@ -2076,6 +2076,16 @@ function drawRunner(g: Gfx, s: S, p: Runner, i: number, camX: number, isGhost: b
   else if (p.done > 0) g.text(PLACE[p.done - 1], x + 8, yb - 36, '#fee761', { align: 'center' });
 }
 
+/**
+ * The unicycle: a wheel that whirrs faster the faster Pip goes. Each rider hears only their own, the
+ * others being ghosts. In the air and while stunned the wheel spins on with no foot on the pedals.
+ */
+function lasting(s: S, viewer: number): Lasting[] {
+  const p = s.run[viewer];
+  if (s.over || !p || p.done !== 0 || s.t < START_T) return [];
+  return [{ k: 'wheel', a: 1, v: Math.abs(p.vx) / VMAX, on: p.ground && p.stun === 0 }];
+}
+
 function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
   const c = course(lv);
   const tt = s.t + s.off;
@@ -2327,6 +2337,7 @@ export const bigtop: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
   status: (s) => {
     const win = winner(s);
     return { over: s.over > 0 && s.overT <= 0, won: win >= 0, scores: s.scores, winner: win };

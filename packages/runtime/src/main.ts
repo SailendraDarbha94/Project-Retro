@@ -6,9 +6,9 @@
 import {
   AB_SIZE, BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
   cleanPrefs, feltBy, fitTouch, getGame, validateLevel,
-  type Buzz, type C2S, type Felt, type GameDef, type LevelData, type LevelPick, type LevelSkin, type Prefs, type RoomPlayer, type RoomState, type S2C,
+  type BaseState, type Buzz, type C2S, type Felt, type GameDef, type LevelData, type LevelPick, type LevelSkin, type Prefs, type RoomPlayer, type RoomState, type S2C,
 } from '@retro/engine';
-import { Audio } from './audio';
+import { Audio, type SoundMode } from './audio';
 import { buttonStamp, howTo } from './buttons';
 import { Controls } from './controls';
 import { $, h, type Kid } from './dom';
@@ -258,6 +258,7 @@ function onMessage(msg: S2C): void {
       lastOver = null;
       hideOverlay();
       show('game');
+      renderSoundButton();
       audio.play('start');
       send({ y: 'ping', c: performance.now() });
       break;
@@ -627,7 +628,7 @@ function applyPrefs(): void {
     css.setProperty(`--${k}-bottom`, c.bottom);
   }
   gfx.setSmooth(prefs.look === 'smooth');
-  audio.setLevels({ game: prefs.sound, voice: prefs.voice });
+  audio.setLevels({ game: prefs.sound, music: prefs.music, voice: prefs.voice });
   if (!hearing()) voices.clear();
   if (!prefs.voiceOn) stopTalking();
   tellHearing();
@@ -794,8 +795,11 @@ for (const type of ['pointerup', 'pointercancel'] as const) {
   }, true);
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopTalking();
-  else audio.unlock();
+  if (document.hidden) {
+    stopTalking();
+    // Nothing is drawn while the page is out of sight, so nothing may go on sounding either.
+    audio.follow([]);
+  } else audio.unlock();
 });
 
 function toggleHearing(): void {
@@ -825,10 +829,26 @@ function renderVoiceUi(): void {
   }
   $('lobby-settings').classList.toggle('hidden', !inApp);
   $('lobby-settings').replaceChildren(icon('gear'));
-  $('btn-mute').classList.toggle('muted', audio.muted);
-  $('btn-mute').setAttribute('aria-label', audio.muted ? 'Turn game sound on' : 'Turn game sound off');
-  $('btn-mute').replaceChildren(icon(audio.muted ? 'noteOff' : 'note'));
+  renderSoundButton();
   if (was !== !canTalk) fit();
+}
+
+/**
+ * What the note button beside a match shows, and what a tap on it does next. In a game with tunes it has
+ * three steps: everything, the tunes off, and no game sound at all. A game without a tune has nothing
+ * for the middle step to switch off, so there it has two.
+ */
+function soundStep(): { now: SoundMode; next: SoundMode } {
+  const now = audio.mode === 'effects' && !game?.tunes ? 'all' : audio.mode;
+  return { now, next: now === 'none' ? 'all' : now === 'all' && game?.tunes ? 'effects' : 'none' };
+}
+
+function renderSoundButton(): void {
+  const { now, next } = soundStep();
+  const el = $('btn-mute');
+  el.classList.toggle('muted', now === 'none');
+  el.setAttribute('aria-label', next === 'effects' ? 'Turn the music off' : next === 'none' ? 'Turn game sound off' : 'Turn game sound on');
+  el.replaceChildren(icon(now === 'all' ? 'note' : now === 'effects' ? 'burst' : 'noteOff'));
 }
 
 function renderTalkers(slots: number[]): void {
@@ -909,6 +929,7 @@ function startLocal(g: GameDef, level: LevelData): void {
   $('hud-room').textContent = boot.action === 'embed' ? 'TEST PLAY' : 'PRACTICE';
   hideOverlay();
   show('game');
+  renderSoundButton();
 }
 
 function renderLocalResults(): void {
@@ -939,20 +960,33 @@ $('btn-leave').addEventListener('click', () => {
   leaveToApp();
 });
 $('btn-mute').addEventListener('click', () => {
-  audio.muted = !audio.muted;
-  renderVoiceUi();
-  toast(audio.muted ? 'GAME SOUND OFF' : 'GAME SOUND ON');
+  const { next } = soundStep();
+  audio.setMode(next);
+  renderSoundButton();
+  toast(next === 'effects' ? 'MUSIC OFF' : next === 'none' ? 'GAME SOUND OFF' : 'GAME SOUND ON');
 });
+
+/**
+ * The sounds that last (an engine, a lift's tune) follow the picture just drawn: the game lists what this
+ * player hears right now and the sound code keeps up. They stop behind the results.
+ */
+function hear(g: GameDef, s: BaseState, viewer: number, level: LevelData): void {
+  const shown = $('overlay').classList.contains('hidden') && !document.hidden;
+  audio.follow(shown && g.lasting ? g.lasting(s, viewer, level) : [], s.t, g.tunes);
+}
 
 function frame(): void {
   requestAnimationFrame(frame);
-  if (screen !== 'game' || !game) return;
+  if (screen !== 'game' || !game) return audio.follow([]);
   const now = performance.now();
   if (predictor) {
     const target = clock.ready ? clock.target(now) : 0;
     predictor.advance(target, controls.mask(), (t, i, q) => send({ y: 'in', t, i, q }), sounds);
-    if (predictor.state) game.draw(predictor.state, gfx, Math.max(0, mySlot), predictor.level);
-    else {
+    if (predictor.state) {
+      game.draw(predictor.state, gfx, Math.max(0, mySlot), predictor.level);
+      hear(game, predictor.state, Math.max(0, mySlot), predictor.level);
+    } else {
+      audio.follow([]);
       gfx.clear('#0c0d14');
       if (room?.party) gfx.text(partyGameNo(room), game.view.w / 2, game.view.h / 2 - 20, '#8b8fa8', { align: 'center' });
       gfx.text('GET READY', game.view.w / 2, game.view.h / 2 - 4, '#f2c14e', { align: 'center' });
@@ -966,6 +1000,7 @@ function frame(): void {
       sim.advance(now, inputs, sounds);
     }
     game.draw(local.state, gfx, 0, local.level);
+    hear(game, local.state, 0, local.level);
     if (!localOver && game.status(local.state).over) {
       localOver = true;
       renderLocalResults();

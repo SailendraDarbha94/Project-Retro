@@ -7,7 +7,7 @@ import { buttonArt } from '../buttons.ts';
 import { BTN, PLAYER_COLORS, chance, sfxFor, sfxForAll, clamp, findTiles, level, mapRows, overlap, pressed, px, rndInt, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, SOLID, moveBody, pxOf, type Body } from '../platform.ts';
-import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
+import type { BaseState, GameDef, Gfx, Lasting, LevelData, Tune } from '../types.ts';
 
 const ID = 'lift';
 const TS = 16;
@@ -1921,6 +1921,72 @@ function banner(g: Gfx, txt: string, y: number, color: string): void {
   g.text(txt, 128, y, color, { align: 'center' });
 }
 
+/**
+ * The tune that plays inside every lift: bright, bland and far too pleased with itself, from a small
+ * speaker in the ceiling. Eight bars in C major.
+ */
+const LIFT_TUNE: Tune = {
+  bpm: 100,
+  key: 'C D E F G A B',
+  through: 'ceiling',
+  tracks: [
+    {
+      wave: 'triangle', env: 'soft', vol: 0.08,
+      notes: `
+        E5 - - G5 - - E5 - D5 - - - . . C5 D5 |
+        E5 - - - - - C5 - A4 - - - . . . . |
+        F5 - - A5 - - F5 - E5 - - - . . D5 E5 |
+        F5 - - - - - D5 - B4 - - - . . G4 B4 |
+        C5 - - E5 - - G5 - B5 - - - A5 - G5 - |
+        A5 - - - - - G5 - E5 - - - . . . . |
+        F5 - - D5 - - F5 - A5 - - G5 - - F5 - |
+        E5 - - - - - - - . . G5 - E5 - C5 -`,
+    },
+    {
+      wave: 'square', env: 'pluck', vol: 0.022,
+      set: { a: 'E4+G4+B4', b: 'E4+G4+C5', c: 'F4+A4+C5', d: 'F4+G4+B4', e: 'E4+G4+A4' },
+      notes: `
+        a . . a . . a . . . a . . a . . |
+        b . . b . . b . . . b . . b . . |
+        c . . c . . c . . . c . . c . . |
+        d . . d . . d . . . d . . d . . |
+        a . . a . . a . . . a . . a . . |
+        b . . b . . b . . . b . . b . . |
+        c . . c . . c . . . d . . d . . |
+        e . . e . . e . . . e - - - . .`,
+    },
+    {
+      wave: 'bass', env: 'bass', vol: 0.15,
+      notes: `
+        C3 - - - . . G2 - C3 - - - . . G2 - |
+        A2 - - - . . E2 - A2 - - - . . E2 - |
+        D3 - - - . . A2 - D3 - - - . . A2 - |
+        G2 - - - . . D3 - G2 - - - . . D3 - |
+        C3 - - - . . G2 - C3 - - - . . G2 - |
+        A2 - - - . . E2 - A2 - - - . . E2 - |
+        D3 - - - . . A2 - G2 - - - . . D3 - |
+        C3 - - - . . G2 - C3 - - - - - . .`,
+    },
+  ],
+  drums: new Array(8).fill('h . h h h . h h h . h h h . h h').join(' | '),
+  drumVol: 0.45,
+};
+
+/**
+ * Lifts. An agent inside a car hears its motor and the lift's own tune; on a car's roof only the motor,
+ * more faintly. The motor is `v` 1 while the car moves and 0 while it stands, which is when it chimes.
+ */
+function lasting(s: S, viewer: number): Lasting[] {
+  const p = s.ps[viewer];
+  if (s.over || !p || !playing(p)) return [];
+  const inside = s.cars[p.car];
+  const car = inside ?? s.cars[p.roof];
+  if (!car) return [];
+  const out: Lasting[] = [{ k: 'lift', a: inside ? 1 : 0.6, v: car.d ? 1 : 0 }];
+  if (inside) out.push({ k: 'tune', tune: 'lift', a: 1 });
+  return out;
+}
+
 function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
   const info = getInfo(lv);
   const w = info.w;
@@ -2178,6 +2244,8 @@ export const lift: GameDef<S> = {
   init,
   step,
   draw,
+  lasting,
+  tunes: { lift: LIFT_TUNE },
   status: (s) => ({ over: s.over > 0 && s.overT <= 0, won: s.over === 2, scores: s.scores }),
   bot,
 };
