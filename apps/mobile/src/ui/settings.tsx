@@ -1,12 +1,43 @@
+import { BUTTON_COLORS, BUTTON_COLOR_NAMES, BUTTON_INK, type ButtonColor } from '@engine/prefs';
 import Constants from 'expo-constants';
 import type { ReactNode } from 'react';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, Pressable, View } from 'react-native';
 
 import { API } from '@/lib/api';
+import { feel } from '@/lib/feel';
 import { useMicPermission } from '@/lib/mic';
 import { DEFAULTS, setSettings, useSettings } from '@/lib/settings';
 import { openSite } from '@/lib/site';
+import { C, useLook } from '@/lib/theme';
 import { Btn, Card, Label, Level, Screen, Section, Segmented, T, Toggle } from './kit';
+
+/** One row of the colours an action button can have. The chosen one wears the button's letter. */
+function ButtonColours({ letter, value, onChange }: { letter: 'A' | 'B'; value: ButtonColor; onChange: (v: ButtonColor) => void }) {
+  const look = useLook();
+  return (
+    <View style={{ flexDirection: 'row', gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel={`${letter} button colour`}>
+      {BUTTON_COLOR_NAMES.map((id) => {
+        const c = BUTTON_COLORS[id];
+        const on = id === value;
+        return (
+          <Pressable
+            key={id}
+            accessibilityRole="radio"
+            accessibilityLabel={c.name}
+            accessibilityState={{ checked: on }}
+            hitSlop={3}
+            onPress={() => {
+              if (!on) feel('tap');
+              onChange(id);
+            }}
+            style={{ flex: 1, maxWidth: 46, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.flat, borderWidth: 3, borderRadius: look.r(23), borderColor: on ? C.ink : look.smooth ? c.flat : '#000' }}>
+            {on ? <T bold color={BUTTON_INK}>{letter}</T> : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 /** The settings, shown as a tab and as a sheet over a room. Every change applies at once. */
 export function SettingsView({ onBack, right }: { onBack?: () => void; right?: ReactNode }) {
@@ -59,7 +90,7 @@ export function SettingsView({ onBack, right }: { onBack?: () => void; right?: R
       <Section title="Vibration">
         <Card>
           <Segmented value={set.haptics} onChange={(haptics) => setSettings({ haptics })} options={[['off', 'Off'], ['buttons', 'Buttons'], ['full', 'Everything']]} />
-          <T small dim>Everything adds hits, explosions, wins and invites to the taps of the buttons.</T>
+          <T small dim>Buttons is a tap for every press, and for every shot while you hold fire. Everything adds your own hits, explosions and power-ups, and wins and invites.</T>
         </Card>
       </Section>
 
@@ -68,6 +99,11 @@ export function SettingsView({ onBack, right }: { onBack?: () => void; right?: R
           <Label>Button size</Label>
           <Segmented value={set.pad} onChange={(pad) => setSettings({ pad })} options={[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]} />
           <Toggle label="Left-handed" note="Puts A and B on the left and the pad on the right." value={set.lefty} onChange={(lefty) => setSettings({ lefty })} />
+          <Label>A button colour</Label>
+          <ButtonColours letter="A" value={set.btnA} onChange={(btnA) => setSettings({ btnA })} />
+          <Label>B button colour</Label>
+          <ButtonColours letter="B" value={set.btnB} onChange={(btnB) => setSettings({ btnB })} />
+          <T small dim>Each game puts its own drawing on the buttons to show what they do.</T>
           <Label>Screen rotation</Label>
           <Segmented value={set.rotation} onChange={(rotation) => setSettings({ rotation })} options={[['auto', 'Auto'], ['portrait', 'Upright'], ['landscape', 'Sideways']]} />
           <T small dim>Auto turns with the phone, unless the phone&apos;s own rotation lock is on.</T>
