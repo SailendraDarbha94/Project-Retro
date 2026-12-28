@@ -96,8 +96,11 @@ export function SettingsView({ onBack, right }: { onBack?: () => void; right?: R
 
       <Section title="Controls">
         <Card>
-          <Label>Button size</Label>
+          <Label>D-pad size</Label>
+          <Segmented value={set.dpad} onChange={(dpad) => setSettings({ dpad })} options={[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]} />
+          <Label>A and B size</Label>
           <Segmented value={set.pad} onChange={(pad) => setSettings({ pad })} options={[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]} />
+          <T small dim>The d-pad also works when your thumb lands beside it. On a small phone, bigger controls leave a little less room for the picture.</T>
           <Toggle label="Left-handed" note="Puts A and B on the left and the pad on the right." value={set.lefty} onChange={(lefty) => setSettings({ lefty })} />
           <Label>A button colour</Label>
           <ButtonColours letter="A" value={set.btnA} onChange={(btnA) => setSettings({ btnA })} />

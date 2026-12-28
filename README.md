@@ -159,11 +159,17 @@ what a build would declare.
 ### Settings and voice
 
 Settings live on the phone (`apps/mobile/src/lib/settings.ts`): look, volumes, voice chat, vibration,
-button size, left-handed controls, the colours of the A and B buttons and screen rotation. The ones the play screen needs are the `Prefs` in
+the size of the d-pad, the size of A and B, left-handed controls, the colours of the A and B buttons and
+screen rotation. The ones the play screen needs are the `Prefs` in
 `packages/engine/src/prefs.ts`; the app hands them over when a room opens and again whenever they change.
 
 - **Two looks.** Pixel is the default. Smooth uses the phone's own lettering and rounded shapes, and
   redraws the sprites at four times the detail with their corners rounded. Same art, same rules.
+- **Control sizes.** The d-pad and the A and B buttons each come in three sizes, set apart. How big they
+  and the picture are drawn on a given screen is worked out in `packages/engine/src/controls.ts`: on a small
+  phone held sideways a bigger d-pad takes a little from the picture, and a control that does not fit is
+  drawn as big as fits. The d-pad answers to a thumb anywhere in its part of the screen, not only on the
+  disc: its half of the controls upright, its bar beside the picture sideways.
 - **Button colours.** A and B each take one of eight colours (`BUTTON_COLORS` in `prefs.ts`), chosen so
   the dark letter and drawing stay readable on all of them. They are kept on the phone, not in the account.
 - **Vibration.** Off, Buttons or Everything. Buttons is a tap for every press and for every shot the game
@@ -293,7 +299,8 @@ that does not exist through.
 
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation, the generators and that the server playing a seat gives the same match as the game played
-directly, that each game describes the buttons it uses and marks whose moment a sound is, then party night (the list of games, the points, whole nights played in a room), the voice format,
+directly, that each game describes the buttons it uses and marks whose moment a sound is, that the
+controls fit beside each other on phones from 360 to 430 points wide, then party night (the list of games, the points, whole nights played in a room), the voice format,
 who in a room may hear whom, computer players in a room, blocking, reporting,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 agreeing to the terms, invite links, and what hosting relies on: the
