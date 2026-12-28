@@ -7,9 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GAMES, getGame, validateLevel, type GameDef, type LevelData, type TileInfo } from '@retro/engine';
 import { api, errText, type Asset, type LevelFull, type PixelSprite } from '../api.ts';
+import { useAuth } from '../auth.tsx';
 import { Modal, useToast } from '../ui/bits.tsx';
 import { PixelEditor } from '../ui/PixelEditor.tsx';
 import { Sprite, drawSprite } from '../ui/pixel.tsx';
+import { Decide, FIRST_LEVEL_NOTE, SENT_FOR_APPROVAL, STATUS_TAG, usePublishing } from '../ui/review.tsx';
 
 const TS = 16;
 type Tool = 'draw' | 'fill' | 'rect' | 'pick';
@@ -40,10 +42,19 @@ export function LevelEditor() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const [toast, say] = useToast();
+  const { user } = useAuth();
+  const publishing = usePublishing();
 
   const [level, setLevel] = useState<LevelData | null>(null);
   const [savedId, setSavedId] = useState<number | null>(null);
-  const [status, setStatus] = useState<'draft' | 'published'>('draft');
+  const [status, setStatus] = useState<'draft' | 'pending' | 'refused' | 'published'>('draft');
+  /** What the moderator wrote when refusing this level. */
+  const [reviewNote, setReviewNote] = useState('');
+  /**
+   * Set when an admin has opened someone else's level, to look at it and play it before approving or
+   * refusing it. Nothing they change here is saved.
+   */
+  const [looking, setLooking] = useState<{ creator: string; username: string } | null>(null);
   const [loadError, setLoadError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState('');
@@ -72,18 +83,24 @@ export function LevelEditor() {
       setLevel(lv);
       setSavedId(null);
       setStatus('draft');
+      setReviewNote('');
+      setLooking(null);
       setTile(g.tiles[1]?.ch ?? g.tiles[0].ch);
       setDirty(true);
       return;
     }
     api<{ level: LevelFull }>(`/levels/${id}`)
       .then(({ level: l }) => {
-        if (!l.mine) return setLoadError('This level belongs to another creator.');
+        if (!l.mine && !user?.isAdmin) return setLoadError('This level belongs to another creator.');
         const g = getGame(l.game);
         if (!g) return setLoadError('This level is for a game that no longer exists.');
         setLevel(l.data);
         setSavedId(l.id);
-        setStatus(l.status === 'published' ? 'published' : 'draft');
+        setStatus(l.status === 'removed' ? 'draft' : l.status);
+        setReviewNote(l.reviewNote ?? '');
+        setLooking(l.mine ? null : { creator: l.creator, username: l.creatorUsername });
+        // An admin opens a level to play it and decide, so those two panels come first.
+        if (!l.mine) setPanel('play');
         setTile(g.tiles[1]?.ch ?? g.tiles[0].ch);
         setDirty(false);
       })
@@ -91,12 +108,14 @@ export function LevelEditor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // Leaving with unsaved work is asked about. An admin who is only looking has none: nothing of theirs is saved.
+  const unsaved = dirty && !looking;
   useEffect(() => {
-    if (!dirty) return;
+    if (!unsaved) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [unsaved]);
 
   // ---------------------------------------------------------------- editing
 
@@ -297,6 +316,10 @@ export function LevelEditor() {
 
   const save = useCallback(async (): Promise<number | null> => {
     if (!level) return null;
+    if (looking) {
+      say(`This is ${looking.creator}'s level, so nothing you change here is saved.`);
+      return null;
+    }
     setBusy('save');
     try {
       let lid = savedId;
@@ -314,25 +337,29 @@ export function LevelEditor() {
     } finally {
       setBusy('');
     }
-  }, [level, savedId, nav, say]);
+  }, [level, savedId, looking, nav, say]);
 
   const publish = async () => {
     const lid = await save();
     if (lid === null) return;
     setBusy('publish');
     try {
-      await api(`/levels/${lid}/publish`, { method: 'POST' });
-      setStatus('published');
-      say('Published. It is live in the app.');
+      // A new creator's first level waits for a moderator. The server decides and says which happened.
+      const r = await api<{ status: 'published' | 'pending' }>(`/levels/${lid}/publish`, { method: 'POST' });
+      setStatus(r.status);
+      setReviewNote('');
+      say(r.status === 'pending' ? SENT_FOR_APPROVAL : 'Published. It is live in the app.');
     } catch (e) {
       say(errText(e));
     } finally {
       setBusy('');
+      publishing.reload();
     }
   };
+  /** Back to a draft: takes a published level out of the app, or a waiting one off the waiting list. */
   const unpublish = async () => {
     if (savedId === null) return;
-    await api(`/levels/${savedId}/unpublish`, { method: 'POST' }).then(() => setStatus('draft')).catch((e) => say(errText(e)));
+    await api(`/levels/${savedId}/unpublish`, { method: 'POST' }).then(() => { setStatus('draft'); publishing.reload(); }).catch((e) => say(errText(e)));
   };
 
   useEffect(() => {
@@ -455,6 +482,9 @@ export function LevelEditor() {
     <button className={`btn small ${tool === t ? 'on' : 'ghost'}`} onClick={() => setTool(t)} title={`${label} (${key})`}>{label}</button>
   );
   const skinned = Object.keys(level.skin?.sprites ?? {});
+  // Whether Publish sends this level to a moderator first, and the creator's other level that is with one already.
+  const waits = publishing.data?.free === false;
+  const otherWaiting = publishing.data?.waiting && publishing.data.waiting.id !== savedId ? publishing.data.waiting : null;
 
   return (
     <div className="editor">
@@ -512,7 +542,9 @@ export function LevelEditor() {
 
       <div className="stage">
         <div className="toolbar">
-          <Link to="/studio" className="btn small ghost" onClick={(e) => { if (dirty && !window.confirm('Leave without saving your changes?')) e.preventDefault(); }}>&lt; Studio</Link>
+          {looking
+            ? <Link to="/admin?tab=levels&show=waiting" className="btn small ghost">&lt; Waiting levels</Link>
+            : <Link to="/studio" className="btn small ghost" onClick={(e) => { if (dirty && !window.confirm('Leave without saving your changes?')) e.preventDefault(); }}>&lt; Studio</Link>}
           <input className="name" value={level.name} maxLength={40} aria-label="Level name" onChange={(e) => change({ ...level, name: e.target.value }, false)} />
           <span className="sep" />
           {toolBtn('draw', 'Brush', 'B')}{toolBtn('fill', 'Fill', 'F')}{toolBtn('rect', 'Box', 'R')}{toolBtn('pick', 'Pick', 'I')}
@@ -527,7 +559,9 @@ export function LevelEditor() {
           <span className="grow" />
           <span className="small dim">{hover ? `${hover[0]}, ${hover[1]}` : `${level.w}x${level.h}`}</span>
           <span className={`tag ${problems.length ? 'coral' : 'green'}`}>{problems.length ? `${problems.length} to fix` : 'Playable'}</span>
-          <button className="btn small" onClick={() => void save()} disabled={busy === 'save'}>{dirty ? 'Save' : 'Saved'}</button>
+          {looking
+            ? <span className="tag gold" title="Nothing you change here is saved.">By {looking.creator}</span>
+            : <button className="btn small" onClick={() => void save()} disabled={busy === 'save'}>{dirty ? 'Save' : 'Saved'}</button>}
         </div>
         <div className="board">
           <canvas ref={canvas} className="px" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => setHover(null)} onContextMenu={(e) => e.preventDefault()} />
@@ -537,7 +571,7 @@ export function LevelEditor() {
       <aside className="right">
         <div className="tabs">
           {(['check', 'make', 'play', 'art', 'save'] as Panel[]).map((p) => (
-            <button key={p} className={panel === p ? 'active' : ''} onClick={() => setPanel(p)}>{{ check: 'Check', make: 'Generate', play: 'Play', art: 'Art', save: 'Publish' }[p]}</button>
+            <button key={p} className={panel === p ? 'active' : ''} onClick={() => setPanel(p)}>{{ check: 'Check', make: 'Generate', play: 'Play', art: 'Art', save: looking ? 'Decide' : 'Publish' }[p]}</button>
           ))}
         </div>
 
@@ -607,14 +641,27 @@ export function LevelEditor() {
           </div>
         )}
 
-        {panel === 'save' && (
+        {panel === 'save' && looking && (
           <div className="stack">
-            <div className="row"><span className={`tag ${status === 'published' ? 'green' : 'coral'}`}>{status}</span>{dirty && <span className="small dim">Unsaved changes</span>}</div>
-            <button className="btn ghost" onClick={() => void save()} disabled={busy !== ''}>Save draft</button>
-            {status === 'draft'
-              ? <button className="btn" onClick={publish} disabled={busy !== '' || problems.length > 0}>Publish to the app</button>
-              : <button className="btn ghost" onClick={unpublish}>Unpublish</button>}
+            <div className="row"><span className={`tag ${STATUS_TAG[status][1]}`}>{STATUS_TAG[status][0]}</span></div>
+            <p className="small" style={{ margin: 0 }}>This level is by <Link to={`/c/${looking.username}`}>{looking.creator}</Link>. You opened it as an admin to look at it. Play it in the Play tab and see its own drawings in the Art tab. Nothing you change here is saved.</p>
+            {status === 'pending' && savedId !== null
+              ? <div className="row"><Decide level={{ id: savedId, name: level.name }} say={say} onDone={() => nav('/admin?tab=levels&show=waiting')} /></div>
+              : <p className="small dim" style={{ margin: 0 }}>It is not waiting for approval, so there is nothing to decide here.</p>}
+          </div>
+        )}
+        {panel === 'save' && !looking && (
+          <div className="stack">
+            <div className="row"><span className={`tag ${STATUS_TAG[status][1]}`}>{STATUS_TAG[status][0]}</span>{dirty && <span className="small dim">Unsaved changes</span>}</div>
+            {status === 'refused' && <div className="notice bad" style={{ overflowWrap: 'anywhere' }}><b>A moderator did not approve this level.</b><br />{reviewNote || 'No reason was given.'}<br />Change it and send it again.</div>}
+            {status === 'pending' && <div className="notice warn">A moderator will look at this level before it goes live. You can keep working on it meanwhile, as long as it stays playable.</div>}
+            <button className="btn ghost" onClick={() => void save()} disabled={busy !== ''}>{status === 'draft' || status === 'refused' ? 'Save draft' : 'Save'}</button>
+            {status === 'draft' || status === 'refused'
+              ? <button className="btn" onClick={publish} disabled={busy !== '' || problems.length > 0 || (waits && otherWaiting !== null)}>{!waits ? 'Publish to the app' : status === 'refused' ? 'Send again for approval' : 'Send for approval'}</button>
+              : <button className="btn ghost" onClick={unpublish}>{status === 'pending' ? 'Take back' : 'Unpublish'}</button>}
             {problems.length > 0 && <div className="notice bad">Fix the {problems.length} {problems.length === 1 ? 'problem' : 'problems'} in the Check tab before publishing.</div>}
+            {waits && otherWaiting !== null && status !== 'pending' && <div className="notice warn">&quot;{otherWaiting.name}&quot; is already waiting for approval. You can send this one once that has been looked at.</div>}
+            {waits && status !== 'pending' && otherWaiting === null && <p className="small dim">{FIRST_LEVEL_NOTE}</p>}
             <p className="small dim">Published levels appear under Community levels when a host sets up a room for {game.name}.</p>
           </div>
         )}

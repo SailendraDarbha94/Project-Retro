@@ -1,4 +1,4 @@
-/** Tells the moderators' chat about each new report, when REPORT_WEBHOOK_URL is set. */
+/** Tells the moderators' chat about each new report and each level that starts waiting for approval, when REPORT_WEBHOOK_URL is set. */
 import { env } from './env.ts';
 
 const TIMEOUT_MS = 5000;
@@ -21,15 +21,14 @@ function target(): URL | null {
 }
 
 /**
- * Posts one line about a new report. `about` and `reason` may hold text a player typed. Returns at once:
- * a slow or broken chat service must never hold up or fail the report itself.
+ * Posts a few lines to the chat. They may hold text a player typed. Returns at once: a slow or broken chat
+ * service must never hold up or fail what the alert is about.
  */
-export function reportAlert(about: string, reason: string): void {
+function post(line: string, what: string): void {
   const url = target();
   if (!url) return;
-  const line = `New report on Project Retro about ${about}.\nReason: ${reason}\nReview: ${env.webOrigin}/admin?tab=reports`;
   const body = JSON.stringify({
-    // Slack reads `text`. Escaping its three special characters stops a reason from pinging a channel.
+    // Slack reads `text`. Escaping its three special characters stops a player's words from pinging a channel.
     text: line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
     // Discord reads `content` (2000 characters at most) and is told to ping nobody.
     content: line.slice(0, 2000),
@@ -37,8 +36,18 @@ export function reportAlert(about: string, reason: string): void {
   });
   fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) }).then(
     (res) => {
-      if (!res.ok) console.warn(`Report alert was not delivered: the chat service answered ${res.status}.`);
+      if (!res.ok) console.warn(`${what} was not delivered: the chat service answered ${res.status}.`);
     },
-    (err) => console.warn(`Report alert was not delivered: ${err instanceof Error ? err.name : 'error'}.`),
+    (err) => console.warn(`${what} was not delivered: ${err instanceof Error ? err.name : 'error'}.`),
   );
+}
+
+/** One line about a new report. It never says who sent it. */
+export function reportAlert(about: string, reason: string): void {
+  post(`New report on Project Retro about ${about}.\nReason: ${reason}\nReview: ${env.webOrigin}/admin?tab=reports`, 'Report alert');
+}
+
+/** One line about a level that a new creator sent for approval: see review.ts. */
+export function waitingAlert(level: string, game: string, creator: string): void {
+  post(`A new creator's level is waiting for approval on Project Retro: "${level}" for ${game}, by @${creator}.\nReview: ${env.webOrigin}/admin?tab=levels&show=waiting`, 'Waiting level alert');
 }

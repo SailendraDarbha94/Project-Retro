@@ -93,7 +93,7 @@ npm run web
 ```
 
 The server is on http://localhost:4000 and the creator site on http://localhost:5173. `npm run seed`
-adds demo accounts (listed in `apps/server/src/seed.ts`), sample levels, scores and news; it is safe
+adds demo accounts (listed in `apps/server/src/seed.ts`), sample levels, one level that waits for approval, scores and news; it is safe
 to run again. This is the setup for development, where the website runs separately so that it reloads as
 you edit. On a real server one process serves everything: see [Hosting](#hosting). Once `npm run build`
 has been run, port 4000 shows that built copy of the website as well; the one on 5173 is the one you are
@@ -189,7 +189,8 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   someone in a room you host puts them out of it. Profile has the list of blocked players.
 - **Report** a player or a level from the same places. Reports wait under Admin, Reports on the website,
   where an admin can remove the level, suspend the player, reset their name and picture, or close it.
-  Admins see the number of open reports beside the Admin link on every page.
+  Admins see the number of open reports beside the Admin link on every page, counted together with the
+  levels that wait for approval.
 - **Report alerts.** Set `REPORT_WEBHOOK_URL` to a Slack or Discord incoming-webhook address and each new
   report posts one line there: what was reported, the reason, and a link to the reports page. It never
   says who sent the report. If the chat service is down the report is still saved.
@@ -212,6 +213,32 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   A guest who has not agreed to the terms yet can listen but not speak either.
 - Friends see whether you are online and which room you are in. A friend request that is still waiting
   shows each side who the other is and nothing more.
+
+### A new creator's first level
+
+A level from someone who has not published before waits for an admin's approval, so that the gallery is
+not filled by whoever opens a free account. The rules are in `apps/server/src/review.ts`.
+
+- **Who waits.** Everyone until a level of theirs has been approved. From then on what they publish is
+  live at once. Admins never wait. Accounts that had a published level before this rule existed were
+  approved when the server first started with it.
+- **Waiting.** Publish puts the level on the waiting list instead of in the gallery. Until an admin
+  decides, only its creator and the admins can open it: it is not listed, cannot be played by others,
+  liked or reported. Its creator can keep changing it as long as it stays playable, play it in a room they
+  host, or take it back. One level of a creator waits at a time, and a creator can send levels for
+  approval five times a day.
+- **Deciding.** Admin, Levels, Waiting on the website lists the levels, oldest first. Open and play opens
+  one in the level editor, where the admin can play it and see its own drawings; nothing they change there
+  is saved. Approve publishes it and approves its creator. Refuse sends it back with a reason.
+- **After a refusal** the creator sees "Not approved" and the reason in their studio, and can change the
+  level and send it again. A refusal approves nobody, so their next level waits as well.
+- **By hand.** Under Admin, Users, Approve lets someone's levels go live without waiting, and Unapprove
+  makes their next level wait again. Levels that are published already stay.
+- **Sprites.** Sharing a sprite with the community opens once a creator is approved. There is no waiting
+  list for sprites. Until then they stay in the creator's library and work in their own levels.
+- **Hearing about it.** Admins see the number of waiting levels beside the Admin link, together with open
+  reports. With `REPORT_WEBHOOK_URL` set, each level that starts waiting also posts one line to that chat:
+  its name, its game, its creator's username and a link to the list.
 
 ### Privacy, terms and contact
 
@@ -278,6 +305,7 @@ that does not exist through.
 validation, the generators and that the server playing a seat gives the same match as the game played
 directly, then party night (the list of games, the points, whole nights played in a room), the voice format,
 who in a room may hear whom, computer players in a room, blocking, reporting,
+a new creator's first level waiting for approval and what an admin can decide about it,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 agreeing to the terms, invite links, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
@@ -337,7 +365,7 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | `WEB_ORIGIN` | The public address of the site, such as `https://retro.example.com`. Links in report alerts and the pages PayPal sends supporters back to are built from it. |
 | `PORT` | The port to listen on. 4000 unless the host sets another. |
 | `DB_FILE` | Where the database file is kept: a full path on storage that survives restarts and new versions. Unset, it is `apps/server/data/retro.db`; in the container it is `/data/retro.db`. |
-| `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent. |
+| `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent, and about a new creator's level when it starts waiting for approval. |
 | `ANTHROPIC_API_KEY` | For the AI generators. Without it the built-in generators are used. |
 | `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_CURRENCY` | For creator tips. `PAYPAL_ENV=live` takes real payments. Without the id and secret, tipping is off. |
 | `ALLOW_GUESTS` | `0` to turn away anyone who joins a room without a profile, which is only possible on the play page opened in a browser. The app always has a profile, a guest one at least, so it is not affected. |
@@ -574,6 +602,9 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
   developer team. See [Invite links](#invite-links).
 - Set `REPORT_WEBHOOK_URL` so someone hears about a report when it is sent; without it, reports only show
   on the website. The alert has only been checked against a stand-in, so send one test report after setting it.
+- A new creator's first level stays out of the gallery until an admin approves it, so someone has to look
+  at Admin, Levels, Waiting on the website. Without `REPORT_WEBHOOK_URL` nothing says a level is waiting
+  except the number beside the Admin link. See [A new creator's first level](#a-new-creators-first-level).
 - The name filter is a short English word list. It will miss other languages and clever spellings, and
   cannot see what is drawn in a level or a sprite, so reports still need watching.
 - Suspending a guest does not keep them out: the app can start over as a new guest.
