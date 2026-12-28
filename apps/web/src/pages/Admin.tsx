@@ -10,7 +10,7 @@ type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports';
 /** Suspending a player or removing a level closes the reports about them, so the count in the top bar is asked again. */
 const recount = () => window.dispatchEvent(new Event(REPORTS_CHANGED));
 
-interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; ai: { enabled: boolean; generations: number; spentMicros: number; budgetMicros: number; dailyLimit: number }; live: { rooms: number; players: number; playing: number } }
+interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; ai: { offered: boolean; enabled: boolean; generations: number; spentMicros: number; budgetMicros: number; dailyLimit: number }; live: { rooms: number; players: number; playing: number } }
 interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
 interface Report {
   id: number; reason: string; reporter: string; createdAt: number;
@@ -30,10 +30,14 @@ function Overview() {
     ['Accounts', d.users - d.guests], ['Guests', d.guests], ['Creators', d.creators], ['Online now', d.online],
     ['Rooms open', d.live.rooms], ['Players in rooms', d.live.players], ['Matches running', d.live.playing], ['Matches today', d.matchesToday],
     ['Matches all time', d.matches], ['Published levels', d.levelsPublished], ['Draft levels', d.levelsDraft], ['Open reports', d.openReports],
-    ['AI generations this month', d.ai.generations],
-    // What Claude has cost this calendar month. No new AI generation starts once it reaches the budget.
-    [`AI cost this month, of $${dollars(d.ai.budgetMicros)}${d.ai.enabled ? '' : ' (AI is off)'}`, `$${dollars(d.ai.spentMicros)}`],
   ];
+  // Switched off and nothing spent this month: one word says it. Otherwise the month's count, and what Claude
+  // has cost against the budget; no new AI generation starts once the cost reaches it.
+  if (!d.ai.offered && d.ai.generations === 0) cells.push(['AI generators', 'Off']);
+  else {
+    const state = !d.ai.offered ? ' (switched off)' : d.ai.enabled ? '' : ' (Claude is not asked)';
+    cells.push(['AI generations this month', d.ai.generations], [`AI cost this month, of $${dollars(d.ai.budgetMicros)}${state}`, `$${dollars(d.ai.spentMicros)}`]);
+  }
   return (
     <>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>

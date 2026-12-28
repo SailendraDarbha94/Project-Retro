@@ -1,18 +1,19 @@
 /**
- * What keeps the AI generators' bill bounded. Each call to Claude costs money, so there are two limits,
- * both changeable in the server's settings (env.ts):
+ * What keeps the AI generators' bill bounded. The generators are offered only where AI_GENERATORS is on
+ * (env.ts, api.ts). Where they are, each call to Claude costs money, so there are two limits, both
+ * changeable in the server's settings:
  *
  * - AI_DAILY_LIMIT: how many AI generations one account gets in any 24 hours.
  * - AI_MONTHLY_BUDGET_USD: what all accounts together may spend in a calendar month (UTC). Once the
  *   month's spend reaches it, no new generation starts until the next month.
  *
- * When either is reached the built-in generators answer instead (api.ts). Setting either to 0 turns the
- * AI generators off.
+ * When either is reached the built-in generators answer instead (api.ts). With either at 0 Claude is
+ * never asked and the built-in generators answer every time.
  *
  * The record behind both is the ai_usage table: one row for each generation that reached Claude, with
  * when it was, whether it was a level or a sprite, and what it cost. A row names the account only for
- * its first 24 hours, which is all the daily limit needs. After that, and when the account is deleted,
- * the row stays without it, so the month's spend still adds up.
+ * its first 24 hours, which is all the daily limit needs. After that, when the account is deleted, and
+ * while the generators are switched off, the row stays without it, so the month's spend still adds up.
  */
 import { all, now, one, run } from './db.ts';
 import { env } from './env.ts';
@@ -45,7 +46,7 @@ export function generationsThisMonth(): number {
   return one<{ n: number }>('SELECT COUNT(*) AS n FROM ai_usage WHERE created_at >= ?', monthStart(now()))!.n;
 }
 
-/** False when a setting has turned the AI generators off altogether. */
+/** False when a limit at zero keeps every request away from Claude. */
 export const limitsAllowAi = (): boolean => env.ai.dailyLimit > 0 && env.ai.monthlyBudgetMicros > 0;
 
 export const budgetLeft = (): boolean => spentThisMonth() < env.ai.monthlyBudgetMicros;
@@ -92,8 +93,13 @@ export function finish(id: number, micros: number | null): void {
   else run('UPDATE ai_usage SET micros = ? WHERE id = ?', micros, id);
 }
 
-/** Take the account off every record that is more than a day old. Returns how many it changed. */
+/**
+ * Take the account off every record that is more than a day old: the daily limit no longer needs it.
+ * While the generators are switched off there is no daily limit to count, so it comes off every record.
+ * Returns how many it changed.
+ */
 export function forgetOldAccounts(): number {
+  if (!env.ai.offered) return run('UPDATE ai_usage SET user_id = NULL WHERE user_id IS NOT NULL').changes;
   return run('UPDATE ai_usage SET user_id = NULL WHERE user_id IS NOT NULL AND created_at <= ?', now() - DAY).changes;
 }
 forgetOldAccounts();

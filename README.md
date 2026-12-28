@@ -10,8 +10,8 @@ creators, and one shared rules engine so every device runs exactly the same game
 |---|---|
 | `packages/engine` | The games and everything they share: fixed 60 Hz simulation, seeded randomness, sprites as text grids, bitmap font, level validation and generators, netcode (server-authoritative with client prediction). |
 | `packages/runtime` | The play screen: a canvas page with touch controls for a phone held either way, lobby, results, sound and voices. The phone app shows it in a web view; the level editor uses it for test play. |
-| `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators, admin API. SQLite file database, no external services needed. Also serves the play page and, once it is built, the website. |
-| `apps/web` | Creator website: level editor, pixel sprite editor, AI generators, creator pages with support links, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
+| `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators (switched off unless a setting turns them on), admin API. SQLite file database, no external services needed. Also serves the play page and, once it is built, the website. |
+| `apps/web` | Creator website: level editor, pixel sprite editor, AI generators where the server offers them, creator pages with support links, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
 | `apps/mobile` | The player app (Expo / React Native): Home, Gallery, Social and Settings tabs, the player's profile behind their picture at the top right, plus the room screen. |
 | `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app icon set. |
 
@@ -373,7 +373,8 @@ note that they are a draft.
 
 The texts describe what the code does: what is stored, what is passed on and to whom, and what deleting an
 account removes. When that changes, change `apps/web/src/pages/Privacy.tsx` and `Terms.tsx` with it, and the
-date in `apps/web/src/ui/legal.tsx`.
+date in `apps/web/src/ui/legal.tsx`. The privacy policy's statements about the AI generators are shown only
+while the server offers them (`AI_GENERATORS`), because only then is anything sent to the AI service.
 
 ### Creator pages
 
@@ -405,9 +406,16 @@ does not show these pages or their links.
 
 Copy `apps/server/.env.example` to `apps/server/.env`.
 
-- **AI generators** (levels from a description, sprites from a description) call Claude Sonnet. Sign in
-  with `ant auth login`, or set `ANTHROPIC_API_KEY`. Without either, the same buttons use the built-in
-  procedural generators and say so.
+- **AI generators** (a level from a typed description, a sprite from a typed description) are **switched
+  off unless `AI_GENERATORS=on`**. Switched off, the website shows nothing of them: no description box in
+  the level editor or on the sprites page, no mention on the landing page or in the privacy policy, and
+  the server refuses a request for them (403). Claude is never asked, whatever key is set. What stays is
+  what takes no description: "Roll the dice" in the level editor, which uses the game's own generator.
+
+  Switched on, they call Claude Sonnet. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`.
+  Without either, the same buttons use the built-in procedural generators and say so. Switching them on
+  also brings the statements about them back into the privacy policy, so set the date in
+  `apps/web/src/ui/legal.tsx` to that day.
 
   Every answer from Claude costs money, so two settings cap the bill. `AI_DAILY_LIMIT` (5 unless set) is
   how many AI generations one account gets in any 24 hours. `AI_MONTHLY_BUDGET_USD` (10 unless set) is
@@ -415,7 +423,8 @@ Copy `apps/server/.env.example` to `apps/server/.env`.
   reaches it, no new AI generation starts until the next month. In both cases the built-in generators
   answer instead and say why. A generation that is already running finishes, so a month can end over
   the budget by the cost of the generations running at that moment: a few cents each as a rule, about
-  60 cents at the very most. Setting either to `0` turns the AI generators off.
+  60 cents at the very most. With either at `0` Claude is never asked and the built-in generators
+  answer every time; the description boxes stay, which is the difference from `AI_GENERATORS`.
 
   The cost of each answer is worked out from the token counts Claude reports and the prices in
   `apps/server/src/ai.ts`; check those against Anthropic's price list when changing the model. Creators
@@ -523,9 +532,10 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | `PORT` | The port to listen on. 4000 unless the host sets another. |
 | `DB_FILE` | Where the database file is kept: a full path on storage that survives restarts and new versions. Unset, it is `apps/server/data/retro.db`; in the container it is `/data/retro.db`. |
 | `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent, and about a new creator's level when it starts waiting for approval. |
-| `ANTHROPIC_API_KEY` | For the AI generators. Without it the built-in generators are used. |
+| `AI_GENERATORS` | `on` to offer the AI generators: making a level or a sprite from a typed description. Unless it is on, the website shows nothing of them and the server refuses requests for them. See [Optional services](#optional-services). |
+| `ANTHROPIC_API_KEY` | For the AI generators, where they are switched on. Without it the built-in generators answer. |
 | `AI_DAILY_LIMIT` | How many AI generations one account gets in any 24 hours. 5 unless set. |
-| `AI_MONTHLY_BUDGET_USD` | What the AI generators may cost in a calendar month, in US dollars, for all accounts together. 10 unless set. `0` for this or the daily limit turns the AI generators off. See [Optional services](#optional-services). |
+| `AI_MONTHLY_BUDGET_USD` | What the AI generators may cost in a calendar month, in US dollars, for all accounts together. 10 unless set. With this or the daily limit at `0` Claude is never asked. |
 | `ALLOW_GUESTS` | `0` to turn away anyone who joins a room without a profile, which is only possible on the play page opened in a browser. The app always has a profile, a guest one at least, so it is not affected. |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | Let an invite link open the app. Empty until the store accounts exist. See [Invite links](#invite-links). |
 | `APP_STORE_URL`, `PLAY_STORE_URL` | The app's pages in the two stores, for the website's "Get the app" links. Without one, the website says "Coming soon" for that store. |

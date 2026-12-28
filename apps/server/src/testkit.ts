@@ -28,6 +28,9 @@ env.reportWebhook = '';
 // Nor may they call Claude, which the developer's machine may be signed in to and which costs money. A test of
 // the AI generators gives them a stand-in of its own with useAiClient (ai.test.ts).
 useAiClient(null);
+// And the AI generators are switched off, as on a server where nothing is set, whatever the developer's .env
+// says. A test of them switches them on for itself.
+env.ai.offered = false;
 
 // ---------------------------------------------------------------- accounts
 

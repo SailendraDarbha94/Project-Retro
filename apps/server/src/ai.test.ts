@@ -11,7 +11,7 @@ import { PASSWORD, call, ok, person, type Person } from './testkit.ts';
 const { MODEL, aiConfigured, costMicros, useAiClient } = await import('./ai.ts');
 const { HELD_MICROS, forgetOldAccounts, spentThisMonth } = await import('./ai-limits.ts');
 const { all, run } = await import('./db.ts');
-const { amount, env } = await import('./env.ts');
+const { amount, env, switchedOn } = await import('./env.ts');
 
 type Ask = Anthropic.Beta.MessageCreateParamsNonStreaming;
 type Answer = Anthropic.Beta.BetaMessage;
@@ -75,17 +75,22 @@ const status = (who: Person | null) => ok(who, 'GET', '/ai/status');
 const rows = () => all<{ user_id: string | null; kind: string; micros: number; created_at: number }>('SELECT user_id, kind, micros, created_at FROM ai_usage ORDER BY id').map((r) => ({ ...r }));
 
 /**
- * A clean start for one test: the clock stopped at START, no record of earlier generations, the limits as
- * they are when nothing is set, and a stand-in for Claude. Everything is put back afterwards.
+ * A clean start for one test: the clock stopped at START, no record of earlier generations, the generators
+ * switched on, the limits as they are when nothing is set, and a stand-in for Claude. Everything is put
+ * back afterwards.
  */
 function setup(t: TestContext): FakeClaude {
   t.mock.timers.enable({ apis: ['Date'], now: START });
   run('DELETE FROM ai_usage');
+  env.ai.offered = true;
   env.ai.dailyLimit = 5;
   env.ai.monthlyBudgetMicros = 10_000_000;
   const claude = new FakeClaude();
   useAiClient(claude);
-  t.after(() => useAiClient(null));
+  t.after(() => {
+    useAiClient(null);
+    env.ai.offered = false;
+  });
   return claude;
 }
 
@@ -100,7 +105,7 @@ test('the generators ask Claude Sonnet, use a finished answer and record what it
   assert.deepEqual(lv.level.tiles, TANKS.levels[0].tiles);
   // Only settings the game knows are kept.
   assert.deepEqual(lv.level.props, { enemies: 12 });
-  assert.deepEqual(lv.ai, { enabled: true, limit: 5, left: 4, nextAt: null, budgetLeft: true });
+  assert.deepEqual(lv.ai, { offered: true, enabled: true, limit: 5, left: 4, nextAt: null, budgetLeft: true });
 
   const sp = await sprite(me);
   assert.deepEqual([sp.source, sp.note, sp.name], ['ai', null, 'Slime']);
@@ -190,7 +195,7 @@ test('an account gets five AI generations in any 24 hours, and after that the bu
     claude.will(answer(goodSprite()));
     assert.deepEqual([(await sprite(me)).source, (await status(me)).left], ['ai', 4 - i]);
   }
-  assert.deepEqual(await status(me), { enabled: true, limit: 5, left: 0, nextAt: START + DAY, budgetLeft: true });
+  assert.deepEqual(await status(me), { offered: true, enabled: true, limit: 5, left: 0, nextAt: START + DAY, budgetLeft: true });
 
   const sixth = await sprite(me);
   assert.deepEqual([sixth.source, sixth.name], ['builtin', 'a green slime']);
@@ -209,15 +214,15 @@ test('an account gets five AI generations in any 24 hours, and after that the bu
   t.mock.timers.setTime(START + DAY - 10 * 60_000);
   assert.match((await sprite(me)).note, /^You have used your 5 AI generations for today\. The next one is free in about 10 minutes\./);
   t.mock.timers.setTime(START + DAY);
-  assert.deepEqual(await status(me), { enabled: true, limit: 5, left: 1, nextAt: null, budgetLeft: true });
+  assert.deepEqual(await status(me), { offered: true, enabled: true, limit: 5, left: 1, nextAt: null, budgetLeft: true });
   claude.will(answer(goodSprite()));
   assert.equal((await sprite(me)).source, 'ai');
-  assert.deepEqual(await status(me), { enabled: true, limit: 5, left: 0, nextAt: START + HOUR + DAY, budgetLeft: true });
+  assert.deepEqual(await status(me), { offered: true, enabled: true, limit: 5, left: 0, nextAt: START + HOUR + DAY, budgetLeft: true });
   assert.equal((await sprite(me)).source, 'builtin');
   assert.equal(claude.asked.length, 7);
 });
 
-test('the daily limit is a setting, and so is the budget: zero for either turns the AI generators off', async (t) => {
+test('the daily limit is a setting, and so is the budget: with either at zero Claude is never asked', async (t) => {
   const claude = setup(t).will(answer(goodSprite()));
   const me = person();
 
@@ -225,7 +230,7 @@ test('the daily limit is a setting, and so is the budget: zero for either turns 
   assert.equal((await sprite(me)).source, 'ai');
   const second = await sprite(me);
   assert.equal(second.note, 'You have used your 1 AI generation for today. The next one is free in about 24 hours. This is a random built-in shape.');
-  assert.deepEqual(second.ai, { enabled: true, limit: 1, left: 0, nextAt: START + DAY, budgetLeft: true });
+  assert.deepEqual(second.ai, { offered: true, enabled: true, limit: 1, left: 0, nextAt: START + DAY, budgetLeft: true });
 
   // Raised, the same account has more at once.
   env.ai.dailyLimit = 3;
@@ -238,7 +243,7 @@ test('the daily limit is a setting, and so is the budget: zero for either turns 
     await sprite(me);
   }
   env.ai.dailyLimit = 2;
-  assert.deepEqual(await status(me), { enabled: true, limit: 2, left: 0, nextAt: START + 3 * HOUR + DAY, budgetLeft: true });
+  assert.deepEqual(await status(me), { offered: true, enabled: true, limit: 2, left: 0, nextAt: START + 3 * HOUR + DAY, budgetLeft: true });
 
   for (const off of [() => (env.ai.dailyLimit = 0), () => (env.ai.monthlyBudgetMicros = 0)]) {
     env.ai.dailyLimit = 5;
@@ -246,8 +251,8 @@ test('the daily limit is a setting, and so is the budget: zero for either turns 
     off();
     const fresh = person();
     const r = await sprite(fresh);
-    assert.deepEqual([r.source, r.note, r.ai.enabled], ['builtin', 'AI generation is switched off on this server. This is a random built-in shape.', false]);
-    assert.equal((await level(fresh)).note, 'AI generation is switched off on this server. The built-in generator made this level.');
+    assert.deepEqual([r.source, r.note, r.ai.enabled], ['builtin', 'AI generation is not available on this server. This is a random built-in shape.', false]);
+    assert.equal((await level(fresh)).note, 'AI generation is not available on this server. The built-in generator made this level.');
   }
   assert.equal(claude.asked.length, 5);
 });
@@ -266,8 +271,8 @@ test('a setting for a limit must be a number of zero or more; anything else coun
   for (const wrong of ['ten', '$10', '10 dollars', '-1', 'Infinity', 'NaN', '1,5']) assert.equal(amount('AI_MONTHLY_BUDGET_USD', wrong, 10), 0, wrong);
   assert.equal(amount('AI_DAILY_LIMIT', '2.5', 5, true), 0);
   assert.equal(said.mock.callCount(), 8);
-  assert.equal(said.mock.calls[0].arguments[0], 'AI_MONTHLY_BUDGET_USD is set to "ten", which is not a number of zero or more. It counts as 0 until it is fixed, which turns the AI generators off.');
-  assert.equal(said.mock.calls[7].arguments[0], 'AI_DAILY_LIMIT is set to "2.5", which is not a whole number of zero or more. It counts as 0 until it is fixed, which turns the AI generators off.');
+  assert.equal(said.mock.calls[0].arguments[0], 'AI_MONTHLY_BUDGET_USD is set to "ten", which is not a number of zero or more. It counts as 0 until it is fixed, so Claude is not asked.');
+  assert.equal(said.mock.calls[7].arguments[0], 'AI_DAILY_LIMIT is set to "2.5", which is not a whole number of zero or more. It counts as 0 until it is fixed, so Claude is not asked.');
 });
 
 // ---------------------------------------------------------------- the monthly budget
@@ -464,7 +469,7 @@ test('the AI generators need a saved account, and only a saved account is shown 
   for (const who of [guest, null]) {
     const [lv, sp] = [await call(who, 'POST', '/ai/level', { game: TANKS.id, prompt: 'a maze' }), await call(who, 'POST', '/ai/sprite', { prompt: 'a hat' })];
     assert.deepEqual([lv.status, sp.status], who ? [403, 403] : [401, 401]);
-    assert.deepEqual(await status(who), { enabled: true, limit: 5, left: null, nextAt: null, budgetLeft: true });
+    assert.deepEqual(await status(who), { offered: true, enabled: true, limit: 5, left: null, nextAt: null, budgetLeft: true });
   }
   assert.equal((await call(guest, 'POST', '/ai/sprite', { prompt: 'a hat' })).body.error, 'Create an account to use the AI generators.');
   assert.equal(claude.asked.length, 0);
@@ -476,15 +481,76 @@ test("admins see how many AI generations there were this month and what they cos
   const [boss, me] = [person({ admin: true }), person()];
   // Last month's are not this month's.
   run('INSERT INTO ai_usage (user_id, kind, micros, created_at) VALUES (NULL, ?, ?, ?)', 'level', 900_000, Date.UTC(2027, 2, 1) - 1);
-  assert.deepEqual((await ok(boss, 'GET', '/admin/stats')).ai, { enabled: true, generations: 0, spentMicros: 0, budgetMicros: 10_000_000, dailyLimit: 5 });
+  assert.deepEqual((await ok(boss, 'GET', '/admin/stats')).ai, { offered: true, enabled: true, generations: 0, spentMicros: 0, budgetMicros: 10_000_000, dailyLimit: 5 });
 
   claude.will(answer(goodSprite()), answer(goodLevel()));
   await sprite(me);
   await level(me);
   env.ai.monthlyBudgetMicros = 2_500_000;
   env.ai.dailyLimit = 3;
-  assert.deepEqual((await ok(boss, 'GET', '/admin/stats')).ai, { enabled: true, generations: 2, spentMicros: 2 * COST, budgetMicros: 2_500_000, dailyLimit: 3 });
+  assert.deepEqual((await ok(boss, 'GET', '/admin/stats')).ai, { offered: true, enabled: true, generations: 2, spentMicros: 2 * COST, budgetMicros: 2_500_000, dailyLimit: 3 });
   assert.equal((await call(me, 'GET', '/admin/stats')).status, 403);
+});
+
+// ---------------------------------------------------------------- switched off
+
+test('unless they are switched on the AI generators are not offered: the server says so and refuses to make anything', async (t) => {
+  const claude = setup(t);
+  env.ai.offered = false; // as on a server where AI_GENERATORS is not set
+  const me = person();
+  const guest = person({ guest: true });
+
+  // What the website goes by to show nothing of them, to anyone.
+  for (const who of [me, guest, null]) {
+    assert.deepEqual(await status(who), { offered: false, enabled: false, limit: 5, left: null, nextAt: null, budgetLeft: true });
+  }
+  // Hiding the page is not the only thing in the way: a request made without it is refused, whoever sends it.
+  for (const who of [me, guest, null]) {
+    for (const [path, body] of [['/ai/level', { game: TANKS.id, prompt: 'two bridges over a river' }], ['/ai/sprite', { prompt: 'a green slime', w: 4, h: 4 }]] as const) {
+      const r = await call(who, 'POST', path, body);
+      assert.deepEqual([r.status, r.body.error], [403, 'The AI generators are switched off on this server.'], `${path} for ${who?.username ?? 'nobody'}`);
+    }
+  }
+  // Claude was not asked and nothing was recorded.
+  assert.equal(claude.asked.length, 0);
+  assert.equal(rows().length, 0);
+  // The generator that takes no description is not part of this.
+  assert.ok((await ok(me, 'POST', '/levels/generate', { game: TANKS.id })).level.tiles.length > 0);
+  // An admin is told too.
+  const boss = person({ admin: true });
+  assert.deepEqual((await ok(boss, 'GET', '/admin/stats')).ai, { offered: false, enabled: false, generations: 0, spentMicros: 0, budgetMicros: 10_000_000, dailyLimit: 5 });
+
+  // Switched on, the same requests are answered.
+  env.ai.offered = true;
+  claude.will(answer(goodSprite()));
+  assert.equal((await sprite(me)).source, 'ai');
+  assert.deepEqual(await status(me), { offered: true, enabled: true, limit: 5, left: 4, nextAt: null, budgetLeft: true });
+});
+
+test('switching the AI generators off takes the account off every record at once, and the cost stays', async (t) => {
+  const claude = setup(t).will(answer(goodSprite()));
+  const me = person();
+  await sprite(me);
+  assert.equal(rows()[0].user_id, me.id);
+  // With them on, a record from a moment ago keeps its account: the daily limit counts it.
+  assert.equal(forgetOldAccounts(), 0);
+
+  env.ai.offered = false;
+  assert.equal(forgetOldAccounts(), 1);
+  assert.deepEqual(rows(), [{ user_id: null, kind: 'sprite', micros: COST, created_at: START }]);
+  assert.equal(spentThisMonth(), COST);
+  assert.equal(claude.asked.length, 1);
+});
+
+test('the switch is on only for a plain word for on; anything unclear counts as off and is reported', (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  for (const on of ['1', 'on', 'ON', ' true ', 'yes']) assert.equal(switchedOn('AI_GENERATORS', on), true, on);
+  for (const off of [undefined, '', '   ', '0', 'off', 'False', 'no']) assert.equal(switchedOn('AI_GENERATORS', off), false, String(off));
+  assert.equal(said.mock.callCount(), 0);
+
+  for (const unclear of ['enabled', '2', 'sonnet', 'on please']) assert.equal(switchedOn('AI_GENERATORS', unclear), false, unclear);
+  assert.equal(said.mock.callCount(), 4);
+  assert.equal(said.mock.calls[0].arguments[0], 'AI_GENERATORS is set to "enabled", which says neither on nor off. It counts as off until it is fixed.');
 });
 
 // ---------------------------------------------------------------- tests and the real Claude
@@ -502,6 +568,6 @@ test('without a stand-in the tests have no AI at all, whatever the machine is si
   assert.deepEqual([sp.source, sp.note], ['builtin', 'AI generation is not set up on this server, so this is a random built-in shape.']);
   const lv = await level(me);
   assert.deepEqual([lv.source, lv.note], ['builtin', 'AI generation is not set up on this server, so the built-in generator made this level.']);
-  assert.deepEqual(lv.ai, { enabled: false, limit: 5, left: 5, nextAt: null, budgetLeft: true });
+  assert.deepEqual(lv.ai, { offered: true, enabled: false, limit: 5, left: 5, nextAt: null, budgetLeft: true });
   assert.equal(rows().length, 0);
 });

@@ -596,15 +596,18 @@ export function LevelEditor() {
             <label className="field">Difficulty: {difficulty} of 5
               <input type="range" min={1} max={5} value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value))} />
             </label>
+            {/* Only where the server offers the AI generators. It does not unless they are switched on. */}
+            {ai?.offered && (
+              <div className="card flat stack">
+                <b>Describe a level</b>
+                <textarea rows={4} value={prompt} maxLength={600} placeholder="A river splits the map, two bridges, steel bunkers around the tower" onChange={(e) => setPrompt(e.target.value)} />
+                <button className="btn" onClick={askAi} disabled={busy === 'ai' || prompt.trim().length < 3}>{busy === 'ai' ? 'Drawing your level...' : 'Generate with AI'}</button>
+                <AiLeft status={ai} />
+                {aiNote && <div className="notice warn">{aiNote}</div>}
+              </div>
+            )}
             <div className="card flat stack">
-              <b>Describe a level</b>
-              <textarea rows={4} value={prompt} maxLength={600} placeholder="A river splits the map, two bridges, steel bunkers around the tower" onChange={(e) => setPrompt(e.target.value)} />
-              <button className="btn" onClick={askAi} disabled={busy === 'ai' || prompt.trim().length < 3}>{busy === 'ai' ? 'Drawing your level...' : 'Generate with AI'}</button>
-              <AiLeft status={ai} />
-              {aiNote && <div className="notice warn">{aiNote}</div>}
-            </div>
-            <div className="card flat stack">
-              <b>Or roll the dice</b>
+              <b>{ai?.offered ? 'Or roll the dice' : 'Roll the dice'}</b>
               <span className="small dim">The game's own generator makes a fresh layout that always passes the checks.</span>
               <button className="btn ghost" onClick={roll}>Roll a new layout</button>
             </div>

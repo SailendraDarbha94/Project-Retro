@@ -102,16 +102,19 @@ export function Sprites() {
         </div>
       </div>
 
-      <div className="card" style={{ marginTop: 22 }}>
-        <h3 style={{ marginBottom: 10 }}>Draw it with AI</h3>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="field grow">Describe the sprite<input value={prompt} maxLength={400} placeholder="A grumpy green slime with a tiny crown" onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && prompt.trim().length >= 3 && generate()} /></label>
-          <label className="field" style={{ width: 90 }}>Size<select value={aiSize} onChange={(e) => setAiSize(Number(e.target.value))}>{[8, 16, 24, 32].map((s) => <option key={s} value={s}>{s}x{s}</option>)}</select></label>
-          <button className="btn teal" onClick={generate} disabled={busy === 'ai' || prompt.trim().length < 3}>{busy === 'ai' ? 'Drawing...' : 'Generate'}</button>
+      {/* Only where the server offers the AI generators. It does not unless they are switched on. */}
+      {ai?.offered && (
+        <div className="card" style={{ marginTop: 22 }}>
+          <h3 style={{ marginBottom: 10 }}>Draw it with AI</h3>
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <label className="field grow">Describe the sprite<input value={prompt} maxLength={400} placeholder="A grumpy green slime with a tiny crown" onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && prompt.trim().length >= 3 && generate()} /></label>
+            <label className="field" style={{ width: 90 }}>Size<select value={aiSize} onChange={(e) => setAiSize(Number(e.target.value))}>{[8, 16, 24, 32].map((s) => <option key={s} value={s}>{s}x{s}</option>)}</select></label>
+            <button className="btn teal" onClick={generate} disabled={busy === 'ai' || prompt.trim().length < 3}>{busy === 'ai' ? 'Drawing...' : 'Generate'}</button>
+          </div>
+          <div style={{ marginTop: 8 }}><AiLeft status={ai} /></div>
+          {note && <div className="notice warn" style={{ marginTop: 12 }}>{note}</div>}
         </div>
-        <div style={{ marginTop: 8 }}><AiLeft status={ai} /></div>
-        {note && <div className="notice warn" style={{ marginTop: 12 }}>{note}</div>}
-      </div>
+      )}
 
       <h2 style={{ margin: '36px 0 14px' }}>Your library</h2>
       {mine.data?.assets.length === 0 && <p className="dim">Nothing saved yet.</p>}

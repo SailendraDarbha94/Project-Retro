@@ -1073,23 +1073,35 @@ api.get('/assets/:id/image.png', wrap((req, res) => {
 // ---------------------------------------------------------------- AI generators
 
 /**
+ * Making a level or a sprite from a typed description. The server offers it only where AI_GENERATORS is on.
+ * Otherwise the website shows nothing of it, and the requests are refused here as well, so that hiding the
+ * page is not the only thing in the way. The built-in generators that take no description are not part of
+ * this: POST /levels/generate works either way.
+ */
+const SWITCHED_OFF = 'The AI generators are switched off on this server.';
+
+/**
  * AI generation costs money per call, so it needs a real account. The rate limit here only slows a flood of
  * requests; what the generators may cost is capped by the limits in ai-limits.ts.
  */
 function aiUser(req: Request): UserRow {
+  if (!env.ai.offered) throw new HttpError(403, SWITCHED_OFF);
   const me = auth(req);
   if (me.is_guest) throw new HttpError(403, 'Create an account to use the AI generators.');
   rateLimit(`ai:${me.id}`, 12, 10 * 60_000);
   return me;
 }
 
-/** Whether a request would be put to Claude at all: it is set up, and no setting has turned it off. */
-const aiOn = (): boolean => aiConfigured() && limitsAllowAi();
+/** Whether a request would be put to Claude at all: the generators are offered, Claude is set up, and no limit is at zero. */
+const aiOn = (): boolean => env.ai.offered && aiConfigured() && limitsAllowAi();
 
-/** What the website shows a creator beside the generators: whether AI is on, and what this account has left today. */
+/**
+ * What the website goes by: whether to show the generators at all (`offered`), whether Claude answers
+ * them (`enabled`), and what this account has left today.
+ */
 function aiStatus(me: UserRow | null) {
-  const mine = me && !me.is_guest ? allowance(me.id) : null;
-  return { enabled: aiOn(), limit: env.ai.dailyLimit, left: mine ? mine.left : null, nextAt: mine ? mine.nextAt : null, budgetLeft: budgetLeft() };
+  const mine = env.ai.offered && me && !me.is_guest ? allowance(me.id) : null;
+  return { offered: env.ai.offered, enabled: aiOn(), limit: env.ai.dailyLimit, left: mine ? mine.left : null, nextAt: mine ? mine.nextAt : null, budgetLeft: budgetLeft() };
 }
 
 /** "5 minutes", "1 hour", "3 hours": a wait, rounded up. */
@@ -1106,7 +1118,7 @@ function wait(ms: number): string {
  */
 async function generate<T>(me: UserRow, kind: AiKind, ask: () => Promise<AiResult<T>>, builtin: (why: string) => AiResult<T>): Promise<AiResult<T>> {
   if (!aiConfigured()) return ask(); // It answers with the built-in generator and says that AI is not set up.
-  if (!limitsAllowAi()) return builtin('AI generation is switched off on this server.');
+  if (!limitsAllowAi()) return builtin('AI generation is not available on this server.');
   const id = start(me.id, kind);
   if (id === 'budget') {
     const back = new Date(monthStart(now(), 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -1165,7 +1177,7 @@ api.get('/admin/stats', wrap((req, res) => {
     matchesToday: n('SELECT COUNT(*) AS n FROM scores WHERE created_at > ?', now() - 86_400_000),
     openReports: n("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"),
     // What the AI generators have cost this calendar month, in millionths of a dollar, against the month's budget.
-    ai: { enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
+    ai: { offered: env.ai.offered, enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
     live: roomStats(),
   });
 }));

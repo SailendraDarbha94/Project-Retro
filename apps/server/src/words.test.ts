@@ -5,6 +5,7 @@ import { GAMES } from '@retro/engine';
 import { PASSWORD, call, enter, ok, person } from './testkit.ts';
 
 const { one, run } = await import('./db.ts');
+const { env } = await import('./env.ts');
 const { offensive, safeName } = await import('./words.ts');
 
 const REFUSED = 'is not allowed. Try another.';
@@ -134,7 +135,12 @@ test('someone joining a room without an account gets a plain name instead of an 
   assert.equal(nameOf('Harshit'), 'HARSHIT');
 });
 
-test('a generated level or sprite never comes back with an offensive name', async () => {
+test('a generated level or sprite never comes back with an offensive name', async (t) => {
+  // The generators that take a description are switched off unless a server is told otherwise (testkit.ts).
+  env.ai.offered = true;
+  t.after(() => {
+    env.ai.offered = false;
+  });
   // Without AI, which the tests never have (testkit.ts), the name is taken from the first words of the description.
   const me = person();
   const lv = await ok(me, 'POST', '/ai/level', { game: GAMES[0].id, prompt: 'fuck this level' });

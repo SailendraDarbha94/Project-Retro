@@ -1,10 +1,18 @@
-/** What a creator is told beside the AI generators: how many AI generations their account has left today. */
+/**
+ * The AI generators on the website: whether to show them at all, and what a creator is told beside them
+ * about how many AI generations their account has left today.
+ */
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
 
 /** What the server says about the AI generators for the signed-in account: at GET /ai/status, and with every generation. */
 export interface AiStatus {
-  /** False where AI is not set up or is switched off: the built-in generators answer. */
+  /**
+   * Whether this server offers making things from a typed description at all. It does not unless its
+   * AI_GENERATORS setting is on: then nothing of it is shown, and the server refuses requests for it.
+   */
+  offered: boolean;
+  /** False where Claude is not set up or a limit is at zero: the built-in generators answer. */
   enabled: boolean;
   /** How many AI generations an account gets in any 24 hours. */
   limit: number;
@@ -16,18 +24,37 @@ export interface AiStatus {
   budgetLeft: boolean;
 }
 
-/** The account's allowance, asked for when the page opens. Each generation answers with a newer one to put in its place. */
+/**
+ * What the server says about the generators, asked for when the page opens. Each generation answers with a
+ * newer one to put in its place. Until the server has said that it offers them, a page shows nothing of them.
+ */
 export function useAiStatus(): [AiStatus | undefined, (status: AiStatus) => void] {
   const [status, setStatus] = useState<AiStatus>();
   useEffect(() => {
     let live = true;
-    // Without it the line below the button is simply not shown; the generators work the same.
     api<AiStatus>('/ai/status').then((s) => live && setStatus(s)).catch(() => {});
     return () => {
       live = false;
     };
   }, []);
   return [status, setStatus];
+}
+
+/**
+ * Whether this server offers the AI generators, for a page that only needs to know that. Undefined until
+ * the server has answered. `ifUnreachable` is what to go by when it cannot be asked: false for a page
+ * that would advertise them, true for a text that must not leave out what the server may be doing.
+ */
+export function useAiOffered(ifUnreachable: boolean): boolean | undefined {
+  const [offered, setOffered] = useState<boolean>();
+  useEffect(() => {
+    let live = true;
+    api<AiStatus>('/ai/status').then((s) => live && setOffered(s.offered)).catch(() => live && setOffered(ifUnreachable));
+    return () => {
+      live = false;
+    };
+  }, [ifUnreachable]);
+  return offered;
 }
 
 /** "5 minutes", "1 hour", "3 hours": a wait, rounded up. */
