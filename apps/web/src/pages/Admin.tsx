@@ -11,7 +11,7 @@ type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports' | 'payments';
 const recount = () => window.dispatchEvent(new Event(REPORTS_CHANGED));
 
 interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; tipsCents: number; live: { rooms: number; players: number; playing: number } }
-interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number; approved: boolean }
+interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
 interface Report {
   id: number; reason: string; reporter: string; createdAt: number;
   level: { id: number; name: string; game: string; thumbUrl: string } | null;
@@ -39,10 +39,13 @@ function Overview() {
   );
 }
 
+/** A row of the list below. `approved`: what this person publishes goes live without waiting. */
+type ListedUser = AdminUser & { approved: boolean };
+
 function Users({ say }: { say(m: string): void }) {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const list = useLoad(() => api<{ users: AdminUser[] }>(`/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`), [query]);
+  const list = useLoad(() => api<{ users: ListedUser[] }>(`/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`), [query]);
   const set = async (u: AdminUser, body: object, done: string) => {
     await api(`/admin/users/${u.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); recount(); }).catch((e) => say(errText(e)));
   };

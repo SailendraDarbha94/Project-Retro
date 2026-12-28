@@ -214,6 +214,29 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
 - Friends see whether you are online and which room you are in. A friend request that is still waiting
   shows each side who the other is and nothing more.
 
+### Privacy, terms and contact
+
+The website has three public pages that need no sign-in: `/privacy`, `/terms` and `/contact`. They are linked
+from the website's footer, from under both sign-up forms (Create account on the website, Save my account in
+the app), from the sheet that asks a guest to agree to the terms, and from About at the bottom of the app's
+settings. The app opens them in the in-app browser.
+
+The pages name whoever runs this copy of Project Retro. Copy `apps/web/.env.example` to `apps/web/.env` and set:
+
+- `VITE_OPERATOR_NAME`: the person or company responsible for the service.
+- `VITE_SUPPORT_EMAIL`: the address players write to.
+- `VITE_LEGAL_REGION`: the country or state whose law the terms fall under.
+
+They are read when the website is built or `npm run web` starts, so build or start again after changing them.
+Setting them on the running server changes nothing. `npm run build` reads the same file; the container is
+given them as build arguments instead, as [Hosting](#hosting) shows. While one is missing, the pages show a
+placeholder such as "[operator name not set]" in its place, and the privacy policy and the terms open with a
+note that they are a draft.
+
+The texts describe what the code does: what is stored, what is passed on and to whom, and what deleting an
+account removes. When that changes, change `apps/web/src/pages/Privacy.tsx` and `Terms.tsx` with it, and the
+date in `apps/web/src/ui/legal.tsx`.
+
 ### A new creator's first level
 
 A level from someone who has not published before waits for an admin's approval, so that the gallery is
@@ -239,29 +262,6 @@ not filled by whoever opens a free account. The rules are in `apps/server/src/re
 - **Hearing about it.** Admins see the number of waiting levels beside the Admin link, together with open
   reports. With `REPORT_WEBHOOK_URL` set, each level that starts waiting also posts one line to that chat:
   its name, its game, its creator's username and a link to the list.
-
-### Privacy, terms and contact
-
-The website has three public pages that need no sign-in: `/privacy`, `/terms` and `/contact`. They are linked
-from the website's footer, from under both sign-up forms (Create account on the website, Save my account in
-the app), from the sheet that asks a guest to agree to the terms, and from About at the bottom of the app's
-settings. The app opens them in the in-app browser.
-
-The pages name whoever runs this copy of Project Retro. Copy `apps/web/.env.example` to `apps/web/.env` and set:
-
-- `VITE_OPERATOR_NAME`: the person or company responsible for the service.
-- `VITE_SUPPORT_EMAIL`: the address players write to.
-- `VITE_LEGAL_REGION`: the country or state whose law the terms fall under.
-
-They are read when the website is built or `npm run web` starts, so build or start again after changing them.
-Setting them on the running server changes nothing. `npm run build` reads the same file; the container is
-given them as build arguments instead, as [Hosting](#hosting) shows. While one is missing, the pages show a
-placeholder such as "[operator name not set]" in its place, and the privacy policy and the terms open with a
-note that they are a draft.
-
-The texts describe what the code does: what is stored, what is passed on and to whom, and what deleting an
-account removes. When that changes, change `apps/web/src/pages/Privacy.tsx` and `Terms.tsx` with it, and the
-date in `apps/web/src/ui/legal.tsx`.
 
 ## Optional services
 

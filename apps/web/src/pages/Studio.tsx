@@ -11,12 +11,12 @@ interface Tips { tips: Tip[]; totalCents: number; currency: string; enabled: boo
 
 export function Studio() {
   const { user } = useAuth();
+  const publishing = usePublishing();
   const nav = useNavigate();
   const [toast, say] = useToast();
   const [picking, setPicking] = useState(false);
   const levels = useLoad(() => api<{ levels: LevelCard[] }>('/levels/mine'));
   const tips = useLoad(() => api<Tips>('/tips/received'));
-  const publishing = usePublishing();
 
   /** Does one thing to a level and says `done`, or what `fn` answers when that is a sentence of its own. */
   const act = async (fn: () => Promise<unknown>, done: string) => {

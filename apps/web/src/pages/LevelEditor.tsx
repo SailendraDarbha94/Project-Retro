@@ -7,11 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GAMES, getGame, validateLevel, type GameDef, type LevelData, type TileInfo } from '@retro/engine';
 import { api, errText, type Asset, type LevelFull, type PixelSprite } from '../api.ts';
-import { useAuth } from '../auth.tsx';
 import { Modal, useToast } from '../ui/bits.tsx';
 import { PixelEditor } from '../ui/PixelEditor.tsx';
 import { Sprite, drawSprite } from '../ui/pixel.tsx';
 import { Decide, FIRST_LEVEL_NOTE, SENT_FOR_APPROVAL, STATUS_TAG, usePublishing } from '../ui/review.tsx';
+import { useAuth } from '../auth.tsx';
 
 const TS = 16;
 type Tool = 'draw' | 'fill' | 'rect' | 'pick';
