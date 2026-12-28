@@ -4,7 +4,7 @@
  *
  * The server cannot deliver mail by itself. Hosts close the mail ports (DigitalOcean does on every
  * server), and mail from an unknown machine is taken for spam. So one company, Resend, is asked over
- * HTTPS to send each email, the way PayPal and the report alerts are reached. Two settings switch it on:
+ * HTTPS to send each email, the way the chat for report alerts is reached. Two settings switch it on:
  * RESEND_API_KEY and MAIL_FROM. Without them a hosted server sends nothing, says so when it starts, and
  * everything that needs email is switched off. A development server prints each email where it runs
  * instead, so its link can be opened from there.

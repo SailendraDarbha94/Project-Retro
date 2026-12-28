@@ -34,7 +34,7 @@ export default function DeleteAccount() {
       <Card>
         <T bold>This deletes {user.isGuest ? 'the guest profile on this phone' : `@${user.username}`} for good.</T>
         <T>Gone from the server: your name and picture, friends, scores, invites, and every level and sprite you made, including published ones. Nobody can bring them back.</T>
-        {user.isCreator ? <T>Your creator page and its list of tips go too. Money already paid to your PayPal account is not affected.</T> : null}
+        {user.isCreator ? <T>Your creator page on the website goes too.</T> : null}
         <T small dim>A report you sent about someone is kept, without your name on it. The app then starts over with a new guest profile.</T>
       </Card>
       <Card>

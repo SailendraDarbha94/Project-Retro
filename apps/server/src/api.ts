@@ -8,11 +8,11 @@ import { admin, agreedToTerms, auth, maybeAuth, privateUser, publicUser, session
 import { all, now, one, run, tx } from './db.ts';
 import { env } from './env.ts';
 import { MAX_SAVED, RECENT_MS, TOP, hasPlayed, popular } from './gallery.ts';
-import { amountText, captureOrder, createOrder, paypalEnabled } from './paypal.ts';
 import { agreedInRooms, blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
 import { reportAlert } from './alerts.ts';
 import { WAITING, approve, publishOrAsk, publishesFreely, refuse, setApproved, waitingCount, waitingLevelOf } from './review.ts';
 import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
+import { checkSupport, supportLinks, supportSites } from './support.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
 import { clean, safeName } from './words.ts';
 import { mailReady } from './mail.ts';
@@ -180,11 +180,11 @@ api.patch('/me', wrap((req, res) => {
     });
     run('UPDATE users SET links = ? WHERE id = ?', JSON.stringify(links), me.id);
   }
-  if (b.paypalEmail !== undefined) {
-    const email = String(b.paypalEmail ?? '').trim();
-    if (email && (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw bad('That does not look like an email address');
-    if (email && me.is_guest) throw bad('Create an account before turning on tips');
-    run('UPDATE users SET paypal_email = ?, is_creator = CASE WHEN ? != \'\' THEN 1 ELSE is_creator END WHERE id = ?', email, email, me.id);
+  if (b.support !== undefined) {
+    const support = checkSupport(b.support);
+    // Asking for money is for accounts: they have agreed to the terms, which say what a support link is.
+    if (support.length && me.is_guest) throw bad('Create an account before adding support links');
+    run('UPDATE users SET support = ? WHERE id = ?', JSON.stringify(support), me.id);
   }
   if (b.avatar !== undefined) {
     const avatar = b.avatar === null ? '' : JSON.stringify(cleanSprite(b.avatar, 32));
@@ -943,6 +943,11 @@ api.get('/news', wrap((req, res) => {
 
 // ---------------------------------------------------------------- creator profiles
 
+/** The sites a creator can be supported on, for the profile form. */
+api.get('/support/sites', wrap((_req, res) => {
+  res.json({ sites: supportSites() });
+}));
+
 api.get('/users/:username', wrap((req, res) => {
   const me = maybeAuth(req);
   const u = one<UserRow>('SELECT * FROM users WHERE username = ?', req.params.username);
@@ -952,6 +957,8 @@ api.get('/users/:username', wrap((req, res) => {
   const assets = all<{ id: number; name: string }>('SELECT id, name FROM assets WHERE creator_id = ? AND is_public = 1 ORDER BY created_at DESC LIMIT 40', u.id);
   res.json({
     user: publicUser(u),
+    // Only here, for the website's creator page. Nothing else that is sent about another player carries them.
+    support: supportLinks(u.support),
     blocked: !!me && hasBlocked(me.id, u.id),
     levels: levels.map(levelCard),
     assets: assets.map((a) => ({ ...a, imageUrl: `/api/assets/${a.id}/image.png` })),
@@ -1114,83 +1121,6 @@ api.post('/ai/sprite', wrap(async (req, res) => {
   res.json({ name: safeName(r.value.name, 'Sprite'), sprite: r.value.sprite, source: r.source, note: r.note ?? null, ai: aiStatus(me) });
 }));
 
-// ---------------------------------------------------------------- tips (PayPal)
-
-interface PaymentRow { id: number; order_id: string; payer_id: string | null; creator_id: string; amount_cents: number; currency: string; status: string; note: string; created_at: number; captured_at: number | null; creator_name?: string; creator_username?: string; payer_name?: string | null }
-
-const TIP_MIN = 100;
-const TIP_MAX = 20_000;
-
-function paymentCard(p: PaymentRow) {
-  return {
-    id: p.id,
-    amountCents: p.amount_cents,
-    amountText: amountText(p.amount_cents, p.currency),
-    currency: p.currency,
-    status: p.status,
-    note: p.note,
-    creator: p.creator_name ?? '',
-    creatorUsername: p.creator_username ?? '',
-    from: p.payer_name ?? 'A supporter',
-    createdAt: p.created_at,
-    capturedAt: p.captured_at,
-  };
-}
-
-api.get('/tips/config', wrap((_req, res) => {
-  res.json({ enabled: paypalEnabled(), currency: env.paypal.currency, sandbox: env.paypal.env !== 'live', minCents: TIP_MIN, maxCents: TIP_MAX, presets: [200, 500, 1000] });
-}));
-
-/** Start a tip: creates the PayPal order and returns the page where the supporter approves it. */
-api.post('/tips', wrap(async (req, res) => {
-  const me = maybeAuth(req);
-  rateLimit(`tip:${ip(req)}`, 10, 10 * 60_000);
-  if (!paypalEnabled()) throw new HttpError(503, 'Tips are not set up on this server yet.');
-  const creator = one<UserRow>('SELECT * FROM users WHERE username = ?', str(req.body.creator, 'Creator', 20));
-  if (!creator || creator.banned) throw new HttpError(404, 'Creator not found.');
-  // A tip carries a note, so it is also closed to someone the creator has blocked.
-  if (!creator.paypal_email || (me && hasBlocked(creator.id, me.id))) throw bad('This creator has not turned on tips.');
-  if (me && me.id === creator.id) throw bad('You cannot tip yourself.');
-  const amount = int(req.body.amountCents, 'Amount', TIP_MIN, TIP_MAX);
-  const note = clean(optStr(req.body.note, 'Note', 140) ?? '', 'note');
-  const ref = newId(12);
-  const order = await createOrder({
-    ref,
-    amountMinor: amount,
-    currency: env.paypal.currency,
-    payeeEmail: creator.paypal_email,
-    description: `Tip for ${creator.display_name} on Project Retro`,
-    returnUrl: `${env.webOrigin}/tip/return`,
-    cancelUrl: `${env.webOrigin}/c/${encodeURIComponent(creator.username)}?tip=cancelled`,
-  });
-  run('INSERT INTO payments (order_id, payer_id, creator_id, amount_cents, currency, status, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    order.id, me?.id ?? null, creator.id, amount, env.paypal.currency, 'CREATED', note, now());
-  res.json({ orderId: order.id, approveUrl: order.approveUrl });
-}));
-
-/** Finish a tip after the supporter approved it on PayPal. Safe to call twice. */
-api.post('/tips/:orderId/capture', wrap(async (req, res) => {
-  rateLimit(`tipcap:${ip(req)}`, 30, 10 * 60_000);
-  const select = 'SELECT p.*, u.display_name AS creator_name, u.username AS creator_username FROM payments p JOIN users u ON u.id = p.creator_id WHERE p.order_id = ?';
-  const row = one<PaymentRow>(select, String(req.params.orderId));
-  if (!row) throw new HttpError(404, 'Tip not found.');
-  if (row.status !== 'COMPLETED') {
-    const r = await captureOrder(row.order_id);
-    run('UPDATE payments SET status = ?, captured_at = ? WHERE id = ?', r.status, r.status === 'COMPLETED' ? now() : null, row.id);
-  }
-  res.json({ tip: paymentCard(one<PaymentRow>(select, row.order_id)!) });
-}));
-
-const PAYMENT_SELECT = 'SELECT p.*, u.display_name AS creator_name, u.username AS creator_username, pu.display_name AS payer_name FROM payments p JOIN users u ON u.id = p.creator_id LEFT JOIN users pu ON pu.id = p.payer_id';
-
-/** Tips this creator has received. */
-api.get('/tips/received', wrap((req, res) => {
-  const me = auth(req);
-  const rows = all<PaymentRow>(`${PAYMENT_SELECT} WHERE p.creator_id = ? AND p.status = 'COMPLETED' ORDER BY p.captured_at DESC LIMIT 100`, me.id);
-  const total = one<{ n: number }>("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payments WHERE creator_id = ? AND status = 'COMPLETED'", me.id)!.n;
-  res.json({ tips: rows.map(paymentCard), totalCents: total, currency: env.paypal.currency, enabled: paypalEnabled(), paypalEmail: me.paypal_email });
-}));
-
 // ---------------------------------------------------------------- admin
 
 api.get('/admin/stats', wrap((req, res) => {
@@ -1206,7 +1136,6 @@ api.get('/admin/stats', wrap((req, res) => {
     matches: n('SELECT COUNT(*) AS n FROM scores'),
     matchesToday: n('SELECT COUNT(*) AS n FROM scores WHERE created_at > ?', now() - 86_400_000),
     openReports: n("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"),
-    tipsCents: n("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payments WHERE status = 'COMPLETED'"),
     // What the AI generators have cost this calendar month, in millionths of a dollar, against the month's budget.
     ai: { enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
     live: roomStats(),
@@ -1244,7 +1173,7 @@ api.patch('/admin/users/:id', wrap((req, res) => {
   }
   // For an offensive name or picture: wipes what the player wrote about themselves and leaves the account alone.
   if (b.resetProfile === true) {
-    run("UPDATE users SET display_name = ?, bio = '', avatar = '', links = '[]' WHERE id = ?", `Player ${Math.floor(1000 + Math.random() * 9000)}`, u.id);
+    run("UPDATE users SET display_name = ?, bio = '', avatar = '', links = '[]', support = '[]' WHERE id = ?", `Player ${Math.floor(1000 + Math.random() * 9000)}`, u.id);
   }
   res.json({ ok: true });
 }));
@@ -1358,10 +1287,4 @@ api.patch('/admin/reports/:id', wrap((req, res) => {
   admin(req);
   run("UPDATE reports SET status = 'closed' WHERE id = ?", Number(req.params.id) || 0);
   res.json({ ok: true });
-}));
-
-api.get('/admin/payments', wrap((req, res) => {
-  admin(req);
-  const rows = all<PaymentRow>(`${PAYMENT_SELECT} ORDER BY p.created_at DESC LIMIT 200`);
-  res.json({ payments: rows.map(paymentCard) });
 }));

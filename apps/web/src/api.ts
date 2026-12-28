@@ -53,7 +53,6 @@ export interface User {
   accent: string;
   links: { label: string; url: string }[];
   isCreator: boolean;
-  tipsEnabled: boolean;
   avatarUrl: string;
   joinedAt: number;
 }
@@ -66,7 +65,15 @@ export interface Me extends User {
   emailConfirmed: boolean;
   isAdmin: boolean;
   avatar: PixelSprite | null;
-  paypalEmail: string;
+  support: SupportLink[];
+}
+
+/** A place where a creator can be given money: the site, the creator's name there and the address the server built from the two. */
+export interface SupportLink {
+  site: string;
+  name: string;
+  handle: string;
+  url: string;
 }
 
 export interface LevelCard {
@@ -118,20 +125,6 @@ export interface NewsItem {
   pinned: number;
   createdAt?: number;
   created_at?: number;
-}
-
-export interface Tip {
-  id: number;
-  amountCents: number;
-  amountText: string;
-  currency: string;
-  status: string;
-  note: string;
-  creator: string;
-  creatorUsername: string;
-  from: string;
-  createdAt: number;
-  capturedAt: number | null;
 }
 
 export function timeAgo(ms: number): string {
