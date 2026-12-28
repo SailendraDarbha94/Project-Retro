@@ -157,6 +157,32 @@ button size, left-handed controls and screen rotation. The ones the play screen 
   `packages/engine/src/voice.ts`), the server passes each piece straight to the others in the room who
   have not muted, and nothing is stored. One stretch of talking ends after 30 seconds.
 
+### A new creator's first level
+
+A level from someone who has not published before waits for an admin's approval, so that the gallery is
+not filled by whoever opens a free account. The rules are in `apps/server/src/review.ts`.
+
+- **Who waits.** Everyone until a level of theirs has been approved. From then on what they publish is
+  live at once. Admins never wait. Accounts that had a published level before this rule existed were
+  approved when the server first started with it.
+- **Waiting.** Publish puts the level on the waiting list instead of in the gallery. Until an admin
+  decides, only its creator and the admins can open it: it is not listed, cannot be played by others,
+  liked or reported. Its creator can keep changing it as long as it stays playable, play it in a room they
+  host, or take it back. One level of a creator waits at a time, and a creator can send levels for
+  approval five times a day.
+- **Deciding.** Admin, Levels, Waiting on the website lists the levels, oldest first. Open and play opens
+  one in the level editor, where the admin can play it and see its own drawings; nothing they change there
+  is saved. Approve publishes it and approves its creator. Refuse sends it back with a reason.
+- **After a refusal** the creator sees "Not approved" and the reason in their studio, and can change the
+  level and send it again. A refusal approves nobody, so their next level waits as well.
+- **By hand.** Under Admin, Users, Approve lets someone's levels go live without waiting, and Unapprove
+  makes their next level wait again. Levels that are published already stay.
+- **Sprites.** Sharing a sprite with the community opens once a creator is approved. There is no waiting
+  list for sprites. Until then they stay in the creator's library and work in their own levels.
+- **Hearing about it.** Admins see the number of waiting levels beside the Admin link, together with open
+  reports. With `REPORT_WEBHOOK_URL` set, each level that starts waiting also posts one line to that chat:
+  its name, its game, its creator's username and a link to the list.
+
 ### Computer players in a room
 
 The host can fill empty seats with computer players, so two friends can have a four-player match. In the
@@ -236,32 +262,6 @@ note that they are a draft.
 The texts describe what the code does: what is stored, what is passed on and to whom, and what deleting an
 account removes. When that changes, change `apps/web/src/pages/Privacy.tsx` and `Terms.tsx` with it, and the
 date in `apps/web/src/ui/legal.tsx`.
-
-### A new creator's first level
-
-A level from someone who has not published before waits for an admin's approval, so that the gallery is
-not filled by whoever opens a free account. The rules are in `apps/server/src/review.ts`.
-
-- **Who waits.** Everyone until a level of theirs has been approved. From then on what they publish is
-  live at once. Admins never wait. Accounts that had a published level before this rule existed were
-  approved when the server first started with it.
-- **Waiting.** Publish puts the level on the waiting list instead of in the gallery. Until an admin
-  decides, only its creator and the admins can open it: it is not listed, cannot be played by others,
-  liked or reported. Its creator can keep changing it as long as it stays playable, play it in a room they
-  host, or take it back. One level of a creator waits at a time, and a creator can send levels for
-  approval five times a day.
-- **Deciding.** Admin, Levels, Waiting on the website lists the levels, oldest first. Open and play opens
-  one in the level editor, where the admin can play it and see its own drawings; nothing they change there
-  is saved. Approve publishes it and approves its creator. Refuse sends it back with a reason.
-- **After a refusal** the creator sees "Not approved" and the reason in their studio, and can change the
-  level and send it again. A refusal approves nobody, so their next level waits as well.
-- **By hand.** Under Admin, Users, Approve lets someone's levels go live without waiting, and Unapprove
-  makes their next level wait again. Levels that are published already stay.
-- **Sprites.** Sharing a sprite with the community opens once a creator is approved. There is no waiting
-  list for sprites. Until then they stay in the creator's library and work in their own levels.
-- **Hearing about it.** Admins see the number of waiting levels beside the Admin link, together with open
-  reports. With `REPORT_WEBHOOK_URL` set, each level that starts waiting also posts one line to that chat:
-  its name, its game, its creator's username and a link to the list.
 
 ## Optional services
 
