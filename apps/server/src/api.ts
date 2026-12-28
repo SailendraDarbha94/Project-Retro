@@ -12,6 +12,8 @@ import { reportAlert } from './alerts.ts';
 import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
 import { clean, safeName } from './words.ts';
+import { mailReady } from './mail.ts';
+import { confirmEmail, forgetResetLinks, needMail, readEmail, resetAccount, resetPassword, sendConfirmLink, sendResetLinks, setEmail, tellPasswordChanged } from './recovery.ts';
 
 export const api = Router();
 
@@ -48,17 +50,33 @@ function mayPost(me: UserRow): UserRow {
   return me;
 }
 
+/**
+ * The email address typed into a sign-up form, or empty when the field was left empty. Giving one sends
+ * a confirmation to an address nobody has checked yet, so one visitor can only do that a few times an hour.
+ */
+function emailAtSignUp(req: Request): string {
+  const typed = req.body?.email;
+  if (typed === undefined || typed === null || typed === '') return '';
+  const email = readEmail(typed);
+  needMail();
+  rateLimit(`newmail:${ip(req)}`, 5, 60 * 60_000);
+  return email;
+}
+
 api.post('/auth/register', wrap((req, res) => {
   rateLimit(`reg:${ip(req)}`, 10, 60_000);
   const username = checkUsername(req.body.username);
   const password = str(req.body.password, 'Password', 200, 8);
   const display = clean(optStr(req.body.displayName, 'Display name', 24) || username);
   if (one('SELECT 1 FROM users WHERE username = ?', username)) throw bad('That username is taken.');
+  const email = emailAtSignUp(req);
   const id = newId();
   // The form says under its button that creating an account means agreeing to the terms.
-  run('INSERT INTO users (id, username, pass_hash, display_name, created_at, last_seen, terms_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    id, username, hashPassword(password), display, now(), now(), now());
-  res.json({ token: newSession(id), user: privateUser(getUser(id)) });
+  run('INSERT INTO users (id, username, pass_hash, display_name, created_at, last_seen, terms_at, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    id, username, hashPassword(password), display, now(), now(), now(), email);
+  const user = getUser(id);
+  sendConfirmLink(user);
+  res.json({ token: newSession(id), user: privateUser(user) });
 }));
 
 api.post('/auth/login', wrap((req, res) => {
@@ -96,11 +114,14 @@ api.post('/auth/claim', wrap((req, res) => {
   const username = checkUsername(req.body.username);
   const password = str(req.body.password, 'Password', 200, 8);
   if (one('SELECT 1 FROM users WHERE username = ? AND id != ?', username, me.id)) throw bad('That username is taken.');
+  const email = emailAtSignUp(req);
   const display = me.display_name.startsWith('Player ') ? username : me.display_name;
   // Saving an account means agreeing to the terms, as its form says. A guest who agreed earlier keeps that date.
-  run('UPDATE users SET username = ?, pass_hash = ?, display_name = ?, is_guest = 0, terms_at = CASE WHEN terms_at = 0 THEN ? ELSE terms_at END WHERE id = ?',
-    username, hashPassword(password), display, now(), me.id);
-  res.json({ user: privateUser(getUser(me.id)) });
+  run('UPDATE users SET username = ?, pass_hash = ?, display_name = ?, is_guest = 0, terms_at = CASE WHEN terms_at = 0 THEN ? ELSE terms_at END, email = ? WHERE id = ?',
+    username, hashPassword(password), display, now(), email, me.id);
+  const user = getUser(me.id);
+  sendConfirmLink(user);
+  res.json({ user: privateUser(user) });
 }));
 
 /**
@@ -192,9 +213,75 @@ api.post('/me/password', wrap((req, res) => {
   const hash = hashPassword(next);
   const signedOutElsewhere = tx(() => {
     run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, me.id);
+    forgetResetLinks(me.id);
     return run('DELETE FROM sessions WHERE user_id = ? AND token != ?', me.id, sessionToken(req)).changes;
   });
+  tellPasswordChanged(me, 'profile');
   res.json({ ok: true, signedOutElsewhere });
+}));
+
+// ---------------------------------------------------------------- an email address, and a forgotten password
+
+/**
+ * Give the signed-in account an email address for resetting its password, change it or, with an empty
+ * one, remove it. It asks for the password, like changing the password does: whoever chooses the address
+ * can take the account over with a reset link, so a phone left unlocked must not be enough.
+ */
+api.post('/me/email', wrap((req, res) => {
+  const me = auth(req);
+  if (me.is_guest) throw bad('A guest profile has no password to reset. Save your account first.');
+  passwordAsked(me);
+  if (!checkPassword(str(req.body?.password, 'Password', 200), me.pass_hash)) throw new HttpError(403, 'That password is not right.');
+  const typed = req.body?.email;
+  setEmail(me, typed === undefined || typed === null || typed === '' ? '' : readEmail(typed));
+  res.json({ user: privateUser(getUser(me.id)) });
+}));
+
+/** Send the confirmation again, for an address that is still waiting for it. */
+api.post('/me/email/confirmation', wrap((req, res) => {
+  const me = auth(req);
+  if (!me.email) throw bad('This account has no email address.');
+  if (me.email_confirmed_at) throw bad('That address is already confirmed.');
+  needMail();
+  rateLimit(`confirm:${me.id}`, 3, 60 * 60_000);
+  sendConfirmLink(me);
+  res.json({ ok: true });
+}));
+
+/** What the link in a confirmation email leads to. It needs no sign-in: the email may be opened on another device. */
+api.post('/auth/email/confirm', wrap((req, res) => {
+  rateLimit(`link:${ip(req)}`, 30, 60_000);
+  res.json({ ok: true, ...confirmEmail(req.body?.token) });
+}));
+
+/**
+ * Ask for a link to reset a forgotten password, by username or by email address. The answer is the same
+ * whether or not an email went out, so this cannot be used to find out who has an account.
+ */
+api.post('/auth/forgot', wrap((req, res) => {
+  rateLimit(`forgot:${ip(req)}`, 5, 15 * 60_000);
+  needMail();
+  sendResetLinks(str(req.body?.login, 'Username or email address', 254));
+  res.json({ ok: true });
+}));
+
+/** Whose password a reset link is for, so that the page can say before it asks for a new one. */
+api.post('/auth/reset/check', wrap((req, res) => {
+  rateLimit(`link:${ip(req)}`, 30, 60_000);
+  res.json({ username: resetAccount(req.body?.token).username });
+}));
+
+/**
+ * Choose a new password with a reset link. Every sign-in to the account ends, on this device too: the
+ * person signs in again with the new password.
+ */
+api.post('/auth/reset', wrap((req, res) => {
+  rateLimit(`link:${ip(req)}`, 30, 60_000);
+  // A link that is no good is said first, and a password that will not do leaves the link unused.
+  resetAccount(req.body?.token);
+  const { user, signedOut } = resetPassword(req.body?.token, str(req.body?.password, 'New password', 200, 8));
+  tellPasswordChanged(user, 'link');
+  res.json({ ok: true, username: user.username, signedOut });
 }));
 
 /**
@@ -474,9 +561,13 @@ api.get('/rooms/:code', wrap((req, res) => {
   res.json({ room });
 }));
 
-/** Where the app can be got, for the website's invite page and its landing page. Null for a store it is not in yet. */
+/**
+ * What the website and the app need to know about this server before anyone signs in: where the app can
+ * be got (null for a store it is not in yet), and whether the server can send email, which decides
+ * whether they offer an email address and a forgot-password link at all.
+ */
 api.get('/app', wrap((_req, res) => {
-  res.json({ stores: readAppLinks(env.app).stores });
+  res.json({ stores: readAppLinks(env.app).stores, email: mailReady() });
 }));
 
 // ---------------------------------------------------------------- levels

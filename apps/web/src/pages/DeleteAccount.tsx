@@ -66,7 +66,7 @@ export function DeleteAccount() {
                 A guest profile has no password, so you cannot sign in to it here. Write to <SupportEmail /> and we will delete it for you. Tell us
                 its name: the one that starts with @ under your picture in the app, for example @player_123456.
               </p>
-              <p>The same address is for an account whose password you have lost.</p>
+              <p>The same address is for an account whose password you have lost and cannot <Link to="/forgot-password">reset</Link>, because it has no confirmed email address.</p>
               <p className="dim small">We write back when it is done. We may ask a question first, to be sure the profile is yours.</p>
             </div>
           </>

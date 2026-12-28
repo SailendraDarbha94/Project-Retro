@@ -31,6 +31,9 @@ services:
     environment:
       WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN in .env to the address of the site, such as https://retro.example.com}
       REPORT_WEBHOOK_URL: ${REPORT_WEBHOOK_URL:-}
+      # The emails that confirm an address and reset a forgotten password. Empty for none.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       PAYPAL_ENV: ${PAYPAL_ENV:-sandbox}
       PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}

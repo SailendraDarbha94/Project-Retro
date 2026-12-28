@@ -43,6 +43,14 @@ export function Studio() {
         </div>
       </div>
 
+      {user?.email && !user.emailConfirmed && (
+        // Mostly seen straight after signing up with an address: the email with the link is on its way.
+        <div className="notice warn" role="status" style={{ marginBottom: 22 }}>
+          <b>Confirm your email address.</b> We sent a link to {user.email}. Until you open it, a forgotten password cannot be reset.{' '}
+          <Link to="/studio/profile">Send it again or change the address</Link>
+        </div>
+      )}
+
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginBottom: 30 }}>
         <div className="card stat"><div className="n">{mine.length}</div><div className="l">Levels</div></div>
         <div className="card stat"><div className="n">{published.length}</div><div className="l">Published</div></div>

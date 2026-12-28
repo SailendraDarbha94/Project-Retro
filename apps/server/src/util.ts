@@ -82,6 +82,15 @@ export function rateLimit(key: string, max: number, windowMs: number): void {
   }
   if (++w.n > max) throw new HttpError(429, 'Too many requests. Try again in a moment.');
 }
+/** The same count for where going over must not show: true while there is room, false once there is none. */
+export function underLimit(key: string, max: number, windowMs: number): boolean {
+  try {
+    rateLimit(key, max, windowMs);
+    return true;
+  } catch {
+    return false;
+  }
+}
 setInterval(() => {
   const t = Date.now();
   for (const [k, w] of windows) if (w.reset < t) windows.delete(k);

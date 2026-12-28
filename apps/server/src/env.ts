@@ -18,6 +18,11 @@ export const env = {
   anthropicKey: process.env.ANTHROPIC_API_KEY || '',
   /** Where to post a line about each new report, such as a Slack or Discord incoming webhook. Empty for none. */
   reportWebhook: (process.env.REPORT_WEBHOOK_URL || '').trim(),
+  /** What sends the emails that confirm an address and reset a forgotten password. Both empty for none. See mail.ts. */
+  mail: {
+    resendKey: (process.env.RESEND_API_KEY || '').trim(),
+    from: (process.env.MAIL_FROM || '').trim(),
+  },
   /** What lets an invite link open the app, and where the app can be got. All empty until the store accounts exist. See app-links.ts. */
   app: {
     appleTeamId: (process.env.APPLE_TEAM_ID || '').trim(),

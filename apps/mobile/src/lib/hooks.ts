@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { errText } from './api';
+import { api, errText } from './api';
 
 /**
  * Load something when the screen comes into focus and whenever `key` changes.
@@ -42,4 +42,13 @@ export function useLoad<T>(fn: () => Promise<T>, key: string | null) {
   }, [reload]);
 
   return { data, error, reload, refreshing, pull, setData };
+}
+
+/**
+ * Whether the server can send email. Only then is an email address asked for and a forgotten password
+ * can be reset. Undefined until the server has answered; false if it cannot say.
+ */
+export function useEmailOn(): boolean | undefined {
+  const app = useLoad(() => api<{ email?: boolean }>('/app'), 'app');
+  return app.data ? !!app.data.email : app.error ? false : undefined;
 }

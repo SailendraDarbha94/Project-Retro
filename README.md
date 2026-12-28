@@ -129,6 +129,11 @@ A saved account can change its password under Profile in the app, or on the crea
 phones and browsers need the new one. A phone that is in a room at that moment plays on with the connection
 it has and is turned away the next time it connects.
 
+A forgotten password is reset with a link sent by email, for an account that has an email address. Giving one
+is optional: when saving an account, or later under Profile, Recovery email. "Forgot your password?" on the
+app's sign-in screen opens the website's page for it. [An email address and a forgotten password](#an-email-address-and-a-forgotten-password)
+has the rules.
+
 In a room, Invite friends has a Share button. It sends the room's code and, when the app was built for a
 hosted website, a link that opens the app in that room. [Invite links](#invite-links) has the rest.
 
@@ -143,6 +148,40 @@ over other apps (`android.blockedPermissions`), and on iPhone the Face ID text o
 library (`faceIDPermission` set to `false`), which is only needed when a stored value is locked behind
 Face ID. Neither changes anything in Expo Go. `npx expo config --type introspect` in `apps/mobile` shows
 what a build would declare.
+
+### An email address and a forgotten password
+
+An account can have one email address. It is used to get its owner back in when the password is forgotten and
+for nothing else, and no other player and no page shows it. The rules are in `apps/server/src/recovery.ts`.
+
+- **Giving one is optional.** Both sign-up forms have a field for it (Create account on the website, Save my
+  account in the app). Later it is added, changed or removed under Profile: on the website the card "Email for
+  a forgotten password", in the app Recovery email. That asks for the password again, because whoever sets the
+  address can take the account over with a reset link. A guest profile has no password and so no address.
+- **An address has to be confirmed.** The server sends it one email with a link to `/confirm-email` on the
+  website, good for 24 hours. Until the link is followed, nothing else is ever sent to the address, so a
+  mistyped or made-up one never gets a reset link. The profile shows that it is waiting and can send the email
+  again, three times an hour at most.
+- **Resetting.** `/forgot-password` on the website takes a username or an email address. The answer is the
+  same whether or not an email went out, so the form cannot be used to find out who has an account. An account
+  with a confirmed address gets a link to `/reset-password`. It works once, for one hour. Choosing a new
+  password there signs the account out everywhere. One address on several accounts gets one email with a link
+  for each of them.
+- **Notices.** The address is told when the password was changed, by a reset link or in the profile, and the
+  old address is told when it was replaced or removed, in case its owner did not do it.
+- **What is stored.** The address in lower case and when it was confirmed. Of each link only a scrambled copy
+  (`mail_links`), so the database or a backup cannot be used to make a working link. The secret part of a
+  link follows a `#` in its address, which a browser does not send to any server.
+- **Limits.** One visitor may ask for reset links five times in a quarter of an hour and sign up with five new
+  addresses an hour. One account is sent three reset links an hour. No address gets more than six emails an hour.
+- **Without email set up** the fields, the Recovery email screen's form and the "Forgot your password?" links
+  are not shown, and the forgot-password page says that this copy cannot send email. An address that is
+  already there can still be removed.
+- **An account without a confirmed address** cannot be recovered when its password is forgotten. Nobody, an
+  admin included, can see or set a password. An admin can delete the account for someone who writes in.
+
+Sending needs a company that delivers email: see [Email](#email) under Hosting. In development nothing is
+needed: `npm run server` prints each email where it runs, link included, and sends nothing.
 
 ### Settings and voice
 
@@ -247,6 +286,11 @@ Copy `apps/server/.env.example` to `apps/server/.env`.
   address; the platform never holds the money. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`
   (sandbox by default, `PAYPAL_ENV=live` for real payments). Without them, tipping is switched off.
 
+**Email**, for confirming an account's email address and resetting a forgotten password, is sent through
+[Resend](https://resend.com). Set `RESEND_API_KEY` and `MAIL_FROM`. Without them a development server
+prints each email where it runs, and a hosted server takes no email addresses and resets no passwords. See
+[Email](#email).
+
 ## Checks
 
 ```bash
@@ -281,6 +325,8 @@ who in a room may hear whom, computer players in a room, blocking, reporting,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 agreeing to the terms, invite links, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
+It also covers an email address on an account, resetting a forgotten password with a link, and what the
+company that sends the emails is asked.
 To look at a game without running anything:
 
 ```bash
@@ -343,6 +389,7 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | `ALLOW_GUESTS` | `0` to turn away anyone who joins a room without a profile, which is only possible on the play page opened in a browser. The app always has a profile, a guest one at least, so it is not affected. |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | Let an invite link open the app. Empty until the store accounts exist. See [Invite links](#invite-links). |
 | `APP_STORE_URL`, `PLAY_STORE_URL` | The app's pages in the two stores, for the website's "Get the app" links. Without one, the website says "Coming soon" for that store. |
+| `RESEND_API_KEY`, `MAIL_FROM` | For the emails that confirm an account's address and reset a forgotten password. Without both, no account can add an address or reset a password. See [Email](#email). |
 
 - With `NODE_ENV=production` the server refuses to start while `WEB_ORIGIN` is unset or still a localhost
   address, and says so.
@@ -466,6 +513,44 @@ after the machine restarts. The database is in the Docker volume `retro_data` an
 The machine itself is yours to look after: keep its system and Docker up to date, and turn on the
 provider's own backups of the whole disk if it offers them.
 
+### Email
+
+The server sends four kinds of email: the link that confirms an address, the link that resets a forgotten
+password, a notice that a password was changed, and a notice to an address that was replaced or removed. It
+cannot deliver them by itself. Hosts close the mail ports (DigitalOcean does on every server), and mail from
+an unknown machine is taken for spam. So each email is handed to [Resend](https://resend.com) over HTTPS,
+which needs an account there and a domain of your own. Its free plan allows 3,000 emails a month and 100 a
+day at the time of writing.
+
+1. **Open a Resend account** and add a domain under Domains. Resend recommends a subdomain kept for sending,
+   such as `mail.example.com`, over the site's own address.
+2. **Add the DNS records** Resend then shows, where the domain's DNS is managed, exactly as shown. They let
+   mail servers check that Resend may send for the domain (SPF and DKIM). Verification usually takes a few
+   minutes and can take up to three days.
+3. **Leave open and click tracking off** for the domain, as they are unless switched on. Click tracking would
+   send every link in an email through another address first, and the privacy policy says nothing is tracked.
+4. **Create an API key** with "Sending access", limited to that domain. It can send and do nothing else.
+5. **Set the two settings** and restart the server:
+
+| Setting | What to put in |
+|---|---|
+| `RESEND_API_KEY` | The key from step 4. Treat it like a password. |
+| `MAIL_FROM` | Who the emails come from: an address on the verified domain, with a name if you like, such as `Project Retro <no-reply@mail.example.com>`. Nobody reads replies to it, so the emails point to the contact page instead. |
+
+A hosted server says at each start whether email is on. With one setting missing, or a `MAIL_FROM` that is
+not an address, it says which and sends nothing. The website and the app ask the server and show the email
+field, the Recovery email form and "Forgot your password?" only while email is on.
+
+- **Try it once it is set up:** add an address to an account of your own, follow the confirmation, then use
+  `/forgot-password`. The emails also show in Resend's dashboard, with why one was not delivered.
+- **Links in the emails** are built from `WEB_ORIGIN`, so it has to be the address people open the site at.
+- **When Resend says no,** the server prints one line with Resend's own word for it, such as
+  `daily_quota_exceeded` or `validation_error` (which is also what an unverified domain gets), and never the
+  address the email was for. A busy or unreachable Resend is tried three times. The player is not told: the
+  pages say to ask again if nothing arrives.
+- **What Resend gets:** the address, and the email itself with the username and its link. Nothing else about
+  the player. The privacy policy names Resend; if you send through another company, change both.
+
 ### One server process
 
 Rooms, matches and rate limits live in the server's memory and everything else in one SQLite file, so
@@ -577,9 +662,12 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
 - The name filter is a short English word list. It will miss other languages and clever spellings, and
   cannot see what is drawn in a level or a sprite, so reports still need watching.
 - Suspending a guest does not keep them out: the app can start over as a new guest.
-- A forgotten password cannot be recovered. Accounts have no email address and nobody, an admin included,
-  can reset one, so that waits until an email service is added. Until then a player who forgets theirs has
-  to start a new account.
+- Password reset by email is off until `RESEND_API_KEY` and `MAIL_FROM` are set, which needs a Resend account
+  and DNS records on the site's domain. See [Email](#email). It has only been checked against a stand-in for
+  Resend, never the real service, so nothing is known yet about whether the emails reach an inbox or land in
+  spam. Try each of the four once it is set up.
+- An account without a confirmed email address still cannot be recovered when its password is forgotten: the
+  player has to start a new one. Accounts made before this have no address until their owner adds one.
 - The privacy policy and the terms are drafts. Set the three operator settings (in `apps/web/.env`, or as
   build arguments for the container) and have both texts reviewed by a lawyer before release. Until the
   settings are filled in, both pages say so at the top.

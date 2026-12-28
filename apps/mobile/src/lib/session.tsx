@@ -12,13 +12,22 @@ interface Session {
   retry(): void;
   /** Sign in to an existing account. The guest profile on this phone is left behind. */
   signIn(username: string, password: string): Promise<void>;
-  /** Give the current guest profile a username and password, keeping friends and scores. */
-  claim(username: string, password: string): Promise<void>;
+  /** Give the current guest profile a username and password, keeping friends and scores. An email address is optional. */
+  claim(username: string, password: string, email?: string): Promise<void>;
   signOut(): Promise<void>;
   /** Delete this account for good, then start over as a fresh guest. Guests have no password to give. */
   deleteAccount(password?: string): Promise<void>;
   /** Change this account's password. Everywhere else it was signed in is signed out; resolves to how many sign-ins that was. */
   changePassword(current: string, next: string): Promise<number>;
+  /**
+   * Give this account an email address for resetting a forgotten password, change it or, with an empty
+   * one, remove it. The server asks for the password again and sends the new address a link to confirm it.
+   */
+  setEmail(email: string, password: string): Promise<Me>;
+  /** Send the confirmation again to an address that is still waiting for it. */
+  sendConfirmation(): Promise<void>;
+  /** Ask the server for the profile again: the address is confirmed in a browser, outside the app. */
+  refresh(): Promise<void>;
   /** The server stopped accepting this session: the account was deleted, suspended or signed out elsewhere. */
   expired(): void;
   update(patch: { displayName?: string; accent?: string }): Promise<void>;
@@ -56,6 +65,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const changing = useRef(false);
   const expired = useCallback(() => {
     if (!changing.current) setAttempt((n) => n + 1);
+  }, []);
+  const refresh = useCallback(async () => {
+    const asked = getToken();
+    try {
+      const { user: now } = await api<{ user: Me }>('/me');
+      // Not if the phone changed accounts while the answer was on its way.
+      if (asked === getToken()) setUser(now);
+    } catch {
+      // What is shown stays as it was. If the sign-in has ended, the next poll for invites notices.
+    }
   }, []);
 
   const startOver = async () => {
@@ -100,8 +119,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await saveToken(r.token);
       setUser(r.user);
     },
-    async claim(username, password) {
-      setUser((await api<{ user: Me }>('/auth/claim', { body: { username, password } })).user);
+    async claim(username, password, email) {
+      setUser((await api<{ user: Me }>('/auth/claim', { body: { username, password, email: email || undefined } })).user);
     },
     signOut: () =>
       change(async () => {
@@ -118,6 +137,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // This phone keeps its session, so there is nothing to save again.
       return (await api<{ signedOutElsewhere: number }>('/me/password', { body: { current, next } })).signedOutElsewhere;
     },
+    async setEmail(email, password) {
+      const { user: now } = await api<{ user: Me }>('/me/email', { body: { email, password } });
+      setUser(now);
+      return now;
+    },
+    async sendConfirmation() {
+      await api('/me/email/confirmation', { body: {} });
+    },
+    refresh,
     expired,
     async update(patch) {
       setUser((await api<{ user: Me }>('/me', { method: 'PATCH', body: patch })).user);

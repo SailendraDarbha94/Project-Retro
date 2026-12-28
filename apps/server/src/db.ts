@@ -49,13 +49,24 @@ CREATE TABLE IF NOT EXISTS users (
   banned INTEGER NOT NULL DEFAULT 0,
   last_seen INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  terms_at INTEGER NOT NULL DEFAULT 0
+  terms_at INTEGER NOT NULL DEFAULT 0,
+  email TEXT NOT NULL DEFAULT '',
+  email_confirmed_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mail_links (
+  hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  email TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mail_links_user ON mail_links(user_id);
 CREATE TABLE IF NOT EXISTS friends (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   friend_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -151,6 +162,11 @@ const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string 
 if (!userCols.some((c) => c.name === 'paypal_email')) db.exec("ALTER TABLE users ADD COLUMN paypal_email TEXT NOT NULL DEFAULT ''");
 // When the profile agreed to the terms. Profiles from before this was recorded keep 0: see agreedToTerms in auth.ts.
 if (!userCols.some((c) => c.name === 'terms_at')) db.exec('ALTER TABLE users ADD COLUMN terms_at INTEGER NOT NULL DEFAULT 0');
+// An address to send a password reset link to, if the player gave one, and when they confirmed that it is theirs. See recovery.ts.
+if (!userCols.some((c) => c.name === 'email')) db.exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+if (!userCols.some((c) => c.name === 'email_confirmed_at')) db.exec('ALTER TABLE users ADD COLUMN email_confirmed_at INTEGER NOT NULL DEFAULT 0');
+// Most profiles have no address, so only the ones that do are listed.
+db.exec("CREATE INDEX IF NOT EXISTS users_email ON users(email) WHERE email != ''");
 
 // Reports were about levels only at first. SQLite cannot loosen a column, so the table is copied into its new shape.
 const reportCols = db.prepare('PRAGMA table_info(reports)').all() as { name: string }[];
