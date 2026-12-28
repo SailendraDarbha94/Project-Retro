@@ -201,6 +201,10 @@ if (userCols.some((c) => c.name === 'paypal_email')) db.exec('ALTER TABLE users 
 db.exec('DROP TABLE IF EXISTS payments');
 // When the profile agreed to the terms. Profiles from before this was recorded keep 0: see agreedToTerms in auth.ts.
 if (!userCols.some((c) => c.name === 'terms_at')) db.exec('ALTER TABLE users ADD COLUMN terms_at INTEGER NOT NULL DEFAULT 0');
+// How a creator set up their public page: the band's pattern, the order of their levels, and the level kept first (0 for none).
+if (!userCols.some((c) => c.name === 'banner')) db.exec("ALTER TABLE users ADD COLUMN banner TEXT NOT NULL DEFAULT 'plain'");
+if (!userCols.some((c) => c.name === 'level_order')) db.exec("ALTER TABLE users ADD COLUMN level_order TEXT NOT NULL DEFAULT 'popular'");
+if (!userCols.some((c) => c.name === 'pinned_level')) db.exec('ALTER TABLE users ADD COLUMN pinned_level INTEGER NOT NULL DEFAULT 0');
 // An address to send a password reset link to, if the player gave one, and when they confirmed that it is theirs. See recovery.ts.
 if (!userCols.some((c) => c.name === 'email')) db.exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
 if (!userCols.some((c) => c.name === 'email_confirmed_at')) db.exec('ALTER TABLE users ADD COLUMN email_confirmed_at INTEGER NOT NULL DEFAULT 0');

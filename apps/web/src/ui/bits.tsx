@@ -57,6 +57,7 @@ export function LevelCardView({ level, children }: { level: LevelCard; children?
       <div className="body">
         <div className="row" style={{ gap: 6 }}>
           <span className="tag">{level.gameName}</span>
+          {level.pinned && <span className="tag teal">Pinned</span>}
           {level.featured && <span className="tag gold">Featured</span>}
           {level.status === 'draft' && <span className="tag coral">Draft</span>}
           {level.status === 'pending' && <span className="tag gold">Waiting for approval</span>}

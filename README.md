@@ -375,6 +375,32 @@ The texts describe what the code does: what is stored, what is passed on and to 
 account removes. When that changes, change `apps/web/src/pages/Privacy.tsx` and `Terms.tsx` with it, and the
 date in `apps/web/src/ui/legal.tsx`.
 
+### Creator pages
+
+Every account has a public page on the website at `/c/<username>`: a picture, a colour, a short text, links,
+the published levels and the shared sprites. Its owner sets it up under Studio, "Your public page". The app
+does not show these pages or their links.
+
+- **Links go to a fixed list of sites**: YouTube, Twitch, TikTok, Instagram, X, Threads, Bluesky, Reddit,
+  GitHub and itch.io. The creator picks the site and types their name there, or pastes the address of their
+  profile. The server keeps only the site and the name and builds the address itself, so a link cannot lead
+  anywhere but to that name on that site. A page carries up to six. Names go through the same word filter as
+  everything else a player writes.
+- **The list is short on purpose.** It holds places where people show their work in public. Chat invites and
+  direct-message apps are left out, and so are ways to pay a creator, which belong with the tip button.
+  A site is one entry in `SOCIAL_SITES` in `packages/engine/src/profile.ts`, which the form and the server
+  both read.
+- **A link from before the list** was a label and any address. It still shows when its address is a profile
+  on one of the sites, and is dropped otherwise. Saving the form writes it in the new shape.
+- **Banner.** The band across the top of the page takes one of seven patterns, drawn in the creator's colour
+  (`apps/web/src/ui/banner.tsx`). They are original and made of a few pixels each.
+- **Order and pin.** The creator chooses whether their levels show most played first, newest first or A to Z,
+  and can pin one published level of their own, which then comes first in any order. A pinned level that is
+  unpublished or deleted simply stops being pinned.
+
+`npm test` checks how a name is read for every site, that nothing else gets through, and the page's settings
+(`packages/engine/src/profile.test.ts`, `apps/server/src/creator.test.ts`).
+
 ## Optional services
 
 Copy `apps/server/.env.example` to `apps/server/.env`.
