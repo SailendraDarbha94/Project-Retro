@@ -3,19 +3,23 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, errText, timeAgo, type LevelCard, type NewsItem, type User } from '../api.ts';
 import { useLoad, useToast } from '../ui/bits.tsx';
 import { REPORTS_CHANGED } from '../ui/Layout.tsx';
+import { Decide } from '../ui/review.tsx';
 import { PixelText } from '../ui/pixel.tsx';
 
 type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports';
 /** Suspending a player or removing a level closes the reports about them, so the count in the top bar is asked again. */
 const recount = () => window.dispatchEvent(new Event(REPORTS_CHANGED));
 
-interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; live: { rooms: number; players: number; playing: number } }
+interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; ai: { enabled: boolean; generations: number; spentMicros: number; budgetMicros: number; dailyLimit: number }; live: { rooms: number; players: number; playing: number } }
 interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
 interface Report {
   id: number; reason: string; reporter: string; createdAt: number;
   level: { id: number; name: string; game: string; thumbUrl: string } | null;
   user: Pick<User, 'id' | 'username' | 'displayName' | 'avatarUrl'> & { seenName: string } | null;
 }
+
+/** Millionths of a dollar as dollars and cents. */
+const dollars = (micros: number): string => (micros / 1_000_000).toFixed(2);
 
 function Overview() {
   const s = useLoad(() => api<Stats>('/admin/stats'));
@@ -26,6 +30,9 @@ function Overview() {
     ['Accounts', d.users - d.guests], ['Guests', d.guests], ['Creators', d.creators], ['Online now', d.online],
     ['Rooms open', d.live.rooms], ['Players in rooms', d.live.players], ['Matches running', d.live.playing], ['Matches today', d.matchesToday],
     ['Matches all time', d.matches], ['Published levels', d.levelsPublished], ['Draft levels', d.levelsDraft], ['Open reports', d.openReports],
+    ['AI generations this month', d.ai.generations],
+    // What Claude has cost this calendar month. No new AI generation starts once it reaches the budget.
+    [`AI cost this month, of $${dollars(d.ai.budgetMicros)}${d.ai.enabled ? '' : ' (AI is off)'}`, `$${dollars(d.ai.spentMicros)}`],
   ];
   return (
     <>
@@ -37,10 +44,13 @@ function Overview() {
   );
 }
 
+/** A row of the list below. `approved`: what this person publishes goes live without waiting. */
+type ListedUser = AdminUser & { approved: boolean };
+
 function Users({ say }: { say(m: string): void }) {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const list = useLoad(() => api<{ users: AdminUser[] }>(`/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`), [query]);
+  const list = useLoad(() => api<{ users: ListedUser[] }>(`/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`), [query]);
   const set = async (u: AdminUser, body: object, done: string) => {
     await api(`/admin/users/${u.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); recount(); }).catch((e) => say(errText(e)));
   };
@@ -69,6 +79,10 @@ function Users({ say }: { say(m: string): void }) {
                 <td>
                   <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
                     <button className="btn small ghost" onClick={() => set(u, { isCreator: !u.isCreator }, u.isCreator ? 'Creator badge removed' : 'Marked as creator')}>{u.isCreator ? 'Uncreator' : 'Creator'}</button>
+                    {!u.isAdmin && (
+                      <button className="btn small ghost" title={u.approved ? 'Their levels go live without waiting. Press to make their next level wait for approval again.' : 'Their next level waits for approval. Press to let their levels go live without waiting.'}
+                        onClick={() => set(u, { approved: !u.approved }, u.approved ? 'Their next level waits for approval again' : 'Their levels now go live without waiting')}>{u.approved ? 'Unapprove' : 'Approve'}</button>
+                    )}
                     <button className="btn small ghost" onClick={() => window.confirm(`${u.isAdmin ? 'Remove admin access from' : 'Give admin access to'} ${u.username}?`) && set(u, { isAdmin: !u.isAdmin }, 'Admin access changed')}>{u.isAdmin ? 'Unadmin' : 'Admin'}</button>
                     <button className={`btn small ${u.banned ? 'ghost' : 'danger'}`} onClick={() => window.confirm(`${u.banned ? 'Restore' : 'Suspend'} ${u.username}?`) && set(u, { banned: !u.banned }, u.banned ? 'Account restored' : 'Account suspended')}>{u.banned ? 'Restore' : 'Suspend'}</button>
                     <button className="btn small danger" onClick={() => remove(u)}>Delete</button>
@@ -83,24 +97,64 @@ function Users({ say }: { say(m: string): void }) {
   );
 }
 
+/** The lists under Levels. `waiting` holds what new creators sent for approval; the server calls that state pending. */
+const SHOWS = ['waiting', 'published', 'draft', 'refused', 'removed'] as const;
+type Show = (typeof SHOWS)[number];
+
+/** Levels that new creators sent for approval, oldest first. Each is opened in the editor to look at and play, then approved or refused. */
+function Waiting({ say, onChange }: { say(m: string): void; onChange(): void }) {
+  const list = useLoad(() => api<{ levels: LevelCard[] }>('/admin/levels?status=pending'));
+  if (list.error) return <p className="error">{list.error}</p>;
+  if (list.data?.levels.length === 0) return <p className="dim">No levels are waiting. A new creator&apos;s first level shows up here when they publish it.</p>;
+  return (
+    <div className="stack">
+      {list.data?.levels.map((l) => (
+        <div className="card flat row" key={l.id} style={{ alignItems: 'flex-start' }}>
+          <img className="px" src={l.thumbUrl} alt={`Preview of ${l.name}`} style={{ width: 200, maxWidth: '100%', border: '2px solid #000' }} />
+          {/* Wide enough to hold its buttons: on a narrow screen it moves below the picture instead of being squeezed beside it. */}
+          <div className="grow" style={{ flexBasis: 260 }}>
+            <b>{l.name}</b> <span className="dim small">({l.gameName})</span>
+            <div className="dim small" style={{ margin: '4px 0 10px' }}>by <Link to={`/c/${l.creatorUsername}`}>{l.creator}</Link> @{l.creatorUsername}, sent {timeAgo(l.askedAt ?? l.updatedAt)}</div>
+            <div className="row">
+              <Link className="btn small ghost" to={`/studio/level/${l.id}`}>Open and play</Link>
+              <Decide level={l} say={say} onDone={() => { list.reload(); onChange(); }} />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function LevelsTab({ say }: { say(m: string): void }) {
-  const [status, setStatus] = useState('published');
-  const list = useLoad(() => api<{ levels: LevelCard[] }>(`/admin/levels?status=${status}`), [status]);
+  // Which list is open lives in the address, so the alert about a waiting level and the count in the top bar can open it directly.
+  const [params, setParams] = useSearchParams();
+  const status: Show = SHOWS.find((s) => s === params.get('show')) ?? 'published';
+  const setStatus = (s: Show) => setParams(s === 'published' ? { tab: 'levels' } : { tab: 'levels', show: s }, { replace: true });
+  const waiting = useLoad(() => api<{ waiting: number }>('/admin/reports/count'));
+  const list = useLoad(() => (status === 'waiting' ? Promise.resolve({ levels: [] }) : api<{ levels: LevelCard[] }>(`/admin/levels?status=${status}`)), [status]);
   const set = async (l: LevelCard, body: object, done: string) => {
     await api(`/admin/levels/${l.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); recount(); }).catch((e) => say(errText(e)));
   };
+  const lists = (
+    <div className="row" style={{ marginBottom: 14 }}>
+      {SHOWS.map((s) => <button key={s} className={`btn small ${status === s ? 'on' : 'ghost'}`} onClick={() => setStatus(s)}>{s}{s === 'waiting' && waiting.data?.waiting ? ` (${waiting.data.waiting})` : ''}</button>)}
+    </div>
+  );
+  if (status === 'waiting') return <>{lists}<Waiting say={say} onChange={waiting.reload} /></>;
   return (
     <>
-      <div className="row" style={{ marginBottom: 14 }}>
-        {['published', 'draft', 'removed'].map((s) => <button key={s} className={`btn small ${status === s ? 'on' : 'ghost'}`} onClick={() => setStatus(s)}>{s}</button>)}
-      </div>
+      {lists}
       <div className="table-scroll">
         <table className="tbl">
           <thead><tr><th>Level</th><th>Game</th><th>Creator</th><th>Plays</th><th>Likes</th><th>Updated</th><th /></tr></thead>
           <tbody>
             {list.data?.levels.map((l) => (
               <tr key={l.id}>
-                <td><div className="row" style={{ gap: 10 }}><img className="px" src={l.thumbUrl} alt="" style={{ height: 36, maxWidth: 90, border: '1px solid #000' }} />{l.name} {l.featured && <span className="tag gold">Featured</span>}</div></td>
+                <td>
+                  <div className="row" style={{ gap: 10 }}><img className="px" src={l.thumbUrl} alt="" style={{ height: 36, maxWidth: 90, border: '1px solid #000' }} />{l.name} {l.featured && <span className="tag gold">Featured</span>}</div>
+                  {status === 'refused' && <div className="small dim" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>Refused: {l.reviewNote || 'no reason given'}</div>}
+                </td>
                 <td>{l.gameName}</td>
                 <td><Link to={`/c/${l.creatorUsername}`}>{l.creator}</Link></td>
                 <td>{l.plays}</td><td>{l.likes}</td>

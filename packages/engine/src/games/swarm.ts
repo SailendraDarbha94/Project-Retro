@@ -2,7 +2,8 @@
  * Nova Swarm — co-op fixed shooter.
  * An alien swarm hovers in formation and peels off in dive attacks. Clear every wave together.
  */
-import { BTN, PLAYER_COLORS, level, overlap, px, rndInt } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, sfxFor, level, overlap, px, rndInt } from '../core.ts';
 import { pad } from '../font.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
 
@@ -623,7 +624,7 @@ function spawnX(i: number, players: number): number {
 
 function init(o: { level: LevelData; players: number; seed: number }): S {
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     grid: fill(o.level),
     ships: [], divers: [], shots: [], bolts: [], caps: [], rings: [], fx: [],
     wave: 0, sway: SWAY, intro: INTRO, diveCd: 70, spitCd: 110,
@@ -656,7 +657,7 @@ function damage(s: S, lv: LevelData, i: number, by: number, x: number, y: number
   s.grid[i] = 0;
   if (by >= 0 && by < s.scores.length) s.scores[by] += POINTS[k] * (bonus ? 2 : 1);
   addFx(s, x, y, 1);
-  s.sfx.push('boom');
+  sfxFor(s, by, 'boom');
   if (k === CARRIER && s.caps.length < 6) {
     const v = rndInt(s, 20);
     const hurt = s.ships.some((p) => p.lives < 3);
@@ -667,7 +668,7 @@ function damage(s: S, lv: LevelData, i: number, by: number, x: number, y: number
   return true;
 }
 
-function killShip(s: S, p: Ship): void {
+function killShip(s: S, p: Ship, slot: number): void {
   p.alive = false;
   p.lives--;
   p.resp = p.lives > 0 ? 100 : 0;
@@ -675,7 +676,7 @@ function killShip(s: S, p: Ship): void {
   p.fast = 0;
   p.sh = 0;
   addFx(s, p.x >> 4, p.y >> 4, 2);
-  s.sfx.push('die');
+  sfxFor(s, slot, 'die');
 }
 
 /** Enemy shot from (x, y) angled towards (tx, ty), all in sixteenths. */
@@ -786,7 +787,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
         if (p.dbl) s.shots.push({ x: x - 5, y: y + 4, o: i }, { x: x + 5, y: y + 4, o: i });
         else s.shots.push({ x, y, o: i });
         p.cd = 10;
-        s.sfx.push('shoot');
+        sfxFor(s, i, 'shoot');
       }
     }
     if (inp & BTN.B && !(was & BTN.B) && p.pulse > 0) {
@@ -987,8 +988,8 @@ function step(s: S, inputs: number[], lv: LevelData): void {
       p.sh = 0;
       p.inv = 50;
       addFx(s, p.x >> 4, p.y >> 4, 0);
-      s.sfx.push('hurt');
-    } else killShip(s, p);
+      sfxFor(s, i, 'hurt');
+    } else killShip(s, p, i);
   }
   s.bolts = s.bolts.filter((b) => b.vy > 0);
   s.divers = s.divers.filter((d) => d.ph <= 3);
@@ -1004,7 +1005,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
       else if (k.kind === CAP_PULSE) p.pulse = Math.min(3, p.pulse + 1);
       else p.lives = Math.min(5, p.lives + 1);
       s.scores[s.ships.indexOf(p)] += 50;
-      s.sfx.push('power');
+      sfxFor(s, s.ships.indexOf(p), 'power');
       k.kind = -1;
     }
   }
@@ -1279,8 +1280,10 @@ function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
     g.text(`P${i + 1} ${pad(s.scores[i], 5)}`, x, 3, PLAYER_COLORS[i]);
     if (p.lives > 0) {
       g.text(`♥${p.lives}`, x, 13, '#e43b44');
-      g.text(`★${p.pulse}`, x + 15, 13, p.pulse > 0 ? '#3ad6c6' : '#4a5068');
-      g.text((p.dbl ? 'D' : '') + (p.fast ? 'F' : '') + (p.sh > 0 ? 'S' : ''), x + 30, 13, '#aab4c4');
+      // Pulses left, under the drawing the B button wears.
+      g.spr('btnB', x + 14, 12, { swap: p.pulse > 0 ? 'ready' : 'spent' });
+      g.text(`${p.pulse}`, x + 24, 13, p.pulse > 0 ? '#3ad6c6' : '#4a5068');
+      g.text((p.dbl ? 'D' : '') + (p.fast ? 'F' : '') + (p.sh > 0 ? 'S' : ''), x + 32, 13, '#aab4c4');
     } else g.text('OUT', x, 13, '#6b7890');
     if (i === viewer) g.rect(x, 21, 47, 1, PLAYER_COLORS[i]);
   }
@@ -1306,6 +1309,7 @@ export const swarm: GameDef<S> = {
   tagline: 'They dive. You dodge. Everybody shoots.',
   genre: 'Fixed shooter',
   howTo: ['D-PAD fly', 'A fire', 'B pulse: wipes shots, scares divers', 'Pop green pods for power-ups'],
+  buttons: { a: { does: 'FIRE', icon: 'btnA' }, b: { does: 'PULSE', icon: 'btnB' } },
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,
@@ -1321,8 +1325,12 @@ export const swarm: GameDef<S> = {
     p2: { y: '#6fb3ff', o: '#2f6fd0' },
     p3: { y: '#ff77a8', o: '#b0305c' },
     hurt: { p: '#d6c8ff', P: '#8f7fd0', g: '#d4f0a8', G: '#7fae6a' },
+    ready: { w: '#3ad6c6' },
+    spent: { w: '#4a5068' },
   },
   sprites: {
+    btnA: buttonArt('bolt', 'w'),
+    btnB: buttonArt('pulse', 'w'),
     shipA: SHIP_A,
     shipB: SHIP_B,
     miteA: MITE_A,

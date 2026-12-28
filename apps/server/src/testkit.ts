@@ -10,15 +10,24 @@ import { duplexPair } from 'node:stream';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import type { C2S, RoomState, S2C } from '@retro/engine';
 
+const { useAiClient } = await import('./ai.ts');
 const { api } = await import('./api.ts');
 const { roomPlayer } = await import('./auth.ts');
 const { env } = await import('./env.ts');
 const { one, run } = await import('./db.ts');
+const { useSender } = await import('./mail.ts');
 const { handleSocket } = await import('./rooms.ts');
 const { HttpError, hashPassword } = await import('./util.ts');
 
+// A developer's own .env may hold the key of the company that sends email. Tests must never send one.
+// A test about email puts its own stand-in here with useSender.
+env.mail = { resendKey: '', from: '' };
+useSender(null);
 // A developer's own .env may name a real chat to alert about reports. Tests must never post there.
 env.reportWebhook = '';
+// Nor may they call Claude, which the developer's machine may be signed in to and which costs money. A test of
+// the AI generators gives them a stand-in of its own with useAiClient (ai.test.ts).
+useAiClient(null);
 
 // ---------------------------------------------------------------- accounts
 
@@ -32,12 +41,17 @@ export interface Person {
   token: string;
 }
 
-export function person(opts: { guest?: boolean; admin?: boolean } = {}): Person {
+/**
+ * Someone with a profile and a sign-in. They have had a level approved already, so what they publish is live
+ * at once: most tests are not about that step. `newCreator` gives someone whose first level still has to wait.
+ */
+export function person(opts: { guest?: boolean; admin?: boolean; newCreator?: boolean } = {}): Person {
   const n = ++count;
   const p = { id: `id-${n}`, username: `user_${n}`, token: `token-${n}` };
   run('INSERT INTO users (id, username, pass_hash, display_name, is_guest, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?, 1)',
     p.id, p.username, passHash, `Person ${n}`, opts.guest ? 1 : 0, opts.admin ? 1 : 0);
   run('INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, 1)', p.token, p.id);
+  if (!opts.newCreator) run('INSERT INTO approved_creators (user_id, approved_at) VALUES (?, 1)', p.id);
   return p;
 }
 

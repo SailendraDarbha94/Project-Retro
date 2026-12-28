@@ -3,7 +3,8 @@
  * A salvage crew blasts through crystal caverns and wrecked machines to seal
  * the dimensional rift guarded by the Warden at the end of every level.
  */
-import { BTN, PLAYER_COLORS, findTiles, level, overlap, px, rndInt, shiftRows } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, feelFor, findTiles, sfxFor, sfxForAll, level, overlap, px, rndInt, shiftRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, LEDGE, SOLID, moveBody, type Body } from '../platform.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
@@ -1030,7 +1031,7 @@ function init(o: { level: LevelData; players: number; seed: number }): S {
   const diff = lim(Math.round(Number(lv.props?.difficulty ?? 2)) || 2, 1, 5);
   const max = Math.floor(((40 + diff * 12) * (o.players + 1)) / 2);
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     h: [], foes: [], shots: [], chips: [], fx: [], used: [],
     boss: { x: bm.x * TS + 8, y: bm.y * TS + 8, hp: max, max, on: 0, ph: 0, t: 0, fl: 0, hx: bm.x * TS + 8, hy: bm.y * TS + 8 },
     diff,
@@ -1096,6 +1097,7 @@ function hurt(s: S, p: Hero, force: boolean): void {
       p.sh = 0;
       p.inv = 60;
       s.sfx.push('tink');
+      feelFor(s, s.h.indexOf(p), 'bounce');
       return;
     }
   }
@@ -1104,7 +1106,7 @@ function hurt(s: S, p: Hero, force: boolean): void {
   p.wp = 0;
   p.sh = 0;
   addFx(s, Math.floor(p.x / FP) - 3, Math.floor(p.y / FP) + p.h - 16, 1);
-  s.sfx.push('die');
+  sfxFor(s, s.h.indexOf(p), 'die');
 }
 
 function fire(s: S, slot: number): void {
@@ -1126,7 +1128,7 @@ function fire(s: S, slot: number): void {
     shot(s, mx, my, vx - sx, vy - sy, slot, 1);
   }
   p.cd = W_CD[wp];
-  s.sfx.push(wp === 3 ? 'zap' : 'shoot');
+  sfxFor(s, slot, wp === 3 ? 'zap' : 'shoot');
 }
 
 function spawnFoe(s: S, k: number, tx: number, ty: number, near: Hero): void {
@@ -1149,7 +1151,7 @@ function hitFoe(s: S, e: Foe, dmg: number, slot: number): void {
   s.sc[slot] += F_PTS[e.k];
   const ex = Math.floor(e.x / FP), ey = Math.floor(e.y / FP);
   addFx(s, ex + (e.w >> 1) - 8, ey + (e.h >> 1) - 8, 1);
-  s.sfx.push('boom');
+  sfxFor(s, slot, 'boom');
   if (e.k === 6) s.chips.push({ x: ex + 1, y: ey, k: 1 + (s.cn++ & 3), ttl: 900 });
 }
 
@@ -1287,7 +1289,8 @@ function stepBoss(s: S): void {
       b.on = 3;
       s.over = 2;
       s.overT = 200;
-      s.sfx.push('bigboom', 'win');
+      sfxForAll(s, 'bigboom');
+      s.sfx.push('win');
     }
     return;
   }
@@ -1459,7 +1462,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
       if (c.k === 4) p.sh = 1;
       else p.wp = c.k;
       s.sc[i] += 100;
-      s.sfx.push('power');
+      sfxFor(s, i, 'power');
     }
   }
   s.chips = s.chips.filter((c) => c.ttl > 0);
@@ -1822,6 +1825,7 @@ export const rift: GameDef<S> = {
     'DOWN crouch, DOWN+A drop through ledges',
     'Shoot supply pods for new weapons',
   ],
+  buttons: { a: { does: 'JUMP', icon: 'btnA' }, b: { does: 'SHOOT', icon: 'btnB' } },
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,
@@ -1846,6 +1850,8 @@ export const rift: GameDef<S> = {
     },
   },
   sprites: {
+    btnA: buttonArt('jump', 'w'),
+    btnB: buttonArt('blaster', 'w'),
     ...HERO,
     crouch: CROUCH,
     gnashA: GNASH_A,

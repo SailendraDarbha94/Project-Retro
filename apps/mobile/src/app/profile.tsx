@@ -1,19 +1,26 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 
 import { WEB, api, errText, type Game } from '@/lib/api';
 import { feel } from '@/lib/feel';
-import { useLoad } from '@/lib/hooks';
+import { useEmailOn, useLoad } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { ACCENTS, C, useLook } from '@/lib/theme';
 import { Avatar, Btn, Card, Field, GameIcon, Label, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
 import { TermsSheet } from '@/ui/terms';
 
 export default function Profile() {
-  const { user, update, signOut } = useSession();
+  const { user, update, signOut, refresh } = useSession();
   const look = useLook();
+  const emailOn = useEmailOn();
+  // An email address is confirmed in a browser, so what the server knows may be newer than what the app holds.
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
   const games = useLoad(() => api<{ games: Game[] }>('/games'), user ? user.id : null);
   // What is being typed, or null while the field simply shows the saved name.
   const [draft, setDraft] = useState<string | null>(null);
@@ -85,6 +92,18 @@ export default function Profile() {
           <Card>
             <T>Signed in as @{user.username}.</T>
             <Btn label="Change password" tone="ghost" onPress={() => router.push('/change-password')} />
+            {emailOn || user.email ? (
+              <>
+                <Btn label="Recovery email" tone="ghost" onPress={() => router.push('/recovery-email')} />
+                {user.emailConfirmed ? null : (
+                  <T small dim>
+                    {user.email
+                      ? `${user.email} is waiting to be confirmed. Open the link in the email we sent to it.`
+                      : 'No email address yet. Add one, or a forgotten password cannot be reset.'}
+                  </T>
+                )}
+              </>
+            ) : null}
             <Btn label="Sign out" tone="ghost" onPress={leave} />
           </Card>
         )}

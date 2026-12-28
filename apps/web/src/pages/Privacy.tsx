@@ -15,7 +15,7 @@ export function Privacy() {
 
       <h2>In short</h2>
       <ul>
-        <li>An account is a username and a password. We do not ask for your real name, an email address or a phone number.</li>
+        <li>An account is a username and a password. We do not ask for your real name or a phone number. An email address is optional: you can add one so that a forgotten password can be reset.</li>
         <li>Voice chat is passed on live to the people in your room. It is never recorded or stored.</li>
         <li>There are no ads, and no analytics or tracking tools, in the app or on this website.</li>
         <li>You can delete your account yourself at any time, and it is gone at once.</li>
@@ -29,6 +29,7 @@ export function Privacy() {
         <li>When the profile was made and when you were last active. The second is how friends can tell that you are online.</li>
         <li>Whether the profile is a guest, a creator or an admin, and whether it is suspended.</li>
         <li>When you agreed to the <Link to="/terms">terms</Link>.</li>
+        <li>If you add one: an email address, and when you confirmed that it is yours. We use it for one thing, getting you back into your account: a link to choose a new password when you have forgotten yours, and a short notice when your password or this address is changed. No other player sees it, and we send it nothing else.</li>
       </ul>
       <h3>Playing</h3>
       <ul>
@@ -39,6 +40,7 @@ export function Privacy() {
       <h3>Making things</h3>
       <ul>
         <li>The levels and sprites you make on this website, as drafts or published, with their names and how often each level was played and liked.</li>
+        <li>Each time an AI generator makes something for you: when, whether it was a level or a sprite, and what the answer cost us. For about a day the entry also names your account, so that the daily limit on AI generations can be counted. What you typed and what was made are not part of it.</li>
       </ul>
       <h3>Reports</h3>
       <ul>
@@ -53,7 +55,8 @@ export function Privacy() {
       <h3>Keeping you signed in and the server safe</h3>
       <ul>
         <li>A random sign-in key for each device you sign in on, kept on our server and on that device. It is removed when you sign out, and when the account is suspended or deleted. Changing your password removes the keys of every other device and keeps the one on the device you changed it on.</li>
-        <li>Like any online service, our server sees the internet address (IP address) your device connects from. Our software holds it in memory for about ten minutes at most, to slow down floods of repeated attempts such as password guessing. It does not save it.</li>
+        <li>For each link we email you: a scrambled copy that cannot be turned back into the link, the account and address it is for, and when it runs out. The link itself is only in the email.</li>
+        <li>Like any online service, our server sees the internet address (IP address) your device connects from. Our software holds it in memory for about an hour at most, to slow down floods of repeated attempts such as password guessing or asking for emails. It does not save it. For the same reason it holds, for up to an hour, a count of the emails sent to an address.</li>
         <li>When something goes wrong, the server writes a short technical note about the fault to its log.</li>
       </ul>
 
@@ -78,18 +81,22 @@ export function Privacy() {
         <li><b>Other players and visitors.</b> Other players can see your username, display name, picture and colour: in rooms, in search, and on leaderboards next to your scores. Your page on this website is public. It also shows your text about yourself, your links and support links, when you joined, your published levels and the sprites you shared. Your friends can see whether you are online and which room you are in. Someone whose friend request is still waiting cannot: until it is accepted, the request shows each of you only the other&apos;s username, display name, picture and colour.</li>
         <li><b>The sites behind Support buttons.</b> A Support button on a creator&apos;s page leads to another company&apos;s site: Buy Me a Coffee, Ko-fi, PayPal, Patreon or GitHub. We send that site nothing about you, not even which page you came from. What you do there is under that site&apos;s own privacy policy.</li>
         <li><b>An AI service</b>, for the generators only. When a creator asks for a level or a sprite from a description, the description they typed is sent to Claude, an AI service run by Anthropic, together with the rules of the game or the size of the sprite. Nothing about the account is sent, and Anthropic handles the description under its own terms. Where the AI service is not set up, a built-in generator answers instead and nothing leaves our server.</li>
-        <li><b>Our moderators&apos; chat.</b> When a report comes in, one line about it may be posted to a private Slack or Discord chat that our moderators use: the level&apos;s name or the player&apos;s username, the reason given, and a link to the reports page. It never says who sent the report.</li>
+        <li><b>Our moderators&apos; chat.</b> When a report comes in, one line about it may be posted to a private Slack or Discord chat that our moderators use: the level&apos;s name or the player&apos;s username, the reason given, and a link to the reports page. It never says who sent the report. The same chat is told when a new creator&apos;s first level starts waiting for approval: the level&apos;s name, its game and its creator&apos;s username.</li>
         <li><b>Our hosting company.</b> The server and its database run on computers we rent. The company that runs them stores the data for us and can see the internet addresses that connect.</li>
+        <li><b>Resend</b>, for emails only. Our server cannot deliver email by itself, so each email is handed to Resend, a company that sends email for websites and apps. Resend receives the address the email goes to and the email itself, which holds your username and, in most cases, a link. It keeps a record of the emails it has sent for a limited time, under its own privacy policy. Nothing else about you is sent to it, and nothing at all if your account has no email address. Where email is not set up on our server, no address can be added and nothing is sent.</li>
       </ul>
       <p>We do not sell data about you, and we do not give it to advertisers. We may have to hand data over where the law requires it.</p>
 
       <h2>How long we keep it</h2>
       <ul>
         <li><b>Your profile and everything attached to it:</b> until you delete your account. We do not remove profiles for being unused, and that includes guest profiles.</li>
-        <li><b>Sign-in keys:</b> until you sign out, or the account is suspended or deleted. Changing your password ends the sign-ins on every other device.</li>
+        <li><b>Your email address:</b> until you change it, remove it or delete the account. An address you never confirm stays on your profile, unused, until then.</li>
+        <li><b>Links we emailed you:</b> a link to choose a new password works once, for one hour, and its record is erased when it is used. A link to confirm an address works for 24 hours. The record of any link is erased after it has run out, and at once when you change or remove the address.</li>
+        <li><b>Sign-in keys:</b> until you sign out, or the account is suspended or deleted. Changing your password ends the sign-ins on every other device, and choosing a new one with an emailed link ends them all.</li>
         <li><b>Game invites:</b> they stop showing after 30 minutes, or sooner if the room closes. The record itself goes when it is dismissed, when a newer invite from the same friend replaces it, or when either account is deleted.</li>
         <li><b>Reports:</b> kept after they are closed, as a record for the moderators. A report is erased when the account or the level it is about is deleted.</li>
         <li><b>A level that a moderator removed:</b> hidden, not erased. It is erased together with its creator&apos;s account.</li>
+        <li><b>The entries about AI generations:</b> your account is taken off each one after about a day, or at once when you delete your account. What is left, the time, level or sprite, and the cost, is kept as our record of what the AI service cost and says nothing about who asked.</li>
         <li><b>Rooms and voice:</b> nothing is kept. A room lives only in the server&apos;s memory and is gone shortly after the last player leaves.</li>
         <li><b>Backups:</b> a backup copy of the database made before you deleted something still contains it, until that backup is replaced by a newer one.</li>
       </ul>
@@ -105,20 +112,21 @@ export function Privacy() {
         invites, blocks, stars and likes, every level and sprite you made, including published ones, and any reports about you.
       </p>
       <p>
-        One thing stays: reports you sent are kept without your name on them. Money given to you through a support link was never with us, so
-        deleting your account here changes nothing on that site.
+        Two things stay. Reports you sent are kept without your name on them. Entries about AI generations from the last day stay without your
+        account on them. Money given to you through a support link was never with us, so deleting your account here changes nothing on that site.
       </p>
       <p>
-        If you cannot sign in, for example because you lost your password or the account is suspended, or you want a guest profile deleted
-        without opening the app, write to <SupportEmail /> and tell us the name that starts with @ on your profile. We will delete it for you, and
-        may ask a question first to be sure that it is yours.
+        If you cannot sign in, for example because you lost your password and the account has no confirmed email address to{' '}
+        <Link to="/forgot-password">reset it</Link> with, or because the account is suspended, or you want a guest profile deleted without
+        opening the app, write to <SupportEmail /> and tell us the name that starts with @ on your profile. We will delete it for you, and may
+        ask a question first to be sure that it is yours.
       </p>
 
       <h2>Guests</h2>
       <p>
         The app gives you a guest profile the first time it opens, so that you can play straight away. It has a made-up name such as
-        &quot;Player 1234&quot; and no password, and it is stored on our server like any other profile, so everything above applies to it. Save my
-        account turns it into an account with a username and password, and keeps its friends and scores.
+        &quot;Player 1234&quot;, no password and no email address, and it is stored on our server like any other profile, so everything above
+        applies to it. Save my account turns it into an account with a username and password, and keeps its friends and scores.
       </p>
       <p>
         A guest can play and listen at once. The first time a guest wants to change that name or talk in a room, the app asks them to agree to
@@ -139,6 +147,7 @@ export function Privacy() {
       <ul>
         <li>See and change your profile in the app, behind your picture at the top right, and on this website under Studio.</li>
         <li>Change your password in the same two places. Every other device signed in to the account is then signed out.</li>
+        <li>Add, change or remove your email address in the same two places. You are asked for your password, and a new address has to be confirmed before it is used.</li>
         <li>Switch voice chat off in the app&apos;s settings, or refuse the microphone. You can then still listen.</li>
         <li>Block a player, so that you no longer hear or find each other. The <Link to="/terms">terms</Link> say how.</li>
         <li>Delete your account, as described above.</li>

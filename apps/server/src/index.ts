@@ -8,6 +8,7 @@ import { readAppLinks } from './app-links.ts';
 import { roomPlayer } from './auth.ts';
 import { db } from './db.ts';
 import { env } from './env.ts';
+import { readMailSettings } from './mail.ts';
 import { endAllRooms, handleSocket } from './rooms.ts';
 
 const app = createApp();
@@ -35,6 +36,14 @@ server.listen(env.port, () => {
     console.log(links.on.length
       ? `Invite links can open the app on: ${links.on.join(', ')}.`
       : 'Invite links open the website only. Set APPLE_TEAM_ID and ANDROID_CERT_SHA256 once the store accounts exist. See "Invite links" in README.md.');
+  }
+  // Whether a forgotten password can be reset by email. Said the same way: on a hosted server, and anywhere a setting is wrong.
+  const mail = readMailSettings(env.mail);
+  for (const problem of mail.problems) console.error(problem);
+  if (env.production) {
+    console.log(mail.ready
+      ? 'Email is on: accounts can add an address and reset a forgotten password by a link sent to it.'
+      : 'Email is off, so no account can add an address or reset a forgotten password. Set RESEND_API_KEY and MAIL_FROM. See "Email" in README.md.');
   }
 });
 

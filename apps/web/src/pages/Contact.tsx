@@ -12,6 +12,9 @@ export function Contact() {
       <h2>Write to us</h2>
       <p className="lead"><SupportEmail /></p>
       <p>Use this address for help with your account, for questions about your data, or if you think a moderator&apos;s decision was wrong.</p>
+      <p>
+        Forgot your password? If your account has a confirmed email address, you can <Link to="/forgot-password">reset it yourself</Link>.
+      </p>
 
       <h2>Reporting a player or a level</h2>
       <p>

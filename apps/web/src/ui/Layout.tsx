@@ -7,13 +7,13 @@ import { PixelText } from './pixel.tsx';
 /** Fired by the admin page after it acts on something, so the count beside the Admin link keeps up. */
 export const REPORTS_CHANGED = 'reports-changed';
 
-/** How many reports wait for an admin: asked on every page change, once a minute, and after an admin acts. */
-function useOpenReports(isAdmin: boolean, path: string): number {
-  const [open, setOpen] = useState(0);
+/** What waits for an admin, open reports and levels to approve: asked on every page change, once a minute, and after an admin acts. */
+function useAdminWork(isAdmin: boolean, path: string): { reports: number; waiting: number } {
+  const [work, setWork] = useState({ reports: 0, waiting: 0 });
   useEffect(() => {
     if (!isAdmin) return;
     let live = true;
-    const load = () => void api<{ open: number }>('/admin/reports/count').then((r) => live && setOpen(r.open), () => {});
+    const load = () => void api<{ open: number; waiting: number }>('/admin/reports/count').then((r) => live && setWork({ reports: r.open, waiting: r.waiting }), () => {});
     load();
     const timer = setInterval(load, 60_000);
     window.addEventListener(REPORTS_CHANGED, load);
@@ -23,13 +23,15 @@ function useOpenReports(isAdmin: boolean, path: string): number {
       window.removeEventListener(REPORTS_CHANGED, load);
     };
   }, [isAdmin, path]);
-  return isAdmin ? open : 0;
+  return isAdmin ? work : { reports: 0, waiting: 0 };
 }
 
 export function Layout() {
   const { user, signOut } = useAuth();
   const loc = useLocation();
-  const reports = useOpenReports(!!user?.isAdmin, loc.pathname);
+  const { reports, waiting } = useAdminWork(!!user?.isAdmin, loc.pathname);
+  // Said in full for a screen reader and when the pointer rests on the number.
+  const work = [reports ? `${reports} open ${reports === 1 ? 'report' : 'reports'}` : '', waiting ? `${waiting} ${waiting === 1 ? 'level' : 'levels'} waiting for approval` : ''].filter(Boolean).join(', ');
   // The level editor fills the window, so it gets no footer.
   const full = loc.pathname.startsWith('/studio/level/');
   return (
@@ -44,8 +46,8 @@ export function Layout() {
             <NavLink to="/studio" end>Studio</NavLink>
             {user && !user.isGuest && <NavLink to="/studio/sprites">Sprites</NavLink>}
             {user?.isAdmin && (
-              <NavLink to={reports ? '/admin?tab=reports' : '/admin'}>
-                Admin{reports ? <span className="count" title={`${reports} open ${reports === 1 ? 'report' : 'reports'}`}><span className="sr">, </span>{reports}<span className="sr"> open {reports === 1 ? 'report' : 'reports'}</span></span> : null}
+              <NavLink to={reports ? '/admin?tab=reports' : waiting ? '/admin?tab=levels&show=waiting' : '/admin'}>
+                Admin{work ? <span className="count" title={work}><span aria-hidden="true">{reports + waiting}</span><span className="sr">, {work}</span></span> : null}
               </NavLink>
             )}
           </nav>

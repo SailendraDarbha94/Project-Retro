@@ -1,17 +1,21 @@
 /** REST API: accounts, social, catalogue, levels, leaderboards, assets and admin. */
 import { Router, type Request } from 'express';
 import { GAMES, gameInfo, getGame, validateLevel, type GameDef, type LevelData } from '@retro/engine';
-import { aiConfigured, aiLevel, aiSprite } from './ai.ts';
+import { aiConfigured, aiLevel, aiSprite, freeLevel, freeSprite, type AiResult } from './ai.ts';
+import { allowance, budgetLeft, finish, generationsThisMonth, limitsAllowAi, monthStart, spentThisMonth, start, type AiKind } from './ai-limits.ts';
 import { readAppLinks } from './app-links.ts';
 import { admin, agreedToTerms, auth, maybeAuth, privateUser, publicUser, sessionToken, type UserRow } from './auth.ts';
 import { all, now, one, run, tx } from './db.ts';
 import { env } from './env.ts';
 import { agreedInRooms, blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
 import { reportAlert } from './alerts.ts';
+import { WAITING, approve, publishOrAsk, publishesFreely, refuse, setApproved, waitingCount, waitingLevelOf } from './review.ts';
 import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
 import { checkSupport, supportLinks, supportSites } from './support.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
 import { clean, safeName } from './words.ts';
+import { mailReady } from './mail.ts';
+import { confirmEmail, forgetResetLinks, needMail, readEmail, resetAccount, resetPassword, sendConfirmLink, sendResetLinks, setEmail, tellPasswordChanged } from './recovery.ts';
 
 export const api = Router();
 
@@ -48,17 +52,33 @@ function mayPost(me: UserRow): UserRow {
   return me;
 }
 
+/**
+ * The email address typed into a sign-up form, or empty when the field was left empty. Giving one sends
+ * a confirmation to an address nobody has checked yet, so one visitor can only do that a few times an hour.
+ */
+function emailAtSignUp(req: Request): string {
+  const typed = req.body?.email;
+  if (typed === undefined || typed === null || typed === '') return '';
+  const email = readEmail(typed);
+  needMail();
+  rateLimit(`newmail:${ip(req)}`, 5, 60 * 60_000);
+  return email;
+}
+
 api.post('/auth/register', wrap((req, res) => {
   rateLimit(`reg:${ip(req)}`, 10, 60_000);
   const username = checkUsername(req.body.username);
   const password = str(req.body.password, 'Password', 200, 8);
   const display = clean(optStr(req.body.displayName, 'Display name', 24) || username);
   if (one('SELECT 1 FROM users WHERE username = ?', username)) throw bad('That username is taken.');
+  const email = emailAtSignUp(req);
   const id = newId();
   // The form says under its button that creating an account means agreeing to the terms.
-  run('INSERT INTO users (id, username, pass_hash, display_name, created_at, last_seen, terms_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    id, username, hashPassword(password), display, now(), now(), now());
-  res.json({ token: newSession(id), user: privateUser(getUser(id)) });
+  run('INSERT INTO users (id, username, pass_hash, display_name, created_at, last_seen, terms_at, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    id, username, hashPassword(password), display, now(), now(), now(), email);
+  const user = getUser(id);
+  sendConfirmLink(user);
+  res.json({ token: newSession(id), user: privateUser(user) });
 }));
 
 api.post('/auth/login', wrap((req, res) => {
@@ -96,11 +116,14 @@ api.post('/auth/claim', wrap((req, res) => {
   const username = checkUsername(req.body.username);
   const password = str(req.body.password, 'Password', 200, 8);
   if (one('SELECT 1 FROM users WHERE username = ? AND id != ?', username, me.id)) throw bad('That username is taken.');
+  const email = emailAtSignUp(req);
   const display = me.display_name.startsWith('Player ') ? username : me.display_name;
   // Saving an account means agreeing to the terms, as its form says. A guest who agreed earlier keeps that date.
-  run('UPDATE users SET username = ?, pass_hash = ?, display_name = ?, is_guest = 0, terms_at = CASE WHEN terms_at = 0 THEN ? ELSE terms_at END WHERE id = ?',
-    username, hashPassword(password), display, now(), me.id);
-  res.json({ user: privateUser(getUser(me.id)) });
+  run('UPDATE users SET username = ?, pass_hash = ?, display_name = ?, is_guest = 0, terms_at = CASE WHEN terms_at = 0 THEN ? ELSE terms_at END, email = ? WHERE id = ?',
+    username, hashPassword(password), display, now(), email, me.id);
+  const user = getUser(me.id);
+  sendConfirmLink(user);
+  res.json({ user: privateUser(user) });
 }));
 
 /**
@@ -192,9 +215,75 @@ api.post('/me/password', wrap((req, res) => {
   const hash = hashPassword(next);
   const signedOutElsewhere = tx(() => {
     run('UPDATE users SET pass_hash = ? WHERE id = ?', hash, me.id);
+    forgetResetLinks(me.id);
     return run('DELETE FROM sessions WHERE user_id = ? AND token != ?', me.id, sessionToken(req)).changes;
   });
+  tellPasswordChanged(me, 'profile');
   res.json({ ok: true, signedOutElsewhere });
+}));
+
+// ---------------------------------------------------------------- an email address, and a forgotten password
+
+/**
+ * Give the signed-in account an email address for resetting its password, change it or, with an empty
+ * one, remove it. It asks for the password, like changing the password does: whoever chooses the address
+ * can take the account over with a reset link, so a phone left unlocked must not be enough.
+ */
+api.post('/me/email', wrap((req, res) => {
+  const me = auth(req);
+  if (me.is_guest) throw bad('A guest profile has no password to reset. Save your account first.');
+  passwordAsked(me);
+  if (!checkPassword(str(req.body?.password, 'Password', 200), me.pass_hash)) throw new HttpError(403, 'That password is not right.');
+  const typed = req.body?.email;
+  setEmail(me, typed === undefined || typed === null || typed === '' ? '' : readEmail(typed));
+  res.json({ user: privateUser(getUser(me.id)) });
+}));
+
+/** Send the confirmation again, for an address that is still waiting for it. */
+api.post('/me/email/confirmation', wrap((req, res) => {
+  const me = auth(req);
+  if (!me.email) throw bad('This account has no email address.');
+  if (me.email_confirmed_at) throw bad('That address is already confirmed.');
+  needMail();
+  rateLimit(`confirm:${me.id}`, 3, 60 * 60_000);
+  sendConfirmLink(me);
+  res.json({ ok: true });
+}));
+
+/** What the link in a confirmation email leads to. It needs no sign-in: the email may be opened on another device. */
+api.post('/auth/email/confirm', wrap((req, res) => {
+  rateLimit(`link:${ip(req)}`, 30, 60_000);
+  res.json({ ok: true, ...confirmEmail(req.body?.token) });
+}));
+
+/**
+ * Ask for a link to reset a forgotten password, by username or by email address. The answer is the same
+ * whether or not an email went out, so this cannot be used to find out who has an account.
+ */
+api.post('/auth/forgot', wrap((req, res) => {
+  rateLimit(`forgot:${ip(req)}`, 5, 15 * 60_000);
+  needMail();
+  sendResetLinks(str(req.body?.login, 'Username or email address', 254));
+  res.json({ ok: true });
+}));
+
+/** Whose password a reset link is for, so that the page can say before it asks for a new one. */
+api.post('/auth/reset/check', wrap((req, res) => {
+  rateLimit(`link:${ip(req)}`, 30, 60_000);
+  res.json({ username: resetAccount(req.body?.token).username });
+}));
+
+/**
+ * Choose a new password with a reset link. Every sign-in to the account ends, on this device too: the
+ * person signs in again with the new password.
+ */
+api.post('/auth/reset', wrap((req, res) => {
+  rateLimit(`link:${ip(req)}`, 30, 60_000);
+  // A link that is no good is said first, and a password that will not do leaves the link unused.
+  resetAccount(req.body?.token);
+  const { user, signedOut } = resetPassword(req.body?.token, str(req.body?.password, 'New password', 200, 8));
+  tellPasswordChanged(user, 'link');
+  res.json({ ok: true, username: user.username, signedOut });
 }));
 
 /**
@@ -474,9 +563,13 @@ api.get('/rooms/:code', wrap((req, res) => {
   res.json({ room });
 }));
 
-/** Where the app can be got, for the website's invite page and its landing page. Null for a store it is not in yet. */
+/**
+ * What the website and the app need to know about this server before anyone signs in: where the app can
+ * be got (null for a store it is not in yet), and whether the server can send email, which decides
+ * whether they offer an email address and a forgot-password link at all.
+ */
 api.get('/app', wrap((_req, res) => {
-  res.json({ stores: readAppLinks(env.app).stores });
+  res.json({ stores: readAppLinks(env.app).stores, email: mailReady() });
 }));
 
 // ---------------------------------------------------------------- levels
@@ -488,6 +581,9 @@ interface LevelRow {
   name: string;
   data: string;
   status: string;
+  /** When its creator last sent it for approval, and what an admin wrote when refusing it. See review.ts. */
+  asked_at: number;
+  review_note: string;
   featured: number;
   plays: number;
   likes: number;
@@ -504,6 +600,8 @@ function levelCard(r: LevelRow) {
     gameName: getGame(r.game)?.name ?? r.game,
     name: r.name,
     status: r.status,
+    // Only its creator and the admins ever get a level that is waiting or was refused.
+    ...(r.status === 'pending' ? { askedAt: r.asked_at } : r.status === 'refused' ? { reviewNote: r.review_note } : {}),
     featured: !!r.featured,
     plays: r.plays,
     likes: r.likes,
@@ -573,6 +671,12 @@ api.get('/levels', wrap((req, res) => {
   res.json({ levels: rows.map(levelCard) });
 }));
 
+/** What Publish will do for the person asking: `free` when their levels go live at once, and their level on the waiting list if one is there. */
+api.get('/me/publishing', wrap((req, res) => {
+  const me = auth(req);
+  res.json({ free: publishesFreely(me), waiting: waitingLevelOf(me.id) });
+}));
+
 api.get('/levels/mine', wrap((req, res) => {
   const me = auth(req);
   const rows = all<LevelRow>(`${LEVEL_SELECT} WHERE l.creator_id = ? AND l.status != 'removed' ORDER BY l.updated_at DESC`, me.id);
@@ -612,18 +716,36 @@ api.post('/levels', wrap((req, res) => {
   res.json({ id: r.id, errors: validateLevel(game, level) });
 }));
 
+/**
+ * Rename a level without opening it in the editor. The name is kept twice, in the list's own column and
+ * inside the level, and both change. Nothing else about the level does: its layout, whether it is
+ * published, and its plays and likes stay as they are.
+ */
+api.patch('/levels/:id', wrap((req, res) => {
+  const { me, row } = ownLevel(req);
+  mayPost(me);
+  const name = clean(str(req.body?.name, 'Level name', 40), 'level name');
+  run('UPDATE levels SET name = ?, data = ?, updated_at = ? WHERE id = ?', name, JSON.stringify({ ...JSON.parse(row.data), name }), now(), row.id);
+  res.json({ id: row.id, name });
+}));
+
 api.put('/levels/:id', wrap((req, res) => {
   const { me, row } = ownLevel(req);
   mayPost(me);
   const { game, level } = readLevel(req.body);
   if (game.id !== row.game) throw bad('A level cannot move to another game.');
   const errors = validateLevel(game, level);
-  // A published level must stay playable; a draft may be saved half-finished.
+  // A published level must stay playable, and so must one an admin is about to look at; a draft may be saved half-finished.
   if (row.status === 'published' && errors.length) throw bad(`Published levels must stay playable: ${errors[0]}`);
+  if (row.status === 'pending' && errors.length) throw bad(`A level that is waiting for approval must stay playable: ${errors[0]}`);
   run('UPDATE levels SET name = ?, data = ?, updated_at = ? WHERE id = ?', level.name, JSON.stringify(level), now(), row.id);
   res.json({ id: row.id, errors });
 }));
 
+/**
+ * Publish a level. It is live at once for a creator who has had a level approved; a new creator's level
+ * waits for an admin first. `status` in the answer says which happened: published or pending. See review.ts.
+ */
 api.post('/levels/:id/publish', wrap((req, res) => {
   const { me, row } = ownLevel(req);
   mayPost(me);
@@ -632,11 +754,10 @@ api.post('/levels/:id/publish', wrap((req, res) => {
   const errors = validateLevel(game, JSON.parse(row.data));
   if (errors.length) return res.status(400).json({ error: `Fix these before publishing: ${errors.join('; ')}`, errors });
   clean(row.name, 'level name');
-  run("UPDATE levels SET status = 'published', updated_at = ? WHERE id = ?", now(), row.id);
-  run('UPDATE users SET is_creator = 1 WHERE id = ?', me.id);
-  res.json({ ok: true });
+  res.json({ ok: true, status: publishOrAsk(row, me) });
 }));
 
+/** Back to a draft: takes a published level out of the gallery, or a waiting one off the waiting list. */
 api.post('/levels/:id/unpublish', wrap((req, res) => {
   const { row } = ownLevel(req);
   run("UPDATE levels SET status = 'draft', featured = 0, updated_at = ? WHERE id = ?", now(), row.id);
@@ -783,6 +904,11 @@ function assetCard(a: AssetRow, withData: boolean) {
   };
 }
 
+/** Showing a sprite to everyone opens once the creator's first level has been approved: see review.ts. */
+function mayShare(me: UserRow): void {
+  if (!publishesFreely(me)) throw new HttpError(403, 'You can share sprites with the community once your first level has been approved.');
+}
+
 api.get('/assets', wrap((req, res) => {
   const me = maybeAuth(req);
   const q = req.query.q ? `%${String(req.query.q).replace(/[%_]/g, '').slice(0, 30)}%` : null;
@@ -801,6 +927,7 @@ api.post('/assets', wrap((req, res) => {
   rateLimit(`asset:${me.id}`, 60, 60_000);
   const n = one<{ n: number }>('SELECT COUNT(*) AS n FROM assets WHERE creator_id = ?', me.id)!.n;
   if (n >= 500) throw bad('You have reached the limit of 500 sprites.');
+  if (req.body.isPublic) mayShare(me);
   const sprite = cleanSprite(req.body.sprite);
   const r = run('INSERT INTO assets (creator_id, name, data, is_public, created_at) VALUES (?, ?, ?, ?, ?)',
     me.id, clean(str(req.body.name, 'Name', 40), 'sprite name'), JSON.stringify(sprite), req.body.isPublic ? 1 : 0, now());
@@ -811,6 +938,8 @@ api.put('/assets/:id', wrap((req, res) => {
   const me = mayPost(auth(req));
   const a = one<AssetRow>('SELECT * FROM assets WHERE id = ?', Number(req.params.id) || 0);
   if (!a || a.creator_id !== me.id) throw new HttpError(404, 'Sprite not found.');
+  // A sprite that is shared already may stay shared.
+  if (req.body.isPublic && !a.is_public) mayShare(me);
   const sprite = cleanSprite(req.body.sprite);
   run('UPDATE assets SET name = ?, data = ?, is_public = ?, created_at = ? WHERE id = ?', clean(str(req.body.name, 'Name', 40), 'sprite name'), JSON.stringify(sprite), req.body.isPublic ? 1 : 0, now(), a.id);
   res.json({ ok: true });
@@ -837,7 +966,10 @@ api.get('/assets/:id/image.png', wrap((req, res) => {
 
 // ---------------------------------------------------------------- AI generators
 
-/** AI generation costs money per call, so it needs a real account and is rate limited. */
+/**
+ * AI generation costs money per call, so it needs a real account. The rate limit here only slows a flood of
+ * requests; what the generators may cost is capped by the limits in ai-limits.ts.
+ */
 function aiUser(req: Request): UserRow {
   const me = auth(req);
   if (me.is_guest) throw new HttpError(403, 'Create an account to use the AI generators.');
@@ -845,27 +977,70 @@ function aiUser(req: Request): UserRow {
   return me;
 }
 
-api.get('/ai/status', wrap((_req, res) => {
-  res.json({ enabled: aiConfigured() });
+/** Whether a request would be put to Claude at all: it is set up, and no setting has turned it off. */
+const aiOn = (): boolean => aiConfigured() && limitsAllowAi();
+
+/** What the website shows a creator beside the generators: whether AI is on, and what this account has left today. */
+function aiStatus(me: UserRow | null) {
+  const mine = me && !me.is_guest ? allowance(me.id) : null;
+  return { enabled: aiOn(), limit: env.ai.dailyLimit, left: mine ? mine.left : null, nextAt: mine ? mine.nextAt : null, budgetLeft: budgetLeft() };
+}
+
+/** "5 minutes", "1 hour", "3 hours": a wait, rounded up. */
+function wait(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  const hours = Math.ceil(minutes / 60);
+  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+}
+
+/**
+ * One generation, kept inside the limits. Claude is asked only while the account has a generation left
+ * today and the month's budget is not used up. Otherwise the built-in generator answers and says why.
+ */
+async function generate<T>(me: UserRow, kind: AiKind, ask: () => Promise<AiResult<T>>, builtin: (why: string) => AiResult<T>): Promise<AiResult<T>> {
+  if (!aiConfigured()) return ask(); // It answers with the built-in generator and says that AI is not set up.
+  if (!limitsAllowAi()) return builtin('AI generation is switched off on this server.');
+  const id = start(me.id, kind);
+  if (id === 'budget') {
+    const back = new Date(monthStart(now(), 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    return builtin(`The AI generators have used up this month's budget on this server and are back on ${back}.`);
+  }
+  if (id === 'daily') {
+    const { limit, nextAt } = allowance(me.id);
+    return builtin(`You have used your ${limit} AI ${limit === 1 ? 'generation' : 'generations'} for today. The next one is free in about ${wait((nextAt ?? now()) - now())}.`);
+  }
+  let made: AiResult<T> | undefined;
+  try {
+    made = await ask();
+    return made;
+  } finally {
+    // Counted once Claude has answered at all, also when its answer could not be used: that was paid for too.
+    finish(id, made && made.answers > 0 ? made.micros : null);
+  }
+}
+
+api.get('/ai/status', wrap((req, res) => {
+  res.json(aiStatus(maybeAuth(req)));
 }));
 
 api.post('/ai/level', wrap(async (req, res) => {
-  aiUser(req);
+  const me = aiUser(req);
   const game = getGame(str(req.body.game, 'Game', 40));
   if (!game) throw bad('Unknown game');
   const prompt = str(req.body.prompt, 'Description', 600, 3);
   const difficulty = req.body.difficulty === undefined ? 2 : int(req.body.difficulty, 'Difficulty', 1, 5);
-  const r = await aiLevel(game, prompt, difficulty);
-  res.json({ level: { ...r.value, name: safeName(r.value.name, 'New level') }, source: r.source, note: r.note ?? null });
+  const r = await generate(me, 'level', () => aiLevel(game, prompt, difficulty), (why) => freeLevel(game, prompt, difficulty, why));
+  res.json({ level: { ...r.value, name: safeName(r.value.name, 'New level') }, source: r.source, note: r.note ?? null, ai: aiStatus(me) });
 }));
 
 api.post('/ai/sprite', wrap(async (req, res) => {
-  aiUser(req);
+  const me = aiUser(req);
   const prompt = str(req.body.prompt, 'Description', 400, 3);
   const w = req.body.w === undefined ? 16 : int(req.body.w, 'Width', 4, 32);
   const h = req.body.h === undefined ? 16 : int(req.body.h, 'Height', 4, 32);
-  const r = await aiSprite(prompt, w, h);
-  res.json({ name: safeName(r.value.name, 'Sprite'), sprite: r.value.sprite, source: r.source, note: r.note ?? null });
+  const r = await generate(me, 'sprite', () => aiSprite(prompt, w, h), (why) => freeSprite(prompt, w, h, why));
+  res.json({ name: safeName(r.value.name, 'Sprite'), sprite: r.value.sprite, source: r.source, note: r.note ?? null, ai: aiStatus(me) });
 }));
 
 // ---------------------------------------------------------------- admin
@@ -883,6 +1058,8 @@ api.get('/admin/stats', wrap((req, res) => {
     matches: n('SELECT COUNT(*) AS n FROM scores'),
     matchesToday: n('SELECT COUNT(*) AS n FROM scores WHERE created_at > ?', now() - 86_400_000),
     openReports: n("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"),
+    // What the AI generators have cost this calendar month, in millionths of a dollar, against the month's budget.
+    ai: { enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
     live: roomStats(),
   });
 }));
@@ -895,7 +1072,8 @@ api.get('/admin/users', wrap((req, res) => {
   const typed = req.query.q ? String(req.query.q).trim().replace(/^@/, '').slice(0, 30) : '';
   const q = typed ? `%${typed.replace(/[!%_]/g, '!$&')}%` : null;
   const rows = all<UserRow>(`SELECT * FROM users${q ? " WHERE username LIKE ? ESCAPE '!' OR display_name LIKE ? ESCAPE '!'" : ''} ORDER BY created_at DESC LIMIT 100`, ...(q ? [q, q] : []));
-  res.json({ users: rows.map((u) => ({ ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, banned: !!u.banned, lastSeen: u.last_seen })) });
+  const approved = new Set(all<{ user_id: string }>('SELECT user_id FROM approved_creators').map((r) => r.user_id));
+  res.json({ users: rows.map((u) => ({ ...publicUser(u), isGuest: !!u.is_guest, isAdmin: !!u.is_admin, banned: !!u.banned, lastSeen: u.last_seen, approved: approved.has(u.id) })) });
 }));
 
 api.patch('/admin/users/:id', wrap((req, res) => {
@@ -904,6 +1082,8 @@ api.patch('/admin/users/:id', wrap((req, res) => {
   const b = req.body ?? {};
   if (u.id === me.id && (b.isAdmin === false || b.banned === true)) throw bad('You cannot remove your own admin access or suspend yourself.');
   if (typeof b.isCreator === 'boolean') run('UPDATE users SET is_creator = ? WHERE id = ?', b.isCreator ? 1 : 0, u.id);
+  // Whether their levels go live without waiting for an admin. Levels that are published already stay.
+  if (typeof b.approved === 'boolean') setApproved(u.id, b.approved);
   if (typeof b.isAdmin === 'boolean') run('UPDATE users SET is_admin = ? WHERE id = ?', b.isAdmin ? 1 : 0, u.id);
   if (typeof b.banned === 'boolean') {
     run('UPDATE users SET banned = ? WHERE id = ?', b.banned ? 1 : 0, u.id);
@@ -938,9 +1118,26 @@ api.delete('/admin/users/:id', wrap((req, res) => {
 
 api.get('/admin/levels', wrap((req, res) => {
   admin(req);
-  const status = ['draft', 'published', 'removed'].includes(String(req.query.status)) ? String(req.query.status) : 'published';
-  const rows = all<LevelRow>(`${LEVEL_SELECT} WHERE l.status = ? ORDER BY l.updated_at DESC LIMIT 200`, status);
+  const status = ['draft', 'pending', 'refused', 'published', 'removed'].includes(String(req.query.status)) ? String(req.query.status) : 'published';
+  // The waiting list is answered in the order the levels were sent, so that nobody waits behind a later one.
+  const rows = status === 'pending'
+    ? all<LevelRow>(`${LEVEL_SELECT} WHERE ${WAITING} ORDER BY l.asked_at, l.id LIMIT 200`)
+    : all<LevelRow>(`${LEVEL_SELECT} WHERE l.status = ? ORDER BY l.updated_at DESC LIMIT 200`, status);
   res.json({ levels: rows.map(levelCard) });
+}));
+
+/** Say yes to a waiting level: it is published, and its creator publishes freely from now on. */
+api.post('/admin/levels/:id/approve', wrap((req, res) => {
+  admin(req);
+  approve(Number(req.params.id) || 0);
+  res.json({ ok: true });
+}));
+
+/** Say no to a waiting level. The creator sees the reason beside the level and can send it again. */
+api.post('/admin/levels/:id/refuse', wrap((req, res) => {
+  admin(req);
+  refuse(Number(req.params.id) || 0, optStr(req.body?.reason, 'Reason', 300) ?? '');
+  res.json({ ok: true });
 }));
 
 api.patch('/admin/levels/:id', wrap((req, res) => {
@@ -1002,10 +1199,10 @@ api.get('/admin/reports', wrap((req, res) => {
   });
 }));
 
-/** For the count beside the Admin link, which every page asks for. */
+/** For the count beside the Admin link, which every page asks for: open reports, and levels waiting for approval. */
 api.get('/admin/reports/count', wrap((req, res) => {
   admin(req);
-  res.json({ open: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'")!.n });
+  res.json({ open: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'")!.n, waiting: waitingCount() });
 }));
 
 api.patch('/admin/reports/:id', wrap((req, res) => {
