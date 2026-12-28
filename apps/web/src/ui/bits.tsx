@@ -63,7 +63,7 @@ export function LevelCardView({ level, children }: { level: LevelCard; children?
         <h3 title={level.name}>{level.name}</h3>
         <div className="small dim">
           {level.creatorUsername ? <>by <Link to={`/c/${level.creatorUsername}`}>{level.creator}</Link> · </> : null}
-          {level.plays} plays · {level.likes} likes
+          {level.plays} {level.plays === 1 ? 'play' : 'plays'} · {level.likes} {level.likes === 1 ? 'like' : 'likes'}
         </div>
         {children && <div className="row" style={{ marginTop: 'auto', paddingTop: 6, gap: 8 }}>{children}</div>}
       </div>

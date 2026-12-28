@@ -80,10 +80,13 @@ export interface LevelCard {
   thumbUrl: string;
   createdAt: number;
   updatedAt: number;
+  /** Whether the person signed in has liked it, saved it, and played it in the app at least once. */
+  liked: boolean;
+  saved: boolean;
+  played: boolean;
 }
 
 export interface LevelFull extends LevelCard {
-  liked: boolean;
   mine: boolean;
   data: LevelData;
 }

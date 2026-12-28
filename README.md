@@ -178,6 +178,36 @@ on a computer player takes it out again. They are named CPU 1 to CPU 3 and can o
 
 The rules are in `apps/server/src/rooms.ts` (`setBot`, `join`, `start`).
 
+### The community gallery
+
+Published levels are listed in the app's Gallery tab and on the website's Levels page. Three numbers
+decide where a level stands, and each is kept so that one person cannot push it up alone.
+
+- **Plays are players, not matches.** A level counts each profile once, the first time that profile starts
+  a match on it. Its own creator, computer players and people who joined a room without a profile add
+  nothing, so playing a level again and again changes nothing.
+- **A like needs a play first.** Only a profile that has played a level can like it, and nobody can like
+  their own. The heart in the app and the Like button on the website say so when it is too early.
+- **Saved levels** are a list of the player's own, up to 300, under Saved in the app and "My saved levels"
+  on the website. Anyone with a profile can save a level, before playing it too, but a save only counts
+  for the level once that player has played it.
+
+A play is worth 1, a like 3 and a save 4. The lists come in four orders:
+
+- **Popular**, the one both lists open with, adds up the last 14 days: the players who played the level in
+  that time, for the first time or again, and the likes and saves it was given. Levels an admin featured
+  come first, and a draw goes to the level that did better over its whole life, then to the newer one.
+- **Top** adds up a level's whole life.
+- **Newest** is the order the levels were made in, last first.
+- **Saved** shows only the player's saved levels, last saved first.
+
+A like or a save can always be taken back, also after the level was unpublished. Deleting an account takes
+its plays, likes and saves off the levels they were on. Counts from before these rules stay as they were.
+
+What a play, a like and a save are worth, and the 14 days, are first guesses that no real players have
+tested yet. They are `WORTH` and `RECENT_MS` in `apps/server/src/gallery.ts`, which also holds the rules;
+the lists themselves are the `/levels` routes in `apps/server/src/api.ts`.
+
 ### Blocking, reporting and deleting an account
 
 The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
@@ -279,6 +309,7 @@ validation, the generators and that the server playing a seat gives the same mat
 directly, then party night (the list of games, the points, whole nights played in a room), the voice format,
 who in a room may hear whom, computer players in a room, blocking, reporting,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
+what counts as a play, a like and a save of a community level and the orders of the gallery,
 agreeing to the terms, invite links, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
 To look at a game without running anything:

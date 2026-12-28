@@ -88,8 +88,25 @@ CREATE INDEX IF NOT EXISTS levels_game ON levels(game, status);
 CREATE TABLE IF NOT EXISTS level_likes (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   level_id INTEGER NOT NULL REFERENCES levels(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, level_id)
 );
+CREATE INDEX IF NOT EXISTS level_likes_level ON level_likes(level_id);
+CREATE TABLE IF NOT EXISTS level_plays (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  level_id INTEGER NOT NULL REFERENCES levels(id) ON DELETE CASCADE,
+  first_at INTEGER NOT NULL,
+  last_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, level_id)
+);
+CREATE INDEX IF NOT EXISTS level_plays_level ON level_plays(level_id, last_at);
+CREATE TABLE IF NOT EXISTS level_saves (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  level_id INTEGER NOT NULL REFERENCES levels(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, level_id)
+);
+CREATE INDEX IF NOT EXISTS level_saves_level ON level_saves(level_id);
 CREATE TABLE IF NOT EXISTS bookmarks (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   game TEXT NOT NULL,
@@ -163,6 +180,10 @@ if (!reportCols.some((c) => c.name === 'user_id')) {
       ALTER TABLE reports_new RENAME TO reports;
     `));
 }
+
+// When a level was liked, so that the gallery can tell what is popular now. Likes from before this was recorded keep 0.
+const likeCols = db.prepare('PRAGMA table_info(level_likes)').all() as { name: string }[];
+if (!likeCols.some((c) => c.name === 'created_at')) db.exec('ALTER TABLE level_likes ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
 
 /** Run several changes as one: either all of them happen or none do. */
 export function tx<T>(fn: () => T): T {
