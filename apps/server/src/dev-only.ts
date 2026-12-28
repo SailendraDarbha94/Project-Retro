@@ -19,7 +19,6 @@ function isLocal(origin: string): boolean {
 const reasons: string[] = [];
 if (process.env.NODE_ENV?.trim().toLowerCase() === 'production') reasons.push('NODE_ENV is production');
 if (!isLocal(env.webOrigin)) reasons.push(`WEB_ORIGIN is not a local address (${env.webOrigin})`);
-if (env.paypal.env === 'live') reasons.push('PAYPAL_ENV is live');
 
 if (reasons.length) {
   console.error(`Refusing to run: this looks like a real deployment.\n${reasons.map((r) => `  - ${r}`).join('\n')}`);

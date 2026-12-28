@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 import { MAX_LINKS, SOCIAL_SITES, isBanner, isLevelOrder, readHandle, socialSite, type ProfileLink } from '@retro/engine';
 import { now, one, run } from './db.ts';
-import { paypalEnabled } from './paypal.ts';
+import { supportLinks } from './support.ts';
 import { HttpError } from './util.ts';
 
 export interface UserRow {
@@ -23,8 +23,8 @@ export interface UserRow {
   banned: number;
   last_seen: number;
   created_at: number;
-  /** Where tips for this creator are paid. Private. */
-  paypal_email: string;
+  /** Where this creator can be given money: the sites picked and the name on each, as JSON. See support.ts. */
+  support: string;
   /** When this profile agreed to the terms, or 0. */
   terms_at: number;
   /** The pattern of the band across the creator's page, the order of their levels there, and the level kept first, or 0. */
@@ -131,8 +131,6 @@ export function publicUser(u: UserRow) {
     banner: isBanner(u.banner) ? u.banner : 'plain',
     levelOrder: isLevelOrder(u.level_order) ? u.level_order : 'popular',
     isCreator: !!u.is_creator,
-    /** True when supporters can tip this creator. */
-    tipsEnabled: paypalEnabled() && !!u.paypal_email && !u.is_guest,
     avatarUrl: `/api/users/${u.id}/avatar.png`,
     joinedAt: u.created_at,
   };
@@ -152,7 +150,7 @@ export function privateUser(u: UserRow) {
     isAdmin: !!u.is_admin,
     agreedToTerms: agreedToTerms(u),
     avatar,
-    paypalEmail: u.paypal_email,
+    support: supportLinks(u.support),
     /** For resetting a forgotten password. Empty when none was given. */
     email: u.email,
     emailConfirmed: u.email_confirmed_at > 0,

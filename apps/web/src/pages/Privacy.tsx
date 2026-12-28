@@ -15,7 +15,7 @@ export function Privacy() {
 
       <h2>In short</h2>
       <ul>
-        <li>An account is a username and a password. We do not ask for your real name or a phone number. An email address is optional: you can add one so that a forgotten password can be reset, and a creator who wants tips gives the address of their PayPal account.</li>
+        <li>An account is a username and a password. We do not ask for your real name or a phone number. An email address is optional: you can add one so that a forgotten password can be reset.</li>
         <li>Voice chat is passed on live to the people in your room. It is never recorded or stored.</li>
         <li>There are no ads, and no analytics or tracking tools, in the app or on this website.</li>
         <li>You can delete your account yourself at any time, and it is gone at once.</li>
@@ -35,11 +35,11 @@ export function Privacy() {
       <ul>
         <li>Your friends and friend requests, game invites sent by you or to you, and the players you have blocked.</li>
         <li>For each match you finish on a built-in or community level: the game and level, your score, how many played, whether you won, and when. This fills the leaderboards and your best scores.</li>
-        <li>The games you starred and the community levels you liked.</li>
+        <li>The games you starred, and the community levels you played, liked or saved, with when you did. Other players see only the totals for a level, never who is behind them. A level counts each player once, so that its numbers cannot be pushed up by playing it again and again.</li>
       </ul>
       <h3>Making things</h3>
       <ul>
-        <li>The levels and sprites you make on this website, as drafts or published, with their names and how often each level was played and liked.</li>
+        <li>The levels and sprites you make on this website, as drafts or published, with their names and how many players have played and liked each level.</li>
         <li>Each time an AI generator makes something for you: when, whether it was a level or a sprite, and what the answer cost us. For about a day the entry also names your account, so that the daily limit on AI generations can be counted. What you typed and what was made are not part of it.</li>
       </ul>
       <h3>Reports</h3>
@@ -47,11 +47,10 @@ export function Privacy() {
         <li>A report holds who or what was reported, the reason given, when, the account that sent it and, for a report about a player, the name that player was showing at the time.</li>
         <li>Only moderators see reports, including who sent them. The person reported is not told who it was.</li>
       </ul>
-      <h3>Tips</h3>
+      <h3>Support links</h3>
       <ul>
-        <li>If you are a creator and turn on tips: the PayPal email address you enter. It is never shown publicly. It is passed to PayPal with each tip so that the money reaches you.</li>
-        <li>For each tip that is started: the amount and currency, PayPal&apos;s reference for the payment, whether it went through, when, the creator it is for, the note if one was written, and the supporter&apos;s account if they were signed in. The creator sees the amount, the note and the supporter&apos;s display name, or &quot;A supporter&quot; if they were not signed in.</li>
-        <li>We never receive card or bank details. Those stay with PayPal.</li>
+        <li>If you are a creator and add support links: which sites you picked and the name you typed for each. They are public. Your page on this website shows a Support button for each, which opens your own page on that site.</li>
+        <li>We store nothing about what anyone gives you there, because we never see it. Card and bank details never reach us.</li>
       </ul>
       <h3>Keeping you signed in and the server safe</h3>
       <ul>
@@ -79,8 +78,8 @@ export function Privacy() {
 
       <h2>Who else receives data</h2>
       <ul>
-        <li><b>Other players and visitors.</b> Other players can see your username, display name, picture and colour: in rooms, in search, and on leaderboards next to your scores. Your page on this website is public. It also shows your text about yourself, your links, when you joined, your published levels and the sprites you shared. Your friends can see whether you are online and which room you are in. Someone whose friend request is still waiting cannot: until it is accepted, the request shows each of you only the other&apos;s username, display name, picture and colour.</li>
-        <li><b>PayPal</b>, for tips only. When someone tips a creator, we send PayPal the creator&apos;s PayPal email address, display name and username, and the amount. The supporter then pays on PayPal&apos;s own pages, under PayPal&apos;s own privacy policy. We do not send PayPal the supporter&apos;s Project Retro name or their note.</li>
+        <li><b>Other players and visitors.</b> Other players can see your username, display name, picture and colour: in rooms, in search, and on leaderboards next to your scores. Your page on this website is public. It also shows your text about yourself, your links and support links, when you joined, your published levels and the sprites you shared. Your friends can see whether you are online and which room you are in. Someone whose friend request is still waiting cannot: until it is accepted, the request shows each of you only the other&apos;s username, display name, picture and colour.</li>
+        <li><b>The sites behind Support buttons.</b> A Support button on a creator&apos;s page leads to another company&apos;s site: Buy Me a Coffee, Ko-fi, PayPal, Patreon or GitHub. We send that site nothing about you, not even which page you came from. What you do there is under that site&apos;s own privacy policy.</li>
         <li><b>An AI service</b>, for the generators only. When a creator asks for a level or a sprite from a description, the description they typed is sent to Claude, an AI service run by Anthropic, together with the rules of the game or the size of the sprite. Nothing about the account is sent, and Anthropic handles the description under its own terms. Where the AI service is not set up, a built-in generator answers instead and nothing leaves our server.</li>
         <li><b>Our moderators&apos; chat.</b> When a report comes in, one line about it may be posted to a private Slack or Discord chat that our moderators use: the level&apos;s name or the player&apos;s username, the reason given, and a link to the reports page. It never says who sent the report. The same chat is told when a new creator&apos;s first level starts waiting for approval: the level&apos;s name, its game and its creator&apos;s username.</li>
         <li><b>Our hosting company.</b> The server and its database run on computers we rent. The company that runs them stores the data for us and can see the internet addresses that connect.</li>
@@ -96,7 +95,6 @@ export function Privacy() {
         <li><b>Sign-in keys:</b> until you sign out, or the account is suspended or deleted. Changing your password ends the sign-ins on every other device, and choosing a new one with an emailed link ends them all.</li>
         <li><b>Game invites:</b> they stop showing after 30 minutes, or sooner if the room closes. The record itself goes when it is dismissed, when a newer invite from the same friend replaces it, or when either account is deleted.</li>
         <li><b>Reports:</b> kept after they are closed, as a record for the moderators. A report is erased when the account or the level it is about is deleted.</li>
-        <li><b>Tips:</b> kept so that creators can see what they received, and erased when the creator&apos;s account is deleted.</li>
         <li><b>A level that a moderator removed:</b> hidden, not erased. It is erased together with its creator&apos;s account.</li>
         <li><b>The entries about AI generations:</b> your account is taken off each one after about a day, or at once when you delete your account. What is left, the time, level or sprite, and the cost, is kept as our record of what the AI service cost and says nothing about who asked.</li>
         <li><b>Rooms and voice:</b> nothing is kept. A room lives only in the server&apos;s memory and is gone shortly after the last player leaves.</li>
@@ -111,13 +109,11 @@ export function Privacy() {
       </p>
       <p>
         It takes effect at once. Gone are your profile and everything attached to it: your name and picture, your page, your friends, scores,
-        invites, blocks, stars and likes, every level and sprite you made, including published ones, the list of tips you received, and any reports
-        about you.
+        invites, blocks, stars and likes, every level and sprite you made, including published ones, and any reports about you.
       </p>
       <p>
-        Three things stay. Reports you sent are kept without your name on them. Tips you gave stay on the creator&apos;s list as an amount from
-        &quot;A supporter&quot;, with your note removed. Entries about AI generations from the last day stay without your account on them. Money
-        already paid through PayPal is not affected, and PayPal keeps its own records.
+        Two things stay. Reports you sent are kept without your name on them. Entries about AI generations from the last day stay without your
+        account on them. Money given to you through a support link was never with us, so deleting your account here changes nothing on that site.
       </p>
       <p>
         If you cannot sign in, for example because you lost your password and the account has no confirmed email address to{' '}

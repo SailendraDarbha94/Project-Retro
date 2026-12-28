@@ -54,7 +54,7 @@ test('the health check answers without a sign-in and tells nothing private', asy
 // ---------------------------------------------------------------- the website beside the API
 
 test('any page of the website can be opened directly or refreshed, and is never kept by the browser', async () => {
-  for (const path of ['/', '/admin?tab=reports', '/delete-account', '/privacy', '/terms', '/contact', '/c/pixel_pat', '/studio/level/12', '/tip/return?token=abc', '/no/such/page']) {
+  for (const path of ['/', '/admin?tab=reports', '/delete-account', '/privacy', '/terms', '/contact', '/c/pixel_pat', '/studio/level/12', '/studio/profile?saved=1', '/no/such/page']) {
     const r = await fetchFrom(hosted, path);
     assert.equal(r.status, 200, path);
     assert.equal(r.text, PAGE, path);
@@ -246,7 +246,7 @@ test('compose.yaml hands the server every setting it reads, and its .env.example
   const settings = [...read('apps/server/src/env.ts').matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]);
   const forTheBuild = [...read('Dockerfile').matchAll(/^ARG ([A-Z][A-Z0-9_]*)/gm)].map((m) => m[1]);
   const names = [...new Set([...settings, ...forTheBuild])].filter((n) => n !== 'PORT' && n !== 'NODE_ENV');
-  for (const sure of ['WEB_ORIGIN', 'REPORT_WEBHOOK_URL', 'PAYPAL_CLIENT_SECRET', 'VITE_SUPPORT_EMAIL']) assert.ok(names.includes(sure), sure);
+  for (const sure of ['WEB_ORIGIN', 'REPORT_WEBHOOK_URL', 'ANTHROPIC_API_KEY', 'VITE_SUPPORT_EMAIL']) assert.ok(names.includes(sure), sure);
   for (const name of names) {
     assert.match(compose, new RegExp(`^ +${name}: \\$\\{${name}[:}]`, 'm'), `compose.yaml does not pass ${name} on`);
     assert.match(example, new RegExp(`^${name}=`, 'm'), `.env.example does not name ${name}`);

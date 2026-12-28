@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GAMES } from '@retro/engine';
-import { api, errText, timeAgo, type LevelCard, type Tip } from '../api.ts';
+import { api, errText, type LevelCard } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
 import { GameIcon, PixelText } from '../ui/pixel.tsx';
 import { FIRST_LEVEL_NOTE, SENT_FOR_APPROVAL, usePublishing } from '../ui/review.tsx';
-
-interface Tips { tips: Tip[]; totalCents: number; currency: string; enabled: boolean; paypalEmail: string }
 
 export function Studio() {
   const { user } = useAuth();
@@ -17,7 +15,6 @@ export function Studio() {
   const [renaming, setRenaming] = useState<LevelCard | null>(null);
   const [picking, setPicking] = useState(false);
   const levels = useLoad(() => api<{ levels: LevelCard[] }>('/levels/mine'));
-  const tips = useLoad(() => api<Tips>('/tips/received'));
 
   /** Does one thing to a level and says `done`, or what `fn` answers when that is a sentence of its own. */
   const act = async (fn: () => Promise<unknown>, done: string) => {
@@ -64,7 +61,6 @@ export function Studio() {
         <div className="card stat"><div className="n">{published.length}</div><div className="l">Published</div></div>
         <div className="card stat"><div className="n">{published.reduce((n, l) => n + l.plays, 0)}</div><div className="l">Plays</div></div>
         <div className="card stat"><div className="n">{published.reduce((n, l) => n + l.likes, 0)}</div><div className="l">Likes</div></div>
-        <div className="card stat"><div className="n">{tips.data ? `${(tips.data.totalCents / 100).toFixed(2)}` : '-'}</div><div className="l">Tips ({tips.data?.currency ?? ''})</div></div>
       </div>
 
       <h2 style={{ marginBottom: 14 }}>Your levels</h2>
@@ -95,20 +91,11 @@ export function Studio() {
         ))}
       </div>
 
-      <h2 style={{ margin: '40px 0 14px' }}>Tips</h2>
+      <h2 style={{ margin: '40px 0 14px' }}>Support</h2>
       <div className="card">
-        {!tips.data ? <p className="dim">Loading...</p>
-          : !tips.data.enabled ? <p className="dim" style={{ margin: 0 }}>Tips are not switched on for this server yet. Once PayPal is connected, supporters can tip you from your public page.</p>
-          : !tips.data.paypalEmail ? <p style={{ margin: 0 }}>Add your PayPal email in <Link to="/studio/profile">your profile</Link> to accept tips. They are paid straight to your PayPal account.</p>
-          : tips.data.tips.length === 0 ? <p className="dim" style={{ margin: 0 }}>No tips yet. Your public page has a tip button now.</p>
-          : (
-            <div className="table-scroll">
-              <table className="tbl">
-                <thead><tr><th>From</th><th>Amount</th><th>Note</th><th>When</th></tr></thead>
-                <tbody>{tips.data.tips.map((t) => <tr key={t.id}><td>{t.from}</td><td>{t.amountText} {t.currency}</td><td>{t.note}</td><td className="dim">{timeAgo(t.capturedAt ?? t.createdAt)}</td></tr>)}</tbody>
-              </table>
-            </div>
-          )}
+        {user && user.support.length > 0
+          ? <p style={{ margin: 0 }}>Your public page has a Support button for {user.support.map((s) => s.name).join(', ')}. Each opens your own page on that site. Change them in <Link to="/studio/profile">your profile</Link>.</p>
+          : <p style={{ margin: 0 }}>People who like your levels can give you something. Add your name on a site such as Buy Me a Coffee, Ko-fi or PayPal in <Link to="/studio/profile">your profile</Link>, and your public page gets a Support button that opens your page there. Nothing is paid through Project Retro.</p>}
       </div>
 
       {picking && (

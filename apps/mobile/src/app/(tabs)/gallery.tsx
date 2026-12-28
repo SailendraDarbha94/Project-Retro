@@ -3,20 +3,29 @@ import { useState } from 'react';
 import { api, type Game, type LevelCard } from '@/lib/api';
 import { useLoad } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
-import { Chips, Loading, Note, Screen, Segmented } from '@/ui/kit';
+import { Chips, Loading, Note, Screen, Segmented, T } from '@/ui/kit';
 import { GameRow, LevelRow, ProfileButton } from '@/ui/parts';
 
 type Tab = 'games' | 'levels';
+type Order = 'popular' | 'top' | 'new' | 'saved';
+
+/** What each order of the community levels means, said under the buttons that choose it. */
+const ORDER_NOTE: Record<Order, string> = {
+  popular: 'Most played, liked and saved in the last two weeks.',
+  top: 'Most played, liked and saved of all time.',
+  new: 'The latest levels first.',
+  saved: 'The levels you starred, last one first.',
+};
 
 export default function Gallery() {
   const { user } = useSession();
   const key = user ? user.id : null;
   const [tab, setTab] = useState<Tab>('games');
   const [filter, setFilter] = useState('all');
-  const [sort, setSort] = useState<'top' | 'new'>('top');
+  const [sort, setSort] = useState<Order>('popular');
   const games = useLoad(() => api<{ games: Game[] }>('/games'), key);
   const levels = useLoad(
-    () => api<{ levels: LevelCard[] }>(`/levels?limit=40${filter === 'all' ? '' : `&game=${filter}`}${sort === 'new' ? '&sort=new' : ''}`),
+    () => api<{ levels: LevelCard[] }>(`/levels?limit=40${filter === 'all' ? '' : `&game=${filter}`}${sort === 'saved' ? '&saved=1' : sort === 'popular' ? '' : `&sort=${sort}`}`),
     key && tab === 'levels' ? `${key}:${filter}:${sort}` : null,
   );
 
@@ -44,11 +53,16 @@ export default function Gallery() {
       ) : (
         <>
           <Chips value={filter} onChange={setFilter} options={[['all', 'All games'], ...(games.data?.games ?? []).map((g): [string, string] => [g.id, g.name])]} />
-          <Segmented value={sort} onChange={setSort} options={[['top', 'Popular'], ['new', 'Newest']]} />
+          <Segmented value={sort} onChange={setSort} options={[['popular', 'Popular'], ['top', 'Top'], ['new', 'Newest'], ['saved', 'Saved']]} />
+          <T small dim>{ORDER_NOTE[sort]}</T>
           {!levels.data ? (
             levels.error ? <Note tone="error">{levels.error}</Note> : <Loading />
           ) : levels.data.levels.length === 0 ? (
-            <Note>No community levels here yet. Anyone can build one in the creator studio on the website.</Note>
+            sort === 'saved' ? (
+              <Note>No saved levels here yet. Tap the star on a level to keep it in this list.</Note>
+            ) : (
+              <Note>No community levels here yet. Anyone can build one in the creator studio on the website.</Note>
+            )
           ) : (
             levels.data.levels.map((l) => <LevelRow key={l.id} level={l} showGame={filter === 'all'} onHide={levels.reload} />)
           )}

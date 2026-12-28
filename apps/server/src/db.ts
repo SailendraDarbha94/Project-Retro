@@ -105,8 +105,25 @@ CREATE INDEX IF NOT EXISTS levels_game ON levels(game, status);
 CREATE TABLE IF NOT EXISTS level_likes (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   level_id INTEGER NOT NULL REFERENCES levels(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, level_id)
 );
+CREATE INDEX IF NOT EXISTS level_likes_level ON level_likes(level_id);
+CREATE TABLE IF NOT EXISTS level_plays (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  level_id INTEGER NOT NULL REFERENCES levels(id) ON DELETE CASCADE,
+  first_at INTEGER NOT NULL,
+  last_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, level_id)
+);
+CREATE INDEX IF NOT EXISTS level_plays_level ON level_plays(level_id, last_at);
+CREATE TABLE IF NOT EXISTS level_saves (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  level_id INTEGER NOT NULL REFERENCES levels(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, level_id)
+);
+CREATE INDEX IF NOT EXISTS level_saves_level ON level_saves(level_id);
 CREATE TABLE IF NOT EXISTS bookmarks (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   game TEXT NOT NULL,
@@ -140,18 +157,6 @@ CREATE TABLE IF NOT EXISTS assets (
   data TEXT NOT NULL,
   is_public INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS payments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  order_id TEXT NOT NULL UNIQUE,
-  payer_id TEXT,
-  creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  amount_cents INTEGER NOT NULL,
-  currency TEXT NOT NULL,
-  status TEXT NOT NULL,
-  note TEXT NOT NULL DEFAULT '',
-  created_at INTEGER NOT NULL,
-  captured_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS reports ${REPORTS};
 CREATE TABLE IF NOT EXISTS blocks (
@@ -187,7 +192,13 @@ if (!levelCols.some((c) => c.name === 'asked_at')) {
 
 // Columns added after the first schema.
 const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
-if (!userCols.some((c) => c.name === 'paypal_email')) db.exec("ALTER TABLE users ADD COLUMN paypal_email TEXT NOT NULL DEFAULT ''");
+// Where a creator can be given money: the sites they picked and their name on each. See support.ts.
+if (!userCols.some((c) => c.name === 'support')) db.exec("ALTER TABLE users ADD COLUMN support TEXT NOT NULL DEFAULT '[]'");
+// Tips once went through a PayPal checkout started by this server, which kept each creator's PayPal email
+// address and a list of the tips. Tips are plain links to the creator's own page now, so neither is needed
+// and both are erased from a database that still has them.
+if (userCols.some((c) => c.name === 'paypal_email')) db.exec('ALTER TABLE users DROP COLUMN paypal_email');
+db.exec('DROP TABLE IF EXISTS payments');
 // When the profile agreed to the terms. Profiles from before this was recorded keep 0: see agreedToTerms in auth.ts.
 if (!userCols.some((c) => c.name === 'terms_at')) db.exec('ALTER TABLE users ADD COLUMN terms_at INTEGER NOT NULL DEFAULT 0');
 // How a creator set up their public page: the band's pattern, the order of their levels, and the level kept first (0 for none).
@@ -211,6 +222,10 @@ if (!reportCols.some((c) => c.name === 'user_id')) {
       ALTER TABLE reports_new RENAME TO reports;
     `));
 }
+
+// When a level was liked, so that the gallery can tell what is popular now. Likes from before this was recorded keep 0.
+const likeCols = db.prepare('PRAGMA table_info(level_likes)').all() as { name: string }[];
+if (!likeCols.some((c) => c.name === 'created_at')) db.exec('ALTER TABLE level_likes ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0');
 
 /** Run several changes as one: either all of them happen or none do. */
 export function tx<T>(fn: () => T): T {

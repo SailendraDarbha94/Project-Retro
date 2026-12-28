@@ -1,16 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, errText, timeAgo, type LevelCard, type NewsItem, type Tip, type User } from '../api.ts';
+import { api, errText, timeAgo, type LevelCard, type NewsItem, type User } from '../api.ts';
 import { useLoad, useToast } from '../ui/bits.tsx';
 import { REPORTS_CHANGED } from '../ui/Layout.tsx';
 import { Decide } from '../ui/review.tsx';
 import { PixelText } from '../ui/pixel.tsx';
 
-type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports' | 'payments';
+type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports';
 /** Suspending a player or removing a level closes the reports about them, so the count in the top bar is asked again. */
 const recount = () => window.dispatchEvent(new Event(REPORTS_CHANGED));
 
-interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; tipsCents: number; ai: { enabled: boolean; generations: number; spentMicros: number; budgetMicros: number; dailyLimit: number }; live: { rooms: number; players: number; playing: number } }
+interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; ai: { enabled: boolean; generations: number; spentMicros: number; budgetMicros: number; dailyLimit: number }; live: { rooms: number; players: number; playing: number } }
 interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
 interface Report {
   id: number; reason: string; reporter: string; createdAt: number;
@@ -30,7 +30,6 @@ function Overview() {
     ['Accounts', d.users - d.guests], ['Guests', d.guests], ['Creators', d.creators], ['Online now', d.online],
     ['Rooms open', d.live.rooms], ['Players in rooms', d.live.players], ['Matches running', d.live.playing], ['Matches today', d.matchesToday],
     ['Matches all time', d.matches], ['Published levels', d.levelsPublished], ['Draft levels', d.levelsDraft], ['Open reports', d.openReports],
-    ['Tips paid to creators', (d.tipsCents / 100).toFixed(2)],
     ['AI generations this month', d.ai.generations],
     // What Claude has cost this calendar month. No new AI generation starts once it reaches the budget.
     [`AI cost this month, of $${dollars(d.ai.budgetMicros)}${d.ai.enabled ? '' : ' (AI is off)'}`, `$${dollars(d.ai.spentMicros)}`],
@@ -261,34 +260,11 @@ function Reports({ say }: { say(m: string): void }) {
   );
 }
 
-function Payments() {
-  const list = useLoad(() => api<{ payments: Tip[] }>('/admin/payments'));
-  if (list.data?.payments.length === 0) return <p className="dim">No tips yet. Tips are paid from supporters straight to creators through PayPal; this list is the record of them.</p>;
-  return (
-    <div className="table-scroll">
-      <table className="tbl">
-        <thead><tr><th>When</th><th>From</th><th>To</th><th>Amount</th><th>Status</th><th>Note</th></tr></thead>
-        <tbody>
-          {list.data?.payments.map((p) => (
-            <tr key={p.id}>
-              <td className="dim">{timeAgo(p.createdAt)}</td><td>{p.from}</td>
-              <td><Link to={`/c/${p.creatorUsername}`}>{p.creator}</Link></td>
-              <td>{p.amountText} {p.currency}</td>
-              <td><span className={`tag ${p.status === 'COMPLETED' ? 'green' : ''}`}>{p.status.toLowerCase()}</span></td>
-              <td>{p.note}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 export function Admin() {
   // The tab lives in the address, so the report alert and the count in the top bar can open Reports directly.
   const [params, setParams] = useSearchParams();
   const [toast, say] = useToast();
-  const tabs: [Tab, string][] = [['overview', 'Overview'], ['users', 'Users'], ['levels', 'Levels'], ['news', 'News'], ['reports', 'Reports'], ['payments', 'Tips']];
+  const tabs: [Tab, string][] = [['overview', 'Overview'], ['users', 'Users'], ['levels', 'Levels'], ['news', 'News'], ['reports', 'Reports']];
   const tab = tabs.find(([t]) => t === params.get('tab'))?.[0] ?? 'overview';
   const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
   return (
@@ -300,7 +276,6 @@ export function Admin() {
       {tab === 'levels' && <LevelsTab say={say} />}
       {tab === 'news' && <News say={say} />}
       {tab === 'reports' && <Reports say={say} />}
-      {tab === 'payments' && <Payments />}
       {toast}
     </div>
   );

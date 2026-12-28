@@ -56,7 +56,6 @@ export interface User {
   banner: BannerId;
   levelOrder: LevelOrderId;
   isCreator: boolean;
-  tipsEnabled: boolean;
   avatarUrl: string;
   joinedAt: number;
 }
@@ -71,7 +70,15 @@ export interface Me extends User {
   /** The level kept first on their page, or 0. */
   pinnedLevel: number;
   avatar: PixelSprite | null;
-  paypalEmail: string;
+  support: SupportLink[];
+}
+
+/** A place where a creator can be given money: the site, the creator's name there and the address the server built from the two. */
+export interface SupportLink {
+  site: string;
+  name: string;
+  handle: string;
+  url: string;
 }
 
 export interface LevelCard {
@@ -95,10 +102,13 @@ export interface LevelCard {
   thumbUrl: string;
   createdAt: number;
   updatedAt: number;
+  /** Whether the person signed in has liked it, saved it, and played it in the app at least once. */
+  liked: boolean;
+  saved: boolean;
+  played: boolean;
 }
 
 export interface LevelFull extends LevelCard {
-  liked: boolean;
   mine: boolean;
   data: LevelData;
 }
@@ -122,20 +132,6 @@ export interface NewsItem {
   pinned: number;
   createdAt?: number;
   created_at?: number;
-}
-
-export interface Tip {
-  id: number;
-  amountCents: number;
-  amountText: string;
-  currency: string;
-  status: string;
-  note: string;
-  creator: string;
-  creatorUsername: string;
-  from: string;
-  createdAt: number;
-  capturedAt: number | null;
 }
 
 export function timeAgo(ms: number): string {

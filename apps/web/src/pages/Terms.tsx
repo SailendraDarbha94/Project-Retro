@@ -3,7 +3,7 @@ import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.
 
 /**
  * Open to everyone: app stores ask an app with player-made content for terms that rule out abuse.
- * Where this page says how something works (blocking, reports, what moderators can do, tips), it
+ * Where this page says how something works (blocking, reports, what moderators can do, support links), it
  * describes what the server and the apps do today, so a change there needs a change here too.
  */
 export function Terms() {
@@ -66,7 +66,7 @@ export function Terms() {
 
       <h2>Blocking and reporting</h2>
       <ul>
-        <li><b>Block.</b> In the app, tap the three dots next to a player in a room, in your friends list, on the leaderboard or on a community level, then Block. On this website, use Block on their page. The two of you stop hearing each other, any friendship and invites between you end, and they can no longer find you, invite you, tip you or join a room you host. Their levels and scores are hidden from you. They are not told. Your profile in the app lists the players you blocked, and you can unblock them there.</li>
+        <li><b>Block.</b> In the app, tap the three dots next to a player in a room, in your friends list, on the leaderboard or on a community level, then Block. On this website, use Block on their page. The two of you stop hearing each other, any friendship and invites between you end, and they can no longer find you, invite you or join a room you host. Their levels and scores are hidden from you. They are not told. Your profile in the app lists the players you blocked, and you can unblock them there.</li>
         <li><b>Report.</b> In the same places, choose Report, pick a reason and say what happened. You can report a player or a level. Voice chat is not recorded, so describe what you heard. Reports go to our moderators, and the person you report is not told who sent it.</li>
       </ul>
 
@@ -75,7 +75,7 @@ export function Terms() {
       <ul>
         <li>refuse a new creator&apos;s first level, or make a creator&apos;s next level wait for approval again;</li>
         <li>remove a level, which hides it from everyone;</li>
-        <li>reset a player&apos;s name, picture, text about themselves and links;</li>
+        <li>reset a player&apos;s name, picture, text about themselves, links and support links;</li>
         <li>suspend an account: it is signed out everywhere, taken out of any room, can no longer sign in, and its levels, sprites and page are hidden;</li>
         <li>close a report without acting on it, when nothing is wrong.</li>
       </ul>
@@ -83,13 +83,13 @@ export function Terms() {
         A removed level can be put back and a suspension can be lifted. If you think a decision was wrong, write to <SupportEmail />.
       </p>
 
-      <h2>Tips</h2>
+      <h2>Supporting a creator</h2>
       <ul>
-        <li>A tip is a gift from a supporter to a creator. It buys nothing in the games.</li>
-        <li>A creator turns tips on by adding a PayPal email address to their profile. A supporter presses Send a tip on the creator&apos;s page on this website, picks an amount from 1 to 200 in the currency shown, and approves it on PayPal.</li>
-        <li>The money goes straight from the supporter to the creator&apos;s PayPal account. Project Retro never holds it and takes no share of it. PayPal may charge its own fees.</li>
-        <li>Because we never hold the money, we cannot refund a tip. A refund or a dispute is between the supporter, the creator and PayPal.</li>
-        <li>Creators are responsible for any tax on the tips they receive.</li>
+        <li>A creator can add support links to their profile: the name they have on Buy Me a Coffee, Ko-fi, PayPal, Patreon or GitHub Sponsors. Their page on this website then shows a Support button for each one. The app does not show them.</li>
+        <li>A Support button opens the creator&apos;s own page on that site. What you give there is a gift from you to the creator. It buys nothing in the games.</li>
+        <li>The money never passes through Project Retro, and we take no share of it. We do not run those sites and cannot see what is given there. Each has its own terms, fees and privacy policy.</li>
+        <li>Because we never hold the money, we cannot refund it. A refund or a dispute is between you, the creator and the site you used.</li>
+        <li>Creators may only link to a page that is their own, must keep to the rules of the site they use, and are responsible for any tax on what they receive.</li>
       </ul>
 
       <h2>The service</h2>

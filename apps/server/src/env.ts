@@ -51,10 +51,4 @@ export const env = {
     appStoreUrl: (process.env.APP_STORE_URL || '').trim(),
     playStoreUrl: (process.env.PLAY_STORE_URL || '').trim(),
   },
-  paypal: {
-    env: process.env.PAYPAL_ENV === 'live' ? 'live' : 'sandbox',
-    clientId: process.env.PAYPAL_CLIENT_ID || '',
-    secret: process.env.PAYPAL_CLIENT_SECRET || '',
-    currency: process.env.PAYPAL_CURRENCY || 'USD',
-  },
 };

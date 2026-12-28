@@ -7,11 +7,12 @@ import { readAppLinks } from './app-links.ts';
 import { admin, agreedToTerms, auth, maybeAuth, privateUser, profileLinks, publicUser, sessionToken, type UserRow } from './auth.ts';
 import { all, now, one, run, tx } from './db.ts';
 import { env } from './env.ts';
-import { amountText, captureOrder, createOrder, paypalEnabled } from './paypal.ts';
+import { MAX_SAVED, RECENT_MS, TOP, hasPlayed, popular } from './gallery.ts';
 import { agreedInRooms, blocksChanged, closedTo, removeFromRooms, roomByCode, roomOfUser, roomStats } from './rooms.ts';
 import { reportAlert } from './alerts.ts';
 import { WAITING, approve, publishOrAsk, publishesFreely, refuse, setApproved, waitingCount, waitingLevelOf } from './review.ts';
 import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
+import { checkSupport, supportLinks, supportSites } from './support.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
 import { clean, safeName } from './words.ts';
 import { mailReady } from './mail.ts';
@@ -199,11 +200,11 @@ api.patch('/me', wrap((req, res) => {
     if (id && !one("SELECT 1 FROM levels WHERE id = ? AND creator_id = ? AND status = 'published'", id, me.id)) throw bad('Only one of your own published levels can be pinned.');
     run('UPDATE users SET pinned_level = ? WHERE id = ?', id, me.id);
   }
-  if (b.paypalEmail !== undefined) {
-    const email = String(b.paypalEmail ?? '').trim();
-    if (email && (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw bad('That does not look like an email address');
-    if (email && me.is_guest) throw bad('Create an account before turning on tips');
-    run('UPDATE users SET paypal_email = ?, is_creator = CASE WHEN ? != \'\' THEN 1 ELSE is_creator END WHERE id = ?', email, email, me.id);
+  if (b.support !== undefined) {
+    const support = checkSupport(b.support);
+    // Asking for money is for accounts: they have agreed to the terms, which say what a support link is.
+    if (support.length && me.is_guest) throw bad('Create an account before adding support links');
+    run('UPDATE users SET support = ? WHERE id = ?', JSON.stringify(support), me.id);
   }
   if (b.avatar !== undefined) {
     const avatar = b.avatar === null ? '' : JSON.stringify(cleanSprite(b.avatar, 32));
@@ -611,6 +612,10 @@ interface LevelRow {
   updated_at: number;
   creator_name?: string;
   creator_username?: string;
+  /** What the person asking has done with the level. Only LEVEL_SELECT_FOR fills these in. */
+  liked?: number;
+  saved?: number;
+  played?: number;
 }
 
 function levelCard(r: LevelRow) {
@@ -625,6 +630,9 @@ function levelCard(r: LevelRow) {
     featured: !!r.featured,
     plays: r.plays,
     likes: r.likes,
+    liked: !!r.liked,
+    saved: !!r.saved,
+    played: !!r.played,
     creator: r.creator_name ?? '',
     creatorUsername: r.creator_username ?? '',
     creatorId: r.creator_id,
@@ -635,6 +643,17 @@ function levelCard(r: LevelRow) {
 }
 
 const LEVEL_SELECT = 'SELECT l.*, u.display_name AS creator_name, u.username AS creator_username FROM levels l JOIN users u ON u.id = l.creator_id';
+
+/**
+ * The same, with whether the person asking has liked, saved and played each level. It takes their id
+ * three times, ahead of every other value; with nobody signed in, pass VIEWER(undefined), which matches no one.
+ */
+const LEVEL_SELECT_FOR = `SELECT l.*, u.display_name AS creator_name, u.username AS creator_username,
+  EXISTS (SELECT 1 FROM level_likes x WHERE x.level_id = l.id AND x.user_id = ?) AS liked,
+  EXISTS (SELECT 1 FROM level_saves x WHERE x.level_id = l.id AND x.user_id = ?) AS saved,
+  EXISTS (SELECT 1 FROM level_plays x WHERE x.level_id = l.id AND x.user_id = ?) AS played
+  FROM levels l JOIN users u ON u.id = l.creator_id`;
+const VIEWER = (me: UserRow | null | undefined): string[] => Array(3).fill(me?.id ?? '');
 
 /** Parse and sanity-check a level sent by a client. Game rules are checked separately. */
 function readLevel(body: any): { game: GameDef; level: LevelData } {
@@ -664,10 +683,17 @@ function ownLevel(req: Request): { me: UserRow; row: LevelRow } {
   return { me, row };
 }
 
+/**
+ * The published levels. `sort` picks the order: Popular unless it says otherwise, which is what the last two
+ * weeks brought a level, with the levels an admin featured ahead of the rest; `top` for a level's whole life;
+ * `new` for the newest first. `saved` gives only the levels the person asking has saved, last saved first.
+ * What a play, a like and a save are worth is in gallery.ts.
+ */
 api.get('/levels', wrap((req, res) => {
   const me = maybeAuth(req);
   const where = ["l.status = 'published'", 'u.banned = 0'];
   const params: (string | number)[] = [];
+  const orderParams: (string | number)[] = [];
   if (me) {
     where.push('l.creator_id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ?)');
     params.push(me.id);
@@ -685,9 +711,24 @@ api.get('/levels', wrap((req, res) => {
     where.push('l.name LIKE ?');
     params.push(`%${String(req.query.q).replace(/[%_]/g, '').slice(0, 40)}%`);
   }
-  const order = req.query.sort === 'new' ? 'l.created_at DESC' : 'l.featured DESC, l.plays + l.likes * 3 DESC, l.created_at DESC';
+  let order: string;
+  if (req.query.saved) {
+    if (!me) throw new HttpError(401, 'Please sign in.');
+    where.push('l.id IN (SELECT level_id FROM level_saves WHERE user_id = ?)');
+    params.push(me.id);
+    order = '(SELECT created_at FROM level_saves WHERE user_id = ? AND level_id = l.id) DESC, l.id DESC';
+    orderParams.push(me.id);
+  } else if (req.query.sort === 'new') {
+    order = 'l.created_at DESC, l.id DESC';
+  } else if (req.query.sort === 'top') {
+    order = `${TOP} DESC, l.created_at DESC, l.id DESC`;
+  } else {
+    const recent = popular(now() - RECENT_MS);
+    order = `l.featured DESC, ${recent.sql} DESC, ${TOP} DESC, l.created_at DESC, l.id DESC`;
+    orderParams.push(...recent.params);
+  }
   const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 30));
-  const rows = all<LevelRow>(`${LEVEL_SELECT} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`, ...params);
+  const rows = all<LevelRow>(`${LEVEL_SELECT_FOR} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ${limit}`, ...VIEWER(me), ...params, ...orderParams);
   res.json({ levels: rows.map(levelCard) });
 }));
 
@@ -718,11 +759,10 @@ api.post('/levels/generate', wrap((req, res) => {
 
 api.get('/levels/:id', wrap((req, res) => {
   const me = maybeAuth(req);
-  const row = one<LevelRow>(`${LEVEL_SELECT} WHERE l.id = ?`, Number(req.params.id) || 0);
+  const row = one<LevelRow>(`${LEVEL_SELECT_FOR} WHERE l.id = ?`, ...VIEWER(me), Number(req.params.id) || 0);
   if (!row || row.status === 'removed') throw new HttpError(404, 'Level not found.');
   if (row.status !== 'published' && row.creator_id !== me?.id && !me?.is_admin) throw new HttpError(404, 'Level not found.');
-  const liked = me ? !!one('SELECT 1 FROM level_likes WHERE user_id = ? AND level_id = ?', me.id, row.id) : false;
-  res.json({ level: { ...levelCard(row), liked, mine: row.creator_id === me?.id, data: JSON.parse(row.data) } });
+  res.json({ level: { ...levelCard(row), mine: row.creator_id === me?.id, data: JSON.parse(row.data) } });
 }));
 
 api.post('/levels', wrap((req, res) => {
@@ -790,14 +830,52 @@ api.delete('/levels/:id', wrap((req, res) => {
   res.json({ ok: true });
 }));
 
+/**
+ * The level a like or a save is about, and which way the call leaves it: `on` in the body says so, and without
+ * it the call flips whatever is there. Only a published level can be liked or saved. A like or a save that is
+ * already there can be taken back whatever has become of the level since.
+ */
+function likeOrSave(req: Request, table: 'level_likes' | 'level_saves', me: UserRow): { level: { id: number; creator_id: string }; has: boolean; want: boolean } {
+  const level = one<{ id: number; creator_id: string; status: string }>('SELECT id, creator_id, status FROM levels WHERE id = ?', Number(req.params.id) || 0);
+  if (!level || level.status === 'removed') throw new HttpError(404, 'Level not found.');
+  const has = !!one(`SELECT 1 FROM ${table} WHERE user_id = ? AND level_id = ?`, me.id, level.id);
+  const want = typeof req.body?.on === 'boolean' ? req.body.on : !has;
+  if (want && level.status !== 'published') throw new HttpError(404, 'Level not found.');
+  return { level, has, want };
+}
+
+/**
+ * Like a level, or take the like back. A like has to come from someone who has played the level, and never
+ * from its creator: see gallery.ts. Taking one back is always allowed.
+ */
 api.post('/levels/:id/like', wrap((req, res) => {
   const me = auth(req);
-  const id = Number(req.params.id) || 0;
-  if (!one("SELECT 1 FROM levels WHERE id = ? AND status = 'published'", id)) throw new HttpError(404, 'Level not found.');
-  const had = run('DELETE FROM level_likes WHERE user_id = ? AND level_id = ?', me.id, id).changes > 0;
-  if (!had) run('INSERT INTO level_likes (user_id, level_id) VALUES (?, ?)', me.id, id);
-  run('UPDATE levels SET likes = (SELECT COUNT(*) FROM level_likes WHERE level_id = ?) WHERE id = ?', id, id);
-  res.json({ liked: !had });
+  rateLimit(`like:${me.id}`, 120, 10 * 60_000);
+  const { level, has, want } = likeOrSave(req, 'level_likes', me);
+  if (want && !has) {
+    if (level.creator_id === me.id) throw bad('You cannot like your own level.');
+    if (!hasPlayed(me.id, level.id)) throw new HttpError(403, 'Play this level once, then you can like it.');
+    run('INSERT INTO level_likes (user_id, level_id, created_at) VALUES (?, ?, ?)', me.id, level.id, now());
+  } else if (!want && has) {
+    run('DELETE FROM level_likes WHERE user_id = ? AND level_id = ?', me.id, level.id);
+  }
+  run('UPDATE levels SET likes = (SELECT COUNT(*) FROM level_likes WHERE level_id = ?) WHERE id = ?', level.id, level.id);
+  res.json({ liked: want, likes: one<{ likes: number }>('SELECT likes FROM levels WHERE id = ?', level.id)!.likes });
+}));
+
+/** Keep a level in the person's own list, or take it out again. Anyone with a profile can, before playing it too. */
+api.post('/levels/:id/save', wrap((req, res) => {
+  const me = auth(req);
+  rateLimit(`save:${me.id}`, 120, 10 * 60_000);
+  const { level, has, want } = likeOrSave(req, 'level_saves', me);
+  if (want && !has) {
+    const n = one<{ n: number }>('SELECT COUNT(*) AS n FROM level_saves WHERE user_id = ?', me.id)!.n;
+    if (n >= MAX_SAVED) throw bad(`You have ${MAX_SAVED} saved levels, which is the most there can be. Take one out to save another.`);
+    run('INSERT INTO level_saves (user_id, level_id, created_at) VALUES (?, ?, ?)', me.id, level.id, now());
+  } else if (!want && has) {
+    run('DELETE FROM level_saves WHERE user_id = ? AND level_id = ?', me.id, level.id);
+  }
+  res.json({ saved: want });
 }));
 
 api.post('/levels/:id/report', wrap((req, res) => {
@@ -885,6 +963,11 @@ api.get('/news', wrap((req, res) => {
 
 // ---------------------------------------------------------------- creator profiles
 
+/** The sites a creator can be supported on, for the profile form. */
+api.get('/support/sites', wrap((_req, res) => {
+  res.json({ sites: supportSites() });
+}));
+
 api.get('/users/:username', wrap((req, res) => {
   const me = maybeAuth(req);
   const u = one<UserRow>('SELECT * FROM users WHERE username = ?', req.params.username);
@@ -901,6 +984,8 @@ api.get('/users/:username', wrap((req, res) => {
   const assets = all<{ id: number; name: string }>('SELECT id, name FROM assets WHERE creator_id = ? AND is_public = 1 ORDER BY created_at DESC LIMIT 40', u.id);
   res.json({
     user: publicUser(u),
+    // Only here, for the website's creator page. Nothing else that is sent about another player carries them.
+    support: supportLinks(u.support),
     blocked: !!me && hasBlocked(me.id, u.id),
     // A pin only shows while the level is still theirs and published, because only those are listed here.
     levels: levels.map((l) => ({ ...levelCard(l), pinned: l.id === u.pinned_level })),
@@ -1064,83 +1149,6 @@ api.post('/ai/sprite', wrap(async (req, res) => {
   res.json({ name: safeName(r.value.name, 'Sprite'), sprite: r.value.sprite, source: r.source, note: r.note ?? null, ai: aiStatus(me) });
 }));
 
-// ---------------------------------------------------------------- tips (PayPal)
-
-interface PaymentRow { id: number; order_id: string; payer_id: string | null; creator_id: string; amount_cents: number; currency: string; status: string; note: string; created_at: number; captured_at: number | null; creator_name?: string; creator_username?: string; payer_name?: string | null }
-
-const TIP_MIN = 100;
-const TIP_MAX = 20_000;
-
-function paymentCard(p: PaymentRow) {
-  return {
-    id: p.id,
-    amountCents: p.amount_cents,
-    amountText: amountText(p.amount_cents, p.currency),
-    currency: p.currency,
-    status: p.status,
-    note: p.note,
-    creator: p.creator_name ?? '',
-    creatorUsername: p.creator_username ?? '',
-    from: p.payer_name ?? 'A supporter',
-    createdAt: p.created_at,
-    capturedAt: p.captured_at,
-  };
-}
-
-api.get('/tips/config', wrap((_req, res) => {
-  res.json({ enabled: paypalEnabled(), currency: env.paypal.currency, sandbox: env.paypal.env !== 'live', minCents: TIP_MIN, maxCents: TIP_MAX, presets: [200, 500, 1000] });
-}));
-
-/** Start a tip: creates the PayPal order and returns the page where the supporter approves it. */
-api.post('/tips', wrap(async (req, res) => {
-  const me = maybeAuth(req);
-  rateLimit(`tip:${ip(req)}`, 10, 10 * 60_000);
-  if (!paypalEnabled()) throw new HttpError(503, 'Tips are not set up on this server yet.');
-  const creator = one<UserRow>('SELECT * FROM users WHERE username = ?', str(req.body.creator, 'Creator', 20));
-  if (!creator || creator.banned) throw new HttpError(404, 'Creator not found.');
-  // A tip carries a note, so it is also closed to someone the creator has blocked.
-  if (!creator.paypal_email || (me && hasBlocked(creator.id, me.id))) throw bad('This creator has not turned on tips.');
-  if (me && me.id === creator.id) throw bad('You cannot tip yourself.');
-  const amount = int(req.body.amountCents, 'Amount', TIP_MIN, TIP_MAX);
-  const note = clean(optStr(req.body.note, 'Note', 140) ?? '', 'note');
-  const ref = newId(12);
-  const order = await createOrder({
-    ref,
-    amountMinor: amount,
-    currency: env.paypal.currency,
-    payeeEmail: creator.paypal_email,
-    description: `Tip for ${creator.display_name} on Project Retro`,
-    returnUrl: `${env.webOrigin}/tip/return`,
-    cancelUrl: `${env.webOrigin}/c/${encodeURIComponent(creator.username)}?tip=cancelled`,
-  });
-  run('INSERT INTO payments (order_id, payer_id, creator_id, amount_cents, currency, status, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    order.id, me?.id ?? null, creator.id, amount, env.paypal.currency, 'CREATED', note, now());
-  res.json({ orderId: order.id, approveUrl: order.approveUrl });
-}));
-
-/** Finish a tip after the supporter approved it on PayPal. Safe to call twice. */
-api.post('/tips/:orderId/capture', wrap(async (req, res) => {
-  rateLimit(`tipcap:${ip(req)}`, 30, 10 * 60_000);
-  const select = 'SELECT p.*, u.display_name AS creator_name, u.username AS creator_username FROM payments p JOIN users u ON u.id = p.creator_id WHERE p.order_id = ?';
-  const row = one<PaymentRow>(select, String(req.params.orderId));
-  if (!row) throw new HttpError(404, 'Tip not found.');
-  if (row.status !== 'COMPLETED') {
-    const r = await captureOrder(row.order_id);
-    run('UPDATE payments SET status = ?, captured_at = ? WHERE id = ?', r.status, r.status === 'COMPLETED' ? now() : null, row.id);
-  }
-  res.json({ tip: paymentCard(one<PaymentRow>(select, row.order_id)!) });
-}));
-
-const PAYMENT_SELECT = 'SELECT p.*, u.display_name AS creator_name, u.username AS creator_username, pu.display_name AS payer_name FROM payments p JOIN users u ON u.id = p.creator_id LEFT JOIN users pu ON pu.id = p.payer_id';
-
-/** Tips this creator has received. */
-api.get('/tips/received', wrap((req, res) => {
-  const me = auth(req);
-  const rows = all<PaymentRow>(`${PAYMENT_SELECT} WHERE p.creator_id = ? AND p.status = 'COMPLETED' ORDER BY p.captured_at DESC LIMIT 100`, me.id);
-  const total = one<{ n: number }>("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payments WHERE creator_id = ? AND status = 'COMPLETED'", me.id)!.n;
-  res.json({ tips: rows.map(paymentCard), totalCents: total, currency: env.paypal.currency, enabled: paypalEnabled(), paypalEmail: me.paypal_email });
-}));
-
 // ---------------------------------------------------------------- admin
 
 api.get('/admin/stats', wrap((req, res) => {
@@ -1156,7 +1164,6 @@ api.get('/admin/stats', wrap((req, res) => {
     matches: n('SELECT COUNT(*) AS n FROM scores'),
     matchesToday: n('SELECT COUNT(*) AS n FROM scores WHERE created_at > ?', now() - 86_400_000),
     openReports: n("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"),
-    tipsCents: n("SELECT COALESCE(SUM(amount_cents), 0) AS n FROM payments WHERE status = 'COMPLETED'"),
     // What the AI generators have cost this calendar month, in millionths of a dollar, against the month's budget.
     ai: { enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
     live: roomStats(),
@@ -1194,7 +1201,7 @@ api.patch('/admin/users/:id', wrap((req, res) => {
   }
   // For an offensive name or picture: wipes what the player wrote about themselves and leaves the account alone.
   if (b.resetProfile === true) {
-    run("UPDATE users SET display_name = ?, bio = '', avatar = '', links = '[]' WHERE id = ?", `Player ${Math.floor(1000 + Math.random() * 9000)}`, u.id);
+    run("UPDATE users SET display_name = ?, bio = '', avatar = '', links = '[]', support = '[]' WHERE id = ?", `Player ${Math.floor(1000 + Math.random() * 9000)}`, u.id);
   }
   res.json({ ok: true });
 }));
@@ -1308,10 +1315,4 @@ api.patch('/admin/reports/:id', wrap((req, res) => {
   admin(req);
   run("UPDATE reports SET status = 'closed' WHERE id = ?", Number(req.params.id) || 0);
   res.json({ ok: true });
-}));
-
-api.get('/admin/payments', wrap((req, res) => {
-  admin(req);
-  const rows = all<PaymentRow>(`${PAYMENT_SELECT} ORDER BY p.created_at DESC LIMIT 200`);
-  res.json({ payments: rows.map(paymentCard) });
 }));
