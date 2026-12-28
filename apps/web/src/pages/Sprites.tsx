@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, errText, type Asset, type PixelSprite } from '../api.ts';
+import { AiLeft, useAiStatus, type AiStatus } from '../ui/ai.tsx';
 import { useLoad, useToast } from '../ui/bits.tsx';
 import { PixelEditor, blankSprite } from '../ui/PixelEditor.tsx';
 import { PixelText, Sprite } from '../ui/pixel.tsx';
@@ -14,6 +15,7 @@ export function Sprites() {
   const [aiSize, setAiSize] = useState(16);
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
+  const [ai, setAi] = useAiStatus();
   const mine = useLoad(() => api<{ assets: Asset[] }>('/assets?scope=mine'));
   const shared = useLoad(() => api<{ assets: Asset[] }>('/assets'));
 
@@ -59,7 +61,8 @@ export function Sprites() {
     setBusy('ai');
     setNote('');
     try {
-      const r = await api<{ name: string; sprite: PixelSprite; source: string; note: string | null }>('/ai/sprite', { body: { prompt, w: aiSize, h: aiSize } });
+      const r = await api<{ name: string; sprite: PixelSprite; source: string; note: string | null; ai: AiStatus }>('/ai/sprite', { body: { prompt, w: aiSize, h: aiSize } });
+      setAi(r.ai);
       setSprite(r.sprite);
       setName(r.name);
       setEditing(null);
@@ -102,6 +105,7 @@ export function Sprites() {
           <label className="field" style={{ width: 90 }}>Size<select value={aiSize} onChange={(e) => setAiSize(Number(e.target.value))}>{[8, 16, 24, 32].map((s) => <option key={s} value={s}>{s}x{s}</option>)}</select></label>
           <button className="btn teal" onClick={generate} disabled={busy === 'ai' || prompt.trim().length < 3}>{busy === 'ai' ? 'Drawing...' : 'Generate'}</button>
         </div>
+        <div style={{ marginTop: 8 }}><AiLeft status={ai} /></div>
         {note && <div className="notice warn" style={{ marginTop: 12 }}>{note}</div>}
       </div>
 

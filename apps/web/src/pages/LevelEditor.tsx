@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GAMES, getGame, validateLevel, type GameDef, type LevelData, type TileInfo } from '@retro/engine';
 import { api, errText, type Asset, type LevelFull, type PixelSprite } from '../api.ts';
+import { AiLeft, useAiStatus, type AiStatus } from '../ui/ai.tsx';
 import { Modal, useToast } from '../ui/bits.tsx';
 import { PixelEditor } from '../ui/PixelEditor.tsx';
 import { Sprite, drawSprite } from '../ui/pixel.tsx';
@@ -361,6 +362,7 @@ export function LevelEditor() {
   const [difficulty, setDifficulty] = useState(2);
   const [prompt, setPrompt] = useState('');
   const [aiNote, setAiNote] = useState('');
+  const [ai, setAi] = useAiStatus();
   const roll = () => {
     if (!level || !game) return;
     const lv = game.generate(randomSeed(), difficulty);
@@ -371,8 +373,9 @@ export function LevelEditor() {
     setBusy('ai');
     setAiNote('');
     try {
-      const r = await api<{ level: LevelData; source: string; note: string | null }>('/ai/level', { body: { game: game.id, prompt, difficulty } });
+      const r = await api<{ level: LevelData; source: string; note: string | null; ai: AiStatus }>('/ai/level', { body: { game: game.id, prompt, difficulty } });
       change({ ...r.level, ...(level.skin ? { skin: level.skin } : {}) });
+      setAi(r.ai);
       setAiNote(r.note ?? 'The AI drew this level from your description. Check it, then make it yours.');
     } catch (e) {
       setAiNote(errText(e));
@@ -563,6 +566,7 @@ export function LevelEditor() {
               <b>Describe a level</b>
               <textarea rows={4} value={prompt} maxLength={600} placeholder="A river splits the map, two bridges, steel bunkers around the tower" onChange={(e) => setPrompt(e.target.value)} />
               <button className="btn" onClick={askAi} disabled={busy === 'ai' || prompt.trim().length < 3}>{busy === 'ai' ? 'Drawing your level...' : 'Generate with AI'}</button>
+              <AiLeft status={ai} />
               {aiNote && <div className="notice warn">{aiNote}</div>}
             </div>
             <div className="card flat stack">

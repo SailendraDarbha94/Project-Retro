@@ -8,6 +8,9 @@
  * a fix. When no credentials are configured, or the model cannot produce a valid
  * result, the built-in procedural generators answer instead and the response
  * says so.
+ *
+ * Every answer comes with what it cost, worked out from the tokens the API
+ * reports, so that the limits in ai-limits.ts can keep the month's bill bounded.
  */
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -18,13 +21,68 @@ import { z } from 'zod';
 import { validateLevel, type GameDef, type LevelData } from '@retro/engine';
 import { cleanSprite, type PixelSprite } from './util.ts';
 
-const MODEL = 'claude-opus-5-5';
 const MAX_FIX_ROUNDS = 2;
 
-let client: Anthropic | null | undefined;
+/**
+ * What a token costs, in millionths of a dollar: the same number as the price list's dollars for a
+ * million tokens (https://platform.claude.com/docs/en/about-claude/pricing, read on 28 December 2026).
+ * A request the model declines can be passed on to an earlier Sonnet (`fallbacks: 'default'` below),
+ * which then bills at its own price, so those are listed too.
+ */
+interface Price { input: number; output: number; cacheWrite5m: number; cacheWrite1h: number; cacheRead: number }
+const PRICES = {
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 },
+  'claude-sonnet-5-5': { input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1 },
+  'claude-sonnet-5': { input: 2, output: 10, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.2 },
+} satisfies Record<string, Price>;
+
+/** The model the generators ask. It has to be on the price list, or its answers could not be costed. */
+export const MODEL: keyof typeof PRICES = 'claude-sonnet-5-6';
+const priceOf = (model: string): Price | undefined => (PRICES as Record<string, Price>)[model];
+
+/** The token counts of one attempt, as the API reports them. */
+interface Tokens {
+  input_tokens: number;
+  output_tokens: number;
+  cache_creation_input_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+  cache_creation?: { ephemeral_5m_input_tokens: number; ephemeral_1h_input_tokens: number } | null;
+  model?: string | null;
+}
+
+/**
+ * What one answer cost, in millionths of a dollar, rounded up. When the API lists each attempt behind
+ * the answer (`usage.iterations`), those are what is billed, each at the price of the model that ran it:
+ * the totals beside them cover the last attempt only. A declined attempt reports its tokens whether or
+ * not it is billed, and nothing says which, so it is counted: the figure can be a little over the bill
+ * and is never under it.
+ */
+export function costMicros(usage: Tokens & { iterations?: Tokens[] | null }, model: string): number {
+  const attempts = usage.iterations?.length ? usage.iterations : [usage];
+  let micros = 0;
+  for (const u of attempts) {
+    // A model that is not on the list is charged as the one that was asked for.
+    const p = priceOf(u.model ?? model) ?? priceOf(model) ?? PRICES[MODEL];
+    const written = u.cache_creation
+      ? u.cache_creation.ephemeral_5m_input_tokens * p.cacheWrite5m + u.cache_creation.ephemeral_1h_input_tokens * p.cacheWrite1h
+      : (u.cache_creation_input_tokens ?? 0) * p.cacheWrite5m;
+    micros += u.input_tokens * p.input + u.output_tokens * p.output + written + (u.cache_read_input_tokens ?? 0) * p.cacheRead;
+  }
+  return Math.ceil(micros);
+}
+
+/** The one call the generators make, so that a test can answer it without the network. */
+export interface AiClient {
+  beta: { messages: { create(body: Anthropic.Beta.MessageCreateParamsNonStreaming): PromiseLike<Anthropic.Beta.BetaMessage> } };
+}
+
+/** undefined until the real client is first needed; null when there is none. */
+let client: AiClient | null | undefined;
+/** True while a test has put its own client, or none, in place of the real one. */
+let standIn = false;
 let authFailedAt = 0;
 
-function getClient(): Anthropic | null {
+function getClient(): AiClient | null {
   if (client === undefined) {
     try {
       // Credentials come from the environment (ANTHROPIC_API_KEY, or an `ant auth login` profile).
@@ -36,9 +94,20 @@ function getClient(): Anthropic | null {
   return client;
 }
 
+/**
+ * For tests: answer the generators with this instead of calling Claude, or with `null` leave them with
+ * no AI at all, whatever credentials the machine has. `undefined` puts the real client back.
+ */
+export function useAiClient(instead: AiClient | null | undefined): void {
+  client = instead;
+  standIn = instead !== undefined;
+  authFailedAt = 0;
+}
+
 /** Whether AI generation looks usable. A failed sign-in turns it off for five minutes. */
 export function aiConfigured(): boolean {
   if (Date.now() - authFailedAt < 300_000) return false;
+  if (standIn) return client !== null;
   return !!(
     process.env.ANTHROPIC_API_KEY ||
     process.env.ANTHROPIC_AUTH_TOKEN ||
@@ -53,6 +122,48 @@ export interface AiResult<T> {
   source: 'ai' | 'builtin';
   /** Why the built-in generator was used, when it was. */
   note?: string;
+  /** What Claude's answers cost in millionths of a dollar, also when the built-in generator answered in the end. */
+  micros: number;
+  /** How many answers came back from Claude. None means it was never reached, so nothing was charged. */
+  answers: number;
+}
+
+interface Reply<T> {
+  /** The answer in the asked-for shape, or null when there is none to use. */
+  out: T | null;
+  stop: Anthropic.Beta.BetaMessage['stop_reason'];
+  content: Anthropic.Beta.BetaMessage['content'];
+  micros: number;
+}
+
+/**
+ * One request for an answer in a fixed shape. The answer is only read when the model finished it: one
+ * that was declined, cut short or never fitted the shape is not, but its cost is still reported. That
+ * is why this reads the answer itself and does not use the SDK's `parse()`, which throws on a broken
+ * answer and loses the token counts with it.
+ */
+async function ask<T>(c: AiClient, shape: z.ZodType<T>, system: string, messages: Anthropic.Beta.BetaMessageParam[]): Promise<Reply<T>> {
+  const format = betaZodOutputFormat(shape);
+  const res = await c.beta.messages.create({
+    model: MODEL,
+    max_tokens: 16000,
+    // A request the model declines on policy grounds is tried once more on the model Anthropic names for that.
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system,
+    messages,
+    output_config: { effort: 'medium', format },
+  });
+  let out: T | null = null;
+  if (res.stop_reason === 'end_turn') {
+    const text = res.content.filter((b) => b.type === 'text').at(-1)?.text;
+    try {
+      if (text) out = format.parse(text);
+    } catch {
+      out = null;
+    }
+  }
+  return { out, stop: res.stop_reason, content: res.content, micros: costMicros(res.usage, res.model) };
 }
 
 function hash(text: string): number {
@@ -161,7 +272,9 @@ function builtinLevel(g: GameDef, prompt: string, difficulty: number): LevelData
 }
 
 export async function aiLevel(g: GameDef, prompt: string, difficulty: number): Promise<AiResult<LevelData>> {
-  const fallback = (note: string): AiResult<LevelData> => ({ value: builtinLevel(g, prompt, difficulty), source: 'builtin', note });
+  let micros = 0;
+  let answers = 0;
+  const fallback = (note: string): AiResult<LevelData> => ({ value: builtinLevel(g, prompt, difficulty), source: 'builtin', note, micros, answers });
   const c = aiConfigured() ? getClient() : null;
   if (!c) return fallback('AI generation is not set up on this server, so the built-in generator made this level.');
 
@@ -170,20 +283,15 @@ export async function aiLevel(g: GameDef, prompt: string, difficulty: number): P
   ];
   try {
     for (let round = 0; round <= MAX_FIX_ROUNDS; round++) {
-      const res = await c.beta.messages.parse({
-        model: MODEL,
-        max_tokens: 16000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        system: levelBrief(g),
-        messages,
-        output_config: { effort: 'medium', format: betaZodOutputFormat(LevelOut) },
-      });
-      if (res.stop_reason === 'refusal') return fallback('The AI declined this description, so the built-in generator made this level.');
-      if (res.stop_reason === 'max_tokens' || !res.parsed_output) return fallback('The AI answer was cut short, so the built-in generator made this level.');
-      const level = toLevel(g, res.parsed_output, 'AI Level');
+      const res = await ask(c, LevelOut, levelBrief(g), messages);
+      micros += res.micros;
+      answers++;
+      if (res.stop === 'refusal') return fallback('The AI declined this description, so the built-in generator made this level.');
+      if (res.stop === 'max_tokens') return fallback('The AI answer was cut short, so the built-in generator made this level.');
+      if (!res.out) return fallback('The AI answer did not come out as a level, so the built-in generator made this one.');
+      const level = toLevel(g, res.out, 'AI Level');
       const problems = validateLevel(g, level);
-      if (!problems.length) return { value: level, source: 'ai' };
+      if (!problems.length) return { value: level, source: 'ai', micros, answers };
       messages.push({ role: 'assistant', content: res.content });
       messages.push({
         role: 'user',
@@ -291,27 +399,39 @@ function toSprite(out: z.infer<typeof SpriteOut>, w: number, h: number): PixelSp
   return cleanSprite({ palette, rows });
 }
 
+/** A name for a sprite when the AI gave none: the first words of the description. */
+const spriteTitle = (prompt: string): string => prompt.trim().split(/\s+/).slice(0, 4).join(' ').slice(0, 40) || 'Sprite';
+
 export async function aiSprite(prompt: string, w: number, h: number): Promise<AiResult<{ name: string; sprite: PixelSprite }>> {
-  const title = prompt.trim().split(/\s+/).slice(0, 4).join(' ').slice(0, 40) || 'Sprite';
-  const fallback = (note: string): AiResult<{ name: string; sprite: PixelSprite }> => ({ value: { name: title, sprite: builtinSprite(prompt, w, h) }, source: 'builtin', note });
+  const title = spriteTitle(prompt);
+  let micros = 0;
+  let answers = 0;
+  const fallback = (note: string): AiResult<{ name: string; sprite: PixelSprite }> => ({ value: { name: title, sprite: builtinSprite(prompt, w, h) }, source: 'builtin', note, micros, answers });
   const c = aiConfigured() ? getClient() : null;
   if (!c) return fallback('AI generation is not set up on this server, so this is a random built-in shape.');
   try {
-    const res = await c.beta.messages.parse({
-      model: MODEL,
-      max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system: SPRITE_BRIEF,
-      messages: [{ role: 'user', content: `Draw a ${w}x${h} sprite (${w} characters per row, ${h} rows): ${prompt}` }],
-      output_config: { effort: 'medium', format: betaZodOutputFormat(SpriteOut) },
-    });
-    if (res.stop_reason === 'refusal') return fallback('The AI declined this description, so this is a random built-in shape.');
-    if (res.stop_reason === 'max_tokens' || !res.parsed_output) return fallback('The AI answer was cut short, so this is a random built-in shape.');
-    const sprite = toSprite(res.parsed_output, w, h);
+    const res = await ask(c, SpriteOut, SPRITE_BRIEF, [{ role: 'user', content: `Draw a ${w}x${h} sprite (${w} characters per row, ${h} rows): ${prompt}` }]);
+    micros += res.micros;
+    answers++;
+    if (res.stop === 'refusal') return fallback('The AI declined this description, so this is a random built-in shape.');
+    if (res.stop === 'max_tokens') return fallback('The AI answer was cut short, so this is a random built-in shape.');
+    if (!res.out) return fallback('The AI answer did not come out as a sprite, so this is a random built-in shape.');
+    const sprite = toSprite(res.out, w, h);
     if (!sprite.rows.some((r) => /[^.]/.test(r))) return fallback('The AI returned an empty sprite, so this is a random built-in shape.');
-    return { value: { name: res.parsed_output.name.trim().slice(0, 40) || title, sprite }, source: 'ai' };
+    return { value: { name: res.out.name.trim().slice(0, 40) || title, sprite }, source: 'ai', micros, answers };
   } catch (e) {
     return fallback(`${reason(e)} This is a random built-in shape.`);
   }
+}
+
+/**
+ * The built-in generators on their own, for when Claude is not to be asked: a limit in ai-limits.ts has
+ * been reached. `why` is a whole sentence for the creator. They cost nothing.
+ */
+export function freeLevel(g: GameDef, prompt: string, difficulty: number, why: string): AiResult<LevelData> {
+  return { value: builtinLevel(g, prompt, difficulty), source: 'builtin', note: `${why} The built-in generator made this level.`, micros: 0, answers: 0 };
+}
+
+export function freeSprite(prompt: string, w: number, h: number, why: string): AiResult<{ name: string; sprite: PixelSprite }> {
+  return { value: { name: spriteTitle(prompt), sprite: builtinSprite(prompt, w, h) }, source: 'builtin', note: `${why} This is a random built-in shape.`, micros: 0, answers: 0 };
 }

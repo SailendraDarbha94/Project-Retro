@@ -39,6 +39,7 @@ export function Privacy() {
       <h3>Making things</h3>
       <ul>
         <li>The levels and sprites you make on this website, as drafts or published, with their names and how often each level was played and liked.</li>
+        <li>Each time an AI generator makes something for you: when, whether it was a level or a sprite, and what the answer cost us. For about a day the entry also names your account, so that the daily limit on AI generations can be counted. What you typed and what was made are not part of it.</li>
       </ul>
       <h3>Reports</h3>
       <ul>
@@ -92,6 +93,7 @@ export function Privacy() {
         <li><b>Reports:</b> kept after they are closed, as a record for the moderators. A report is erased when the account or the level it is about is deleted.</li>
         <li><b>Tips:</b> kept so that creators can see what they received, and erased when the creator&apos;s account is deleted.</li>
         <li><b>A level that a moderator removed:</b> hidden, not erased. It is erased together with its creator&apos;s account.</li>
+        <li><b>The entries about AI generations:</b> your account is taken off each one after about a day, or at once when you delete your account. What is left, the time, level or sprite, and the cost, is kept as our record of what the AI service cost and says nothing about who asked.</li>
         <li><b>Rooms and voice:</b> nothing is kept. A room lives only in the server&apos;s memory and is gone shortly after the last player leaves.</li>
         <li><b>Backups:</b> a backup copy of the database made before you deleted something still contains it, until that backup is replaced by a newer one.</li>
       </ul>
@@ -108,8 +110,9 @@ export function Privacy() {
         about you.
       </p>
       <p>
-        Two things stay. Reports you sent are kept without your name on them. Tips you gave stay on the creator&apos;s list as an amount from
-        &quot;A supporter&quot;, with your note removed. Money already paid through PayPal is not affected, and PayPal keeps its own records.
+        Three things stay. Reports you sent are kept without your name on them. Tips you gave stay on the creator&apos;s list as an amount from
+        &quot;A supporter&quot;, with your note removed. Entries about AI generations from the last day stay without your account on them. Money
+        already paid through PayPal is not affected, and PayPal keeps its own records.
       </p>
       <p>
         If you cannot sign in, for example because you lost your password or the account is suspended, or you want a guest profile deleted

@@ -10,6 +10,7 @@ import { duplexPair } from 'node:stream';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import type { C2S, RoomState, S2C } from '@retro/engine';
 
+const { useAiClient } = await import('./ai.ts');
 const { api } = await import('./api.ts');
 const { roomPlayer } = await import('./auth.ts');
 const { env } = await import('./env.ts');
@@ -19,6 +20,9 @@ const { HttpError, hashPassword } = await import('./util.ts');
 
 // A developer's own .env may name a real chat to alert about reports. Tests must never post there.
 env.reportWebhook = '';
+// Nor may they call Claude, which the developer's machine may be signed in to and which costs money. A test of
+// the AI generators gives them a stand-in of its own with useAiClient (ai.test.ts).
+useAiClient(null);
 
 // ---------------------------------------------------------------- accounts
 
