@@ -214,7 +214,7 @@ function validateSkin(game: GameDef, skin: unknown): string[] {
   const names = Object.keys(sk.sprites);
   if (names.length > 32) errs.push('Custom art replaces more than 32 sprites');
   for (const name of names) {
-    const base = game.sprites[name];
+    const base = game.sprites[name] ?? game.retired?.[name];
     const rows = sk.sprites[name];
     if (!base) {
       errs.push(`Custom art replaces unknown sprite "${name}"`);
