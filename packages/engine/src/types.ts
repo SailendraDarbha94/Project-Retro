@@ -187,6 +187,11 @@ export interface GameDef<S extends BaseState = any> {
   palette: Record<string, string>;
   /** Sprite name → rows of palette characters. */
   sprites: Record<string, string[]>;
+  /**
+   * Sprites the game no longer draws, by name, at the size they had. A level's own art may still
+   * replace them, so a level saved before they went stays playable.
+   */
+  retired?: Record<string, string[]>;
   /** Named palette swaps: swap name → (character → colour). */
   swaps?: Record<string, Record<string, string>>;
   /** Sprite used as the game's icon. */
