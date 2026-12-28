@@ -59,8 +59,11 @@ export function LevelCardView({ level, children }: { level: LevelCard; children?
           <span className="tag">{level.gameName}</span>
           {level.featured && <span className="tag gold">Featured</span>}
           {level.status === 'draft' && <span className="tag coral">Draft</span>}
+          {level.status === 'pending' && <span className="tag gold">Waiting for approval</span>}
+          {level.status === 'refused' && <span className="tag coral">Not approved</span>}
         </div>
         <h3 title={level.name}>{level.name}</h3>
+        {level.status === 'refused' && <div className="small" style={{ overflowWrap: 'anywhere' }}>{level.reviewNote || 'No reason was given.'}</div>}
         <div className="small dim">
           {level.creatorUsername ? <>by <Link to={`/c/${level.creatorUsername}`}>{level.creator}</Link> · </> : null}
           {level.plays} {level.plays === 1 ? 'play' : 'plays'} · {level.likes} {level.likes === 1 ? 'like' : 'likes'}

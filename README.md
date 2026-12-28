@@ -37,6 +37,18 @@ A game is one file in `packages/engine/src/games/` exporting a `GameDef`, regist
 `packages/engine/src/index.ts`. Levels are plain text grids, which is what the editor, the
 generators and the AI all read and write.
 
+A game also says what its two action buttons do: `buttons` in its `GameDef` gives each one a word (FIRE,
+JUMP) and a drawing. The drawing is one of the game's own sprites, nine pixels square (`btnA`, `btnB`;
+the shared shapes are in `packages/engine/src/buttons.ts`). The play screen stamps it on the button in one
+dark colour under the letter, and the lobby shows both with their words. Being a sprite, the game can draw
+it in its own picture too (Nova Swarm, Neon Trails and Bounce Heist use theirs as counters), and a creator
+can redraw it for a level under Custom art in the editor. A button a game leaves out is dimmed and does
+nothing; `npm test` fails if a game reacts to a button it has not described.
+
+Sounds are heard by everyone, but a phone only vibrates for its own player's moments. A game marks whose
+moment a sound is by raising it with `sfxFor(state, slot, name)` (or `sfxForAll`, or `feelFor` for a
+moment with no sound of its own) from `packages/engine/src/core.ts` instead of adding to `sfx` itself.
+
 Every game also has a computer player: `bot` in its `GameDef` looks at the game and answers with the
 buttons it would press. It plays the seats a host fills in a room, the other seats of a versus game in
 solo practice, and the demo on the website's landing page.
@@ -93,7 +105,7 @@ npm run web
 ```
 
 The server is on http://localhost:4000 and the creator site on http://localhost:5173. `npm run seed`
-adds demo accounts (listed in `apps/server/src/seed.ts`), sample levels, scores and news; it is safe
+adds demo accounts (listed in `apps/server/src/seed.ts`), sample levels, one level that waits for approval, scores and news; it is safe
 to run again. This is the setup for development, where the website runs separately so that it reloads as
 you edit. On a real server one process serves everything: see [Hosting](#hosting). Once `npm run build`
 has been run, port 4000 shows that built copy of the website as well; the one on 5173 is the one you are
@@ -129,6 +141,11 @@ A saved account can change its password under Profile in the app, or on the crea
 phones and browsers need the new one. A phone that is in a room at that moment plays on with the connection
 it has and is turned away the next time it connects.
 
+A forgotten password is reset with a link sent by email, for an account that has an email address. Giving one
+is optional: when saving an account, or later under Profile, Recovery email. "Forgot your password?" on the
+app's sign-in screen opens the website's page for it. [An email address and a forgotten password](#an-email-address-and-a-forgotten-password)
+has the rules.
+
 In a room, Invite friends has a Share button. It sends the room's code and, when the app was built for a
 hosted website, a link that opens the app in that room. [Invite links](#invite-links) has the rest.
 
@@ -144,18 +161,89 @@ library (`faceIDPermission` set to `false`), which is only needed when a stored 
 Face ID. Neither changes anything in Expo Go. `npx expo config --type introspect` in `apps/mobile` shows
 what a build would declare.
 
+### An email address and a forgotten password
+
+An account can have one email address. It is used to get its owner back in when the password is forgotten and
+for nothing else, and no other player and no page shows it. The rules are in `apps/server/src/recovery.ts`.
+
+- **Giving one is optional.** Both sign-up forms have a field for it (Create account on the website, Save my
+  account in the app). Later it is added, changed or removed under Profile: on the website the card "Email for
+  a forgotten password", in the app Recovery email. That asks for the password again, because whoever sets the
+  address can take the account over with a reset link. A guest profile has no password and so no address.
+- **An address has to be confirmed.** The server sends it one email with a link to `/confirm-email` on the
+  website, good for 24 hours. Until the link is followed, nothing else is ever sent to the address, so a
+  mistyped or made-up one never gets a reset link. The profile shows that it is waiting and can send the email
+  again, three times an hour at most.
+- **Resetting.** `/forgot-password` on the website takes a username or an email address. The answer is the
+  same whether or not an email went out, so the form cannot be used to find out who has an account. An account
+  with a confirmed address gets a link to `/reset-password`. It works once, for one hour. Choosing a new
+  password there signs the account out everywhere. One address on several accounts gets one email with a link
+  for each of them.
+- **Notices.** The address is told when the password was changed, by a reset link or in the profile, and the
+  old address is told when it was replaced or removed, in case its owner did not do it.
+- **What is stored.** The address in lower case and when it was confirmed. Of each link only a scrambled copy
+  (`mail_links`), so the database or a backup cannot be used to make a working link. The secret part of a
+  link follows a `#` in its address, which a browser does not send to any server.
+- **Limits.** One visitor may ask for reset links five times in a quarter of an hour and sign up with five new
+  addresses an hour. One account is sent three reset links an hour. No address gets more than six emails an hour.
+- **Without email set up** the fields, the Recovery email screen's form and the "Forgot your password?" links
+  are not shown, and the forgot-password page says that this copy cannot send email. An address that is
+  already there can still be removed.
+- **An account without a confirmed address** cannot be recovered when its password is forgotten. Nobody, an
+  admin included, can see or set a password. An admin can delete the account for someone who writes in.
+
+Sending needs a company that delivers email: see [Email](#email) under Hosting. In development nothing is
+needed: `npm run server` prints each email where it runs, link included, and sends nothing.
+
 ### Settings and voice
 
 Settings live on the phone (`apps/mobile/src/lib/settings.ts`): look, volumes, voice chat, vibration,
-button size, left-handed controls and screen rotation. The ones the play screen needs are the `Prefs` in
+the size of the d-pad, the size of A and B, left-handed controls, the colours of the A and B buttons and
+screen rotation. The ones the play screen needs are the `Prefs` in
 `packages/engine/src/prefs.ts`; the app hands them over when a room opens and again whenever they change.
 
 - **Two looks.** Pixel is the default. Smooth uses the phone's own lettering and rounded shapes, and
   redraws the sprites at four times the detail with their corners rounded. Same art, same rules.
+- **Control sizes.** The d-pad and the A and B buttons each come in three sizes, set apart. How big they
+  and the picture are drawn on a given screen is worked out in `packages/engine/src/controls.ts`: on a small
+  phone held sideways a bigger d-pad takes a little from the picture, and a control that does not fit is
+  drawn as big as fits. The d-pad answers to a thumb anywhere in its part of the screen, not only on the
+  disc: its half of the controls upright, its bar beside the picture sideways.
+- **Button colours.** A and B each take one of eight colours (`BUTTON_COLORS` in `prefs.ts`), chosen so
+  the dark letter and drawing stay readable on all of them. They are kept on the phone, not in the account.
+- **Vibration.** Off, Buttons or Everything. Buttons is a tap for every press and for every shot the game
+  fires while the button is held. Everything adds the player's own hits, explosions and power-ups, and
+  wins and invites. The play screen decides and asks the app (`apps/mobile/src/lib/feel.ts`) for each one.
 - **Walkie-talkie.** Hold the talk button in a lobby or match to speak to the room; the speaker button
   silences everyone. The app records (16 kHz, about 11 kB a second once packed, see
   `packages/engine/src/voice.ts`), the server passes each piece straight to the others in the room who
   have not muted, and nothing is stored. One stretch of talking ends after 30 seconds.
+
+### A new creator's first level
+
+A level from someone who has not published before waits for an admin's approval, so that the gallery is
+not filled by whoever opens a free account. The rules are in `apps/server/src/review.ts`.
+
+- **Who waits.** Everyone until a level of theirs has been approved. From then on what they publish is
+  live at once. Admins never wait. Accounts that had a published level before this rule existed were
+  approved when the server first started with it.
+- **Waiting.** Publish puts the level on the waiting list instead of in the gallery. Until an admin
+  decides, only its creator and the admins can open it: it is not listed, cannot be played by others,
+  liked or reported. Its creator can keep changing it as long as it stays playable, play it in a room they
+  host, or take it back. One level of a creator waits at a time, and a creator can send levels for
+  approval five times a day.
+- **Deciding.** Admin, Levels, Waiting on the website lists the levels, oldest first. Open and play opens
+  one in the level editor, where the admin can play it and see its own drawings; nothing they change there
+  is saved. Approve publishes it and approves its creator. Refuse sends it back with a reason.
+- **After a refusal** the creator sees "Not approved" and the reason in their studio, and can change the
+  level and send it again. A refusal approves nobody, so their next level waits as well.
+- **By hand.** Under Admin, Users, Approve lets someone's levels go live without waiting, and Unapprove
+  makes their next level wait again. Levels that are published already stay.
+- **Sprites.** Sharing a sprite with the community opens once a creator is approved. There is no waiting
+  list for sprites. Until then they stay in the creator's library and work in their own levels.
+- **Hearing about it.** Admins see the number of waiting levels beside the Admin link, together with open
+  reports. With `REPORT_WEBHOOK_URL` set, each level that starts waiting also posts one line to that chat:
+  its name, its game, its creator's username and a link to the list.
 
 ### Computer players in a room
 
@@ -219,7 +307,8 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   someone in a room you host puts them out of it. Profile has the list of blocked players.
 - **Report** a player or a level from the same places. Reports wait under Admin, Reports on the website,
   where an admin can remove the level, suspend the player, reset their name and picture, or close it.
-  Admins see the number of open reports beside the Admin link on every page.
+  Admins see the number of open reports beside the Admin link on every page, counted together with the
+  levels that wait for approval.
 - **Report alerts.** Set `REPORT_WEBHOOK_URL` to a Slack or Discord incoming-webhook address and each new
   report posts one line there: what was reported, the reason, and a link to the reports page. It never
   says who sent the report. If the chat service is down the report is still saved.
@@ -270,12 +359,30 @@ date in `apps/web/src/ui/legal.tsx`.
 
 Copy `apps/server/.env.example` to `apps/server/.env`.
 
-- **AI generators** (levels from a description, sprites from a description) call Claude. Sign in with
-  `ant auth login`, or set `ANTHROPIC_API_KEY`. Without either, the same buttons use the built-in
+- **AI generators** (levels from a description, sprites from a description) call Claude Sonnet. Sign in
+  with `ant auth login`, or set `ANTHROPIC_API_KEY`. Without either, the same buttons use the built-in
   procedural generators and say so.
+
+  Every answer from Claude costs money, so two settings cap the bill. `AI_DAILY_LIMIT` (5 unless set) is
+  how many AI generations one account gets in any 24 hours. `AI_MONTHLY_BUDGET_USD` (10 unless set) is
+  what all accounts together may spend in a calendar month, counted in UTC: once the month's spend
+  reaches it, no new AI generation starts until the next month. In both cases the built-in generators
+  answer instead and say why. A generation that is already running finishes, so a month can end over
+  the budget by the cost of the generations running at that moment: a few cents each as a rule, about
+  60 cents at the very most. Setting either to `0` turns the AI generators off.
+
+  The cost of each answer is worked out from the token counts Claude reports and the prices in
+  `apps/server/src/ai.ts`; check those against Anthropic's price list when changing the model. Creators
+  see how many generations they have left beside the buttons, and the admin Overview shows the month's
+  count and cost. The server's figure is its own sum, not the bill: the bill is in the Claude Console.
 - **Creator tips** go through PayPal checkout, from the supporter straight to the creator's PayPal
   address; the platform never holds the money. Set `PAYPAL_CLIENT_ID` and `PAYPAL_CLIENT_SECRET`
   (sandbox by default, `PAYPAL_ENV=live` for real payments). Without them, tipping is switched off.
+
+**Email**, for confirming an account's email address and resetting a forgotten password, is sent through
+[Resend](https://resend.com). Set `RESEND_API_KEY` and `MAIL_FROM`. Without them a development server
+prints each email where it runs, and a hosted server takes no email addresses and resets no passwords. See
+[Email](#email).
 
 ## Checks
 
@@ -306,12 +413,16 @@ that does not exist through.
 
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation, the generators and that the server playing a seat gives the same match as the game played
-directly, then party night (the list of games, the points, whole nights played in a room), the voice format,
+directly, that each game describes the buttons it uses and marks whose moment a sound is, that the
+controls fit beside each other on phones from 360 to 430 points wide, then party night (the list of games, the points, whole nights played in a room), the voice format,
 who in a room may hear whom, computer players in a room, blocking, reporting,
+a new creator's first level waiting for approval and what an admin can decide about it,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 what counts as a play, a like and a save of a community level and the orders of the gallery,
 agreeing to the terms, invite links, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
+It also covers an email address on an account, resetting a forgotten password with a link, and what the
+company that sends the emails is asked.
 To look at a game without running anything:
 
 ```bash
@@ -368,12 +479,15 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | `WEB_ORIGIN` | The public address of the site, such as `https://retro.example.com`. Links in report alerts and the pages PayPal sends supporters back to are built from it. |
 | `PORT` | The port to listen on. 4000 unless the host sets another. |
 | `DB_FILE` | Where the database file is kept: a full path on storage that survives restarts and new versions. Unset, it is `apps/server/data/retro.db`; in the container it is `/data/retro.db`. |
-| `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent. |
+| `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent, and about a new creator's level when it starts waiting for approval. |
 | `ANTHROPIC_API_KEY` | For the AI generators. Without it the built-in generators are used. |
+| `AI_DAILY_LIMIT` | How many AI generations one account gets in any 24 hours. 5 unless set. |
+| `AI_MONTHLY_BUDGET_USD` | What the AI generators may cost in a calendar month, in US dollars, for all accounts together. 10 unless set. `0` for this or the daily limit turns the AI generators off. See [Optional services](#optional-services). |
 | `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_CURRENCY` | For creator tips. `PAYPAL_ENV=live` takes real payments. Without the id and secret, tipping is off. |
 | `ALLOW_GUESTS` | `0` to turn away anyone who joins a room without a profile, which is only possible on the play page opened in a browser. The app always has a profile, a guest one at least, so it is not affected. |
 | `APPLE_TEAM_ID`, `ANDROID_CERT_SHA256` | Let an invite link open the app. Empty until the store accounts exist. See [Invite links](#invite-links). |
 | `APP_STORE_URL`, `PLAY_STORE_URL` | The app's pages in the two stores, for the website's "Get the app" links. Without one, the website says "Coming soon" for that store. |
+| `RESEND_API_KEY`, `MAIL_FROM` | For the emails that confirm an account's address and reset a forgotten password. Without both, no account can add an address or reset a password. See [Email](#email). |
 
 - With `NODE_ENV=production` the server refuses to start while `WEB_ORIGIN` is unset or still a localhost
   address, and says so.
@@ -497,6 +611,44 @@ after the machine restarts. The database is in the Docker volume `retro_data` an
 The machine itself is yours to look after: keep its system and Docker up to date, and turn on the
 provider's own backups of the whole disk if it offers them.
 
+### Email
+
+The server sends four kinds of email: the link that confirms an address, the link that resets a forgotten
+password, a notice that a password was changed, and a notice to an address that was replaced or removed. It
+cannot deliver them by itself. Hosts close the mail ports (DigitalOcean does on every server), and mail from
+an unknown machine is taken for spam. So each email is handed to [Resend](https://resend.com) over HTTPS,
+which needs an account there and a domain of your own. Its free plan allows 3,000 emails a month and 100 a
+day at the time of writing.
+
+1. **Open a Resend account** and add a domain under Domains. Resend recommends a subdomain kept for sending,
+   such as `mail.example.com`, over the site's own address.
+2. **Add the DNS records** Resend then shows, where the domain's DNS is managed, exactly as shown. They let
+   mail servers check that Resend may send for the domain (SPF and DKIM). Verification usually takes a few
+   minutes and can take up to three days.
+3. **Leave open and click tracking off** for the domain, as they are unless switched on. Click tracking would
+   send every link in an email through another address first, and the privacy policy says nothing is tracked.
+4. **Create an API key** with "Sending access", limited to that domain. It can send and do nothing else.
+5. **Set the two settings** and restart the server:
+
+| Setting | What to put in |
+|---|---|
+| `RESEND_API_KEY` | The key from step 4. Treat it like a password. |
+| `MAIL_FROM` | Who the emails come from: an address on the verified domain, with a name if you like, such as `Project Retro <no-reply@mail.example.com>`. Nobody reads replies to it, so the emails point to the contact page instead. |
+
+A hosted server says at each start whether email is on. With one setting missing, or a `MAIL_FROM` that is
+not an address, it says which and sends nothing. The website and the app ask the server and show the email
+field, the Recovery email form and "Forgot your password?" only while email is on.
+
+- **Try it once it is set up:** add an address to an account of your own, follow the confirmation, then use
+  `/forgot-password`. The emails also show in Resend's dashboard, with why one was not delivered.
+- **Links in the emails** are built from `WEB_ORIGIN`, so it has to be the address people open the site at.
+- **When Resend says no,** the server prints one line with Resend's own word for it, such as
+  `daily_quota_exceeded` or `validation_error` (which is also what an unverified domain gets), and never the
+  address the email was for. A busy or unreachable Resend is tried three times. The player is not told: the
+  pages say to ask again if nothing arrives.
+- **What Resend gets:** the address, and the email itself with the username and its link. Nothing else about
+  the player. The privacy policy names Resend; if you send through another company, change both.
+
 ### One server process
 
 Rooms, matches and rate limits live in the server's memory and everything else in one SQLite file, so
@@ -599,18 +751,27 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
   strong they feel next to people, in each game, still needs playing with people.
 - The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
   vibration, the microphone and how voices share the speaker with the game still need checking on real ones.
+- Vibration has only been checked as far as the play screen asking the app for it. An iPhone gives none in
+  Low Power Mode, and probably none while the talk button is held, because iOS keeps vibration quiet while
+  the microphone records. Neither has been tried on a phone.
 - Invite links have been tried in a desktop browser only: the website's page for a code, what the app does
   with a link, and what a build would declare. That a tapped link opens the installed app has not been tried
   on any phone. It cannot be until the app is built for a hosted site and, on iPhone, signed by a paid
   developer team. See [Invite links](#invite-links).
 - Set `REPORT_WEBHOOK_URL` so someone hears about a report when it is sent; without it, reports only show
   on the website. The alert has only been checked against a stand-in, so send one test report after setting it.
+- A new creator's first level stays out of the gallery until an admin approves it, so someone has to look
+  at Admin, Levels, Waiting on the website. Without `REPORT_WEBHOOK_URL` nothing says a level is waiting
+  except the number beside the Admin link. See [A new creator's first level](#a-new-creators-first-level).
 - The name filter is a short English word list. It will miss other languages and clever spellings, and
   cannot see what is drawn in a level or a sprite, so reports still need watching.
 - Suspending a guest does not keep them out: the app can start over as a new guest.
-- A forgotten password cannot be recovered. Accounts have no email address and nobody, an admin included,
-  can reset one, so that waits until an email service is added. Until then a player who forgets theirs has
-  to start a new account.
+- Password reset by email is off until `RESEND_API_KEY` and `MAIL_FROM` are set, which needs a Resend account
+  and DNS records on the site's domain. See [Email](#email). It has only been checked against a stand-in for
+  Resend, never the real service, so nothing is known yet about whether the emails reach an inbox or land in
+  spam. Try each of the four once it is set up.
+- An account without a confirmed email address still cannot be recovered when its password is forgotten: the
+  player has to start a new one. Accounts made before this have no address until their owner adds one.
 - The privacy policy and the terms are drafts. Set the three operator settings (in `apps/web/.env`, or as
   build arguments for the container) and have both texts reviewed by a lawyer before release. Until the
   settings are filled in, both pages say so at the top.

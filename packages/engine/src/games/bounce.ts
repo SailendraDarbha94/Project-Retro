@@ -19,7 +19,8 @@
  * alarm. Taking the last gem rings it for good. Only a body on the ground can be
  * caught: nobody is ever caught in the air.
  */
-import { BTN, PLAYER_COLORS, chance, clamp, level, mapRows, overlap, pressed, px, rndInt } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, chance, sfxFor, clamp, level, mapRows, overlap, pressed, px, rndInt } from '../core.ts';
 import { FONT, pad } from '../font.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
 
@@ -1252,7 +1253,7 @@ function init(o: { level: LevelData; players: number; seed: number }): S {
   const diff = clamp(Math.round(Number(lv.props?.difficulty ?? 2)) || 2, 1, 5);
   const par = clamp(Math.round(Number(lv.props?.par ?? 0)) || 40 + geo.gems.length * 8 + geo.w, 20, 999);
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     name: lv.name,
     pl: [], gd: [],
     got: geo.gems.map(() => 0),
@@ -1326,12 +1327,14 @@ function addFx(s: S, k: number, x: number, y: number, t: number, o = 0): void {
 
 /** A body touches pad `i`. Returns true when it is thrown up, false when the pad bursts under it. */
 function padHit(geo: Geo, s: S, m: Mover, i: number): boolean {
+  // A raccoon feels its own bounces; a guard on a pad is only heard.
+  const slot = s.pl.indexOf(m as Pl);
   if (s.pc[i] >= 3) {
     s.pc[i] = POPPED;
     s.pt[i] = POP_T;
     m.air = 0;
     m.vy = 0;
-    s.sfx.push('boom');
+    sfxFor(s, slot, 'boom');
     addFx(s, FX_POP, geo.pads[i].x * TS, geo.pads[i].y * TS - 4, 14);
     return false;
   }
@@ -1339,7 +1342,7 @@ function padHit(geo: Geo, s: S, m: Mover, i: number): boolean {
   s.pt[i] = COOL;
   m.air = 1;
   m.vy = -LAUNCH[s.pc[i]];
-  s.sfx.push('bounce');
+  sfxFor(s, slot, 'bounce');
   return true;
 }
 
@@ -1552,7 +1555,7 @@ function hurt(s: S, p: Pl): void {
   p.vy = 0;
   p.hop = 0;
   p.sw = -1;
-  s.sfx.push(p.lives > 0 ? 'hurt' : 'die');
+  sfxFor(s, s.pl.indexOf(p), p.lives > 0 ? 'hurt' : 'die');
   addFx(s, FX_TUFT, Math.floor(p.x / Q), Math.floor(p.y / Q), 24);
 }
 
@@ -1639,7 +1642,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
       p.gl--;
       p.cd = THROW_CD;
       s.shots.push({ x: Math.floor(p.x / Q) + 8 + p.d * 6, y: Math.floor(p.y / Q) + 7 - hopOff(p.hop), d: p.d, t: SHOT_RANGE, o: i });
-      s.sfx.push('shoot');
+      sfxFor(s, i, 'shoot');
     }
     p.prev = inp;
   }
@@ -1724,7 +1727,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
       s.jar[k] = 1;
       p.gl++;
       s.scores[i] += 20;
-      s.sfx.push('power');
+      sfxFor(s, i, 'power');
     }
     if (s.left === 0 && ex && !s.over && overlap(bx, by, 10, 16, ex.x * TS + 2, ex.y * TS, 12, 16)) {
       s.over = 2;
@@ -2115,7 +2118,8 @@ function draw(s: S, g: Gfx, viewer: number, lv: LevelData): void {
   } else if (s.left === 0) g.text((s.t >> 4) & 1 ? 'TO THE ROPE!' : 'ALARM!', 128, 9, (s.t >> 4) & 1 ? '#63c74d' : '#e43b44', { align: 'center' });
   else if (s.alarm > 0 && (s.t >> 3) & 1) g.text('ALARM!', 128, 9, '#e43b44', { align: 'center' });
   if (me) {
-    g.text('B', 222, 9, '#6b7890');
+    // Glitter left to throw, beside the drawing the B button wears.
+    g.spr('btnB', 221, 7, { swap: 'label' });
     g.text('★★★', 234, 9, '#33384d');
     if (me.gl > 0) g.text('★'.repeat(Math.min(GL_MAX, me.gl)), 234, 9, '#ffe37a');
   }
@@ -2146,6 +2150,7 @@ export const bounce: GameDef<S> = {
     'Guards that land on a burst pad are dazed',
     'Take every gem, then grab the rope',
   ],
+  buttons: { a: { does: 'HOP', icon: 'btnA' }, b: { does: 'GLITTER', icon: 'btnB' } },
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,
@@ -2167,6 +2172,7 @@ export const bounce: GameDef<S> = {
     p1: { p: '#63c74d', q: '#2e8b3d' },
     p2: { p: '#6fb3ff', q: '#2f6fd0' },
     p3: { p: '#ff77a8', q: '#b0305c' },
+    label: { w: '#6b7890' },
     pad1: { t: '#ffe37a', T: '#e8a628' },
     pad2: { t: '#ff9a4a', T: '#c8562a' },
     pad3: { t: '#ff5a6a', T: '#a01d38' },
@@ -2178,6 +2184,8 @@ export const bounce: GameDef<S> = {
     hot: { y: '#ff5a6a', c: '#e43b44' },
   },
   sprites: {
+    btnA: buttonArt('jump', 'w'),
+    btnB: buttonArt('sparkle', 'w'),
     rac0: RAC0,
     rac1: RAC1,
     racUp: RAC_UP,

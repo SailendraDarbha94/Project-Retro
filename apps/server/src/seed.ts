@@ -1,7 +1,8 @@
 /**
  * Demo data for LOCAL DEVELOPMENT ONLY. Run with `npm run seed`.
  * Creates the accounts below, a few friendships, news items, published community
- * levels and leaderboard scores. Safe to run again: existing accounts are left alone.
+ * levels, one level that waits for an admin's approval, and leaderboard scores. Safe to run
+ * again: existing accounts are left alone.
  *
  * Never run this against a real deployment; these passwords are public. dev-only.ts stops the
  * script when the settings look like one, and must stay above the database import.
@@ -30,6 +31,8 @@ for (const a of DEMO_ACCOUNTS) {
   ids[a.username] = id;
   run('INSERT INTO users (id, username, pass_hash, display_name, bio, is_creator, is_admin, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     id, a.username, hashPassword(a.password), a.display, a.bio, a.creator ? 1 : 0, a.admin ? 1 : 0, now(), 0);
+  // The demo creators have had a level approved, so what they publish is live at once. See review.ts.
+  if (a.creator) run('INSERT INTO approved_creators (user_id, approved_at) VALUES (?, ?)', id, now());
   console.log(`created account ${a.username}`);
 }
 
@@ -80,6 +83,15 @@ if (!one('SELECT 1 FROM news')) {
     }
   });
   console.log(`published ${levels} community levels, added ${scores} leaderboard scores`);
+}
+
+// A first level from someone who has not published before, so the admin's waiting list has something to decide.
+if (!one('SELECT 1 FROM levels WHERE creator_id = ?', ids.riya)) {
+  const lv = GAMES[0].generate(4242, 2);
+  lv.name = "Riya's First Try";
+  run("INSERT INTO levels (game, creator_id, name, data, status, asked_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)",
+    GAMES[0].id, ids.riya, lv.name, JSON.stringify(lv), now(), now(), now());
+  console.log('added one level that waits for approval');
 }
 
 console.log(`\nDemo accounts are listed in apps/server/src/seed.ts (${all('SELECT 1 FROM users').length} users in the database).`);

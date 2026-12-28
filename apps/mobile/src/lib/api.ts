@@ -102,6 +102,10 @@ export interface Me extends Person {
   isAdmin: boolean;
   /** False only for a guest who has not agreed to the terms yet. Until then the server refuses their name and their voice. */
   agreedToTerms: boolean;
+  /** Where a link to reset a forgotten password is sent. Empty when the account has none. Only the account itself is told it. */
+  email: string;
+  /** False until the address's owner has followed the link in the confirmation email. No reset link is sent before. */
+  emailConfirmed: boolean;
 }
 
 export interface RoomSummary {

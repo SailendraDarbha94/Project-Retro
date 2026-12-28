@@ -3,7 +3,8 @@
  * Drop onto the roof of the tower, ride the lifts down floor by floor, take the
  * data disc behind every vault door, then escape in the van parked in the garage.
  */
-import { BTN, PLAYER_COLORS, chance, clamp, findTiles, level, mapRows, overlap, pressed, px, rndInt, tileRows } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, chance, sfxFor, sfxForAll, clamp, findTiles, level, mapRows, overlap, pressed, px, rndInt, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import { AIR, FP, SOLID, moveBody, pxOf, type Body } from '../platform.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
@@ -1053,7 +1054,7 @@ function init(o: { level: LevelData; players: number; seed: number }): S {
   const diff = clamp(Math.round(num(lv.props?.difficulty, 2)), 1, 5);
   const secs = clamp(Math.round(num(lv.props?.time, 60 + info.h * 3)), 30, 900);
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     name: lv.name, diff,
     ps: [], guards: [], shots: [], fx: [],
     cars: info.shafts.map((sh, i) => ({ y: (sh.stops[0] + 1) * TS, d: 0, at: 0, to: 0, w: 50 + (i % 3) * 30, sd: 1, idle: 0, dy: 0 })),
@@ -1099,7 +1100,7 @@ function die(s: S, p: Agent): void {
   p.roof = -1;
   p.vy = 0;
   p.duck = 0;
-  s.sfx.push(p.lives > 0 ? 'hurt' : 'die');
+  sfxFor(s, s.ps.indexOf(p), p.lives > 0 ? 'hurt' : 'die');
 }
 
 function win(s: S, slot: number): void {
@@ -1267,7 +1268,7 @@ function stepAgent(s: S, i: number, inp: number, info: Info, lv: LevelData): voi
       if (p.inv < 20) p.inv = 20;
       if (s.discs >= s.need) {
         s.allT = 200;
-        s.sfx.push('power');
+        sfxForAll(s, 'power');
       }
     }
     return;
@@ -1415,7 +1416,7 @@ function stepAgent(s: S, i: number, inp: number, info: Info, lv: LevelData): voi
     if (mine < 2) {
       s.shots.push({ x: p.f > 0 ? left + PW : left - 6, y: feet - (p.duck ? 6 : 9), vx: p.f * 4, k: 0, o: i, r: 0 });
       p.cd = 18;
-      s.sfx.push('shoot');
+      sfxFor(s, i, 'shoot');
     }
   }
 
@@ -1711,7 +1712,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
     return;
   }
   const info = getInfo(lv);
-  if (s.time > 0 && --s.time === 0) s.sfx.push('bounce');
+  if (s.time > 0 && --s.time === 0) sfxForAll(s, 'bounce');
   if (s.allT > 0) s.allT--;
 
   stepCars(s, inputs, info);
@@ -2096,6 +2097,7 @@ export const lift: GameDef<S> = {
     'Duck under high shots, hop over low ones',
     'Take every disc, then reach the van',
   ],
+  buttons: { a: { does: 'DART', icon: 'btnA' }, b: { does: 'JUMP', icon: 'btnB' } },
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,
@@ -2117,6 +2119,8 @@ export const lift: GameDef<S> = {
     cool: { n: '#1f3338', N: '#2a444a' },
   },
   sprites: {
+    btnA: buttonArt('dart', 'w'),
+    btnB: buttonArt('jump', 'w'),
     agentA: AGENT_A,
     agentB: AGENT_B,
     agentD: AGENT_D,

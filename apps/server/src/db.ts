@@ -49,13 +49,24 @@ CREATE TABLE IF NOT EXISTS users (
   banned INTEGER NOT NULL DEFAULT 0,
   last_seen INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  terms_at INTEGER NOT NULL DEFAULT 0
+  terms_at INTEGER NOT NULL DEFAULT 0,
+  email TEXT NOT NULL DEFAULT '',
+  email_confirmed_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mail_links (
+  hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  email TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mail_links_user ON mail_links(user_id);
 CREATE TABLE IF NOT EXISTS friends (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   friend_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -71,6 +82,10 @@ CREATE TABLE IF NOT EXISTS invites (
   game TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS approved_creators (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  approved_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS levels (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   game TEXT NOT NULL,
@@ -82,7 +97,9 @@ CREATE TABLE IF NOT EXISTS levels (
   plays INTEGER NOT NULL DEFAULT 0,
   likes INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  asked_at INTEGER NOT NULL DEFAULT 0,
+  review_note TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS levels_game ON levels(game, status);
 CREATE TABLE IF NOT EXISTS level_likes (
@@ -161,13 +178,40 @@ CREATE TABLE IF NOT EXISTS blocks (
   PRIMARY KEY (user_id, blocked_id)
 );
 CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
+CREATE TABLE IF NOT EXISTS ai_usage (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  micros INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_usage_time ON ai_usage(created_at);
+CREATE INDEX IF NOT EXISTS ai_usage_user ON ai_usage(user_id, created_at);
 `);
+
+// A new creator's first level waits for an admin's approval: see review.ts. A database from before that rule
+// gets the two columns a waiting or refused level needs, and whoever had a level published by then is
+// approved, so that nobody who was already publishing is sent back to wait.
+const levelCols = db.prepare('PRAGMA table_info(levels)').all() as { name: string }[];
+if (!levelCols.some((c) => c.name === 'asked_at')) {
+  tx(() =>
+    db.exec(`
+      ALTER TABLE levels ADD COLUMN asked_at INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE levels ADD COLUMN review_note TEXT NOT NULL DEFAULT '';
+      INSERT OR IGNORE INTO approved_creators (user_id, approved_at) SELECT DISTINCT creator_id, ${Date.now()} FROM levels WHERE status = 'published';
+    `));
+}
 
 // Columns added after the first schema.
 const userCols = db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
 if (!userCols.some((c) => c.name === 'paypal_email')) db.exec("ALTER TABLE users ADD COLUMN paypal_email TEXT NOT NULL DEFAULT ''");
 // When the profile agreed to the terms. Profiles from before this was recorded keep 0: see agreedToTerms in auth.ts.
 if (!userCols.some((c) => c.name === 'terms_at')) db.exec('ALTER TABLE users ADD COLUMN terms_at INTEGER NOT NULL DEFAULT 0');
+// An address to send a password reset link to, if the player gave one, and when they confirmed that it is theirs. See recovery.ts.
+if (!userCols.some((c) => c.name === 'email')) db.exec("ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+if (!userCols.some((c) => c.name === 'email_confirmed_at')) db.exec('ALTER TABLE users ADD COLUMN email_confirmed_at INTEGER NOT NULL DEFAULT 0');
+// Most profiles have no address, so only the ones that do are listed.
+db.exec("CREATE INDEX IF NOT EXISTS users_email ON users(email) WHERE email != ''");
 
 // Reports were about levels only at first. SQLite cannot loosen a column, so the table is copied into its new shape.
 const reportCols = db.prepare('PRAGMA table_info(reports)').all() as { name: string }[];

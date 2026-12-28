@@ -19,7 +19,9 @@ export function Terms() {
       <ul>
         <li>The app starts you off as a guest. Saving an account takes a username and a password of at least eight characters.</li>
         <li>A guest can play and listen at once. Before a guest chooses a name or talks in a room, the app asks them to agree to these terms.</li>
-        <li>An account has no email address, so a forgotten password cannot be recovered. Keep yours somewhere safe.</li>
+        <li>An email address is optional. If you add one and confirm it, a <Link to="/forgot-password">forgotten password</Link> can be reset with a link we send to it. We use the address for nothing else.</li>
+        <li>Without a confirmed email address a forgotten password cannot be recovered: nobody, our moderators included, can see your password or set one for you. Add an address, or keep your password somewhere safe.</li>
+        <li>Whoever can read the email at that address can reset your password. Use an address that is yours alone, and change it in your profile when it changes.</li>
         <li>You can change your password in your profile, in the app and on this website. Every other device signed in to the account is then signed out.</li>
         <li>You are responsible for what is done with your account. Do not share your password, and do not use someone else&apos;s account.</li>
         <li>You can <Link to="/delete-account">delete your account</Link> at any time.</li>
@@ -34,6 +36,7 @@ export function Terms() {
       <h2>Levels and sprites</h2>
       <ul>
         <li>What you make stays yours. Publishing a level lets everyone play it in the app and see it on this website under your name. Sharing a sprite with the community shows it publicly and lets other creators open a copy of it to work from.</li>
+        <li>The first level you publish is looked at by a moderator before anyone else can see or play it. If it is not approved, the studio tells you why, and you can change it and send it again. Once a level of yours has been approved, what you publish is live at once, and you can share sprites with the community.</li>
         <li>Publish only your own original work. Nothing copied from existing games or from other people: no names, characters, art or level layouts that belong to someone else.</li>
         <li>Nothing offensive, hateful or sexual, and nothing made to harass a person. The filter reads text only, so it cannot see what is drawn in a level or a sprite.</li>
         <li>You are responsible for everything you publish, including what the AI generators made for you. Check their results before you publish them.</li>
@@ -69,6 +72,7 @@ export function Terms() {
       <h2>What moderators can do</h2>
       <p>Moderators look at reports and can act without warning. They can:</p>
       <ul>
+        <li>refuse a new creator&apos;s first level, or make a creator&apos;s next level wait for approval again;</li>
         <li>remove a level, which hides it from everyone;</li>
         <li>reset a player&apos;s name, picture, text about themselves and links;</li>
         <li>suspend an account: it is signed out everywhere, taken out of any room, can no longer sign in, and its levels, sprites and page are hidden;</li>

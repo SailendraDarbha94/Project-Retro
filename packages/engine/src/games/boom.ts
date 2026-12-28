@@ -3,7 +3,8 @@
  * Wind-up tin robots drop fuse-bombs to crack crates and clonk each other.
  * Last robot ticking takes the round; first to three rounds takes the match.
  */
-import { BTN, PLAYER_COLORS, chance, findTiles, flood, level, mapRows, overlap, px, rndInt } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, chance, feelFor, sfxFor, sfxForAll, findTiles, flood, level, mapRows, overlap, px, rndInt } from '../core.ts';
 import type { BaseState, GameDef, Gfx, LevelData } from '../types.ts';
 
 const ID = 'boom';
@@ -757,7 +758,7 @@ function startRound(s: S, lv: LevelData): void {
 
 function init(o: { level: LevelData; players: number; seed: number }): S {
   const s: S = {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     name: o.level.name.toUpperCase().replace(/[^A-Z0-9 .,!?'-]/g, ' ').slice(0, 18),
     grid: [], pl: [], bombs: [], blasts: [], fx: [],
     wins: new Array(o.players).fill(0),
@@ -870,7 +871,7 @@ function kill(s: S, i: number, by: number): void {
   p.alive = false;
   p.mv = false;
   p.dead = DEAD_T;
-  s.sfx.push('die');
+  sfxFor(s, i, 'die');
   if (by >= 0 && by !== i && by < s.pts.length) s.pts[by] += 5;
 }
 
@@ -904,6 +905,8 @@ function explode(s: S, b: Bomb): void {
   }
   s.blasts.push({ x: b.x, y: b.y, a, t: BLAST_T, o: b.o });
   if (!s.sfx.includes('boom')) s.sfx.push('boom');
+  // Several bombs going off at once make one sound, and each is felt by whoever laid it.
+  feelFor(s, b.o, 'boom');
 }
 
 /** A sudden-death slab lands on tile `i`. */
@@ -1028,7 +1031,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
   for (const b of s.bombs) if (b.f > CHAIN && fireAt(s, b.x, b.y) >= 0) b.f = CHAIN;
 
   // Sudden death: slabs close in from the outside.
-  if (s.rt === SD_START) s.sfx.push('hurt');
+  if (s.rt === SD_START) sfxForAll(s, 'hurt');
   if (s.rt >= SD_START && s.sd < N && (s.rt - SD_START) % SD_EVERY === 0) dropSlab(s, SPIRAL[s.sd++]);
 
   // Power-ups and flames
@@ -1049,7 +1052,7 @@ function step(s: S, inputs: number[], lv: LevelData): void {
           else p.trig = true;
           s.pts[i] += 1;
           s.fx.push({ x: tx * TS, y: ty * TS, t: 12 });
-          s.sfx.push('power');
+          sfxFor(s, i, 'power');
         }
         const o = fireAt(s, tx, ty);
         if (o >= 0) burnt = o;
@@ -1568,6 +1571,7 @@ export const boom: GameDef<S> = {
     'Last robot ticking wins the round. First to 3 wins',
     'When the clock runs out, slabs close in from the walls',
   ],
+  buttons: { a: { does: 'BOMB', icon: 'btnA' }, b: { does: 'SET OFF', icon: 'btnB' } },
   minPlayers: 2,
   maxPlayers: 4,
   coop: false,
@@ -1588,6 +1592,8 @@ export const boom: GameDef<S> = {
     soot: { y: '#2a2d3f', o: '#14151f', w: '#6b7890' },
   },
   sprites: {
+    btnA: buttonArt('bomb', 'w'),
+    btnB: buttonArt('plunger', 'w'),
     botD0: BOT_D[0], botD1: BOT_D[1], botD2: BOT_D[2],
     botU0: BOT_U[0], botU1: BOT_U[1], botU2: BOT_U[2],
     botS0: BOT_S[0], botS1: BOT_S[1], botS2: BOT_S[2],

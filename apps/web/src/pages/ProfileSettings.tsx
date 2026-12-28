@@ -4,6 +4,7 @@ import { api, errText, type Me, type PixelSprite } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { Modal, useToast } from '../ui/bits.tsx';
 import { PixelEditor, blankSprite } from '../ui/PixelEditor.tsx';
+import { RecoveryEmail } from '../ui/email.tsx';
 import { PixelText, Sprite } from '../ui/pixel.tsx';
 
 const ACCENTS = ['#f2c14e', '#3ec6b8', '#ef6f6c', '#63c74d', '#6fb3ff', '#ff77a8', '#9a5bd9', '#ef8a3c'];
@@ -95,6 +96,7 @@ export function ProfileSettings() {
             <p className="small dim" style={{ margin: 0 }}>Your avatar shows next to your name in rooms, on leaderboards and on your page.</p>
           </div>
           <ChangePassword username={me.username} />
+          <RecoveryEmail me={me} onChange={setUser} />
         </div>
       </div>
       <p className="small dim" style={{ marginTop: 26 }}>Leaving Project Retro? <Link to="/delete-account">Delete your account</Link></p>
@@ -160,7 +162,7 @@ function ChangePassword({ username }: { username: string }) {
   return (
     <form className="card stack" onSubmit={submit}>
       <div className="small dim" style={{ textTransform: 'uppercase', letterSpacing: '0.06em' }}>Change password</div>
-      <p className="small dim" style={{ margin: 0 }}>Every other phone and browser signed in to this account is signed out, and this browser stays signed in. A forgotten password cannot be recovered yet, so keep the new one somewhere safe.</p>
+      <p className="small dim" style={{ margin: 0 }}>Every other phone and browser signed in to this account is signed out, and this browser stays signed in.</p>
       {/* Never shown: it tells a password manager which saved sign-in to update. */}
       <input type="text" name="username" autoComplete="username" value={username} readOnly style={{ display: 'none' }} />
       <label className="field">Current password

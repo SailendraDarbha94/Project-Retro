@@ -102,9 +102,10 @@ test('the invite address itself is a page of the website, for a phone that does 
 // ---------------------------------------------------------------- where the app can be got
 
 test('the website is told where the app can be got, and nothing for a store the app is not in', async () => {
-  assert.deepEqual(await ok(null, 'GET', '/app'), { stores: { ios: null, android: null } });
+  // The same answer also says whether the server can send email, which recovery.test.ts looks at.
+  assert.deepEqual((await ok(null, 'GET', '/app')).stores, { ios: null, android: null });
   env.app.appStoreUrl = 'https://apps.apple.com/app/id0000000000';
-  assert.deepEqual(await ok(null, 'GET', '/app'), { stores: { ios: 'https://apps.apple.com/app/id0000000000', android: null } });
+  assert.deepEqual((await ok(null, 'GET', '/app')).stores, { ios: 'https://apps.apple.com/app/id0000000000', android: null });
   env.app.playStoreUrl = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`;
   assert.deepEqual((await ok(null, 'GET', '/app')).stores.android, `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`);
   // Nothing but reading it is offered.

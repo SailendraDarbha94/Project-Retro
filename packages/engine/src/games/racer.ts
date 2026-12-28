@@ -7,7 +7,8 @@
  * edge back onto the bottom edge, so the course is the map repeated end to end.
  * Only what moves lives in the state; tiles are read from the level every tick.
  */
-import { BTN, PLAYER_COLORS, clamp, findTiles, level, mapRows, overlap, px, rnd32, rndInt, shiftRows, tileRows } from '../core.ts';
+import { buttonArt } from '../buttons.ts';
+import { BTN, PLAYER_COLORS, clamp, feelFor, sfxFor, findTiles, level, mapRows, overlap, px, rnd32, rndInt, shiftRows, tileRows } from '../core.ts';
 import { pad } from '../font.ts';
 import type { BaseState, GameDef, GameStatus, Gfx, InitOpts, LevelData } from '../types.ts';
 
@@ -1093,7 +1094,7 @@ function init(o: InitOpts): S {
   }
   const len = Math.max(TS, sy - (fy * TS + 8));
   return {
-    t: 0, rng: o.seed | 0, sfx: [],
+    t: 0, rng: o.seed | 0, sfx: [], felt: [],
     seed: o.seed | 0, laps, fy, sy, len,
     diff: clamp(Math.round(Number(lv.props?.difficulty ?? 2)) || 2, 1, 5),
     // Twice a brisk drive plus a little, and never an endless wait.
@@ -1163,6 +1164,8 @@ function crash(s: S, c: Car, wet: boolean, dx = 0, dy = 0): void {
   c.burn = 0;
   c.st = 0;
   s.sfx.push(wet ? 'splash' : 'boom');
+  // Off the road or into the water: a jolt for whoever was driving.
+  feelFor(s, s.cars.indexOf(c), 'hurt');
   addFx(s, wet ? 1 : 0, (c.x >> 8) - 2 + dx, (c.y >> 8) + dy, wet ? 30 : 18, -1);
 }
 
@@ -1282,7 +1285,11 @@ function driveCar(s: S, lv: LevelData, c: Car, i: number, inp: number): void {
 
   const burning = (inp & BTN.B) !== 0 && !brake && c.fuel > 0 && (c.burn ? c.nitro > 0 : c.nitro >= NITRO_MIN);
   if (burning) {
-    if (!c.burn) s.sfx.push('power');
+    if (!c.burn) {
+      // The nitro catching is the B button doing its work, also when it was held while the meter refilled.
+      s.sfx.push('power');
+      feelFor(s, i, 'shoot');
+    }
     c.nitro = Math.max(0, c.nitro - 3);
   } else if (s.t % 3 === 0 && c.nitro < NITRO_MAX) c.nitro++;
   c.burn = burning ? 1 : 0;
@@ -1336,6 +1343,7 @@ function driveCar(s: S, lv: LevelData, c: Car, i: number, inp: number): void {
           c.bon += 20;
           c.v = Math.min(V_BOOST, c.v + 96);
           s.sfx.push('zap');
+          feelFor(s, i, 'bounce');
           addFx(s, 3, px0 + 6, py0 - 4, 40, i);
         }
       }
@@ -1347,7 +1355,7 @@ function driveCar(s: S, lv: LevelData, c: Car, i: number, inp: number): void {
     c.slide = SLIDE_T;
     c.vx = (c.vx > 0 || (c.vx === 0 && ((mx + my) & 1) === 1) ? 1 : -1) * 170;
     c.v -= c.v >> 3;
-    s.sfx.push('hurt');
+    sfxFor(s, i, 'hurt');
   }
   checkLine(s, lv, c);
 }
@@ -1389,6 +1397,8 @@ function bumpCars(s: S, lv: LevelData): void {
       }
       if (a.bump === 0) {
         s.sfx.push('bounce');
+        feelFor(s, i, 'bounce');
+        feelFor(s, j, 'bounce');
         a.bump = 12;
       }
     }
@@ -1644,13 +1654,14 @@ function hitTraffic(s: S, lv: LevelData): void {
           t.vx = left ? 40 : -40;
           t.hit = 24;
           s.sfx.push('boom');
+          feelFor(s, i, 'hurt');
           addFx(s, 0, cx - 2, cy - 8, 18, -1);
         } else {
           c.v = Math.max(0, t.v - 24);
           t.v += 24;
           t.hit = 8;
           if (c.bump === 0) {
-            s.sfx.push('bounce');
+            sfxFor(s, i, 'bounce');
             c.bump = 12;
           }
         }
@@ -1669,7 +1680,7 @@ function hitTraffic(s: S, lv: LevelData): void {
         t.vx = -dir * 110;
         t.hit = 14;
         if (c.bump === 0) {
-          s.sfx.push('bounce');
+          sfxFor(s, i, 'bounce');
           c.bump = 12;
         }
       }
@@ -2137,6 +2148,7 @@ export const racer: GameDef<S> = {
     'Grab fuel cans, hit boost pads',
     'Dodge traffic, oil and scenery',
   ],
+  buttons: { a: { does: 'GAS', icon: 'btnA' }, b: { does: 'NITRO', icon: 'btnB' } },
   minPlayers: 1,
   maxPlayers: 4,
   coop: false,
@@ -2160,6 +2172,8 @@ export const racer: GameDef<S> = {
     tD: { y: '#8f6fd8', Y: '#b9a3f0', o: '#5a3fa0' },
   },
   sprites: {
+    btnA: buttonArt('gas', 'w'),
+    btnB: buttonArt('flame', 'w'),
     car: CAR,
     carL: lean(CAR, -1),
     carR: lean(CAR, 1),

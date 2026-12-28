@@ -8,7 +8,7 @@
  * own character responds instantly and the server's next snapshot corrects drift.
  */
 import { TICK_MS, stepGame } from './core.ts';
-import type { GameDef, InitOpts, LevelData } from './types.ts';
+import type { Felt, GameDef, InitOpts, LevelData } from './types.ts';
 
 /** Server sends a snapshot every this many ticks. */
 export const SNAP_EVERY = 3;
@@ -194,13 +194,13 @@ export class Predictor {
   /**
    * Bring the predicted state up to `target`.
    * `input` is the local player's current mask; `send` transmits a change to the server;
-   * `sfx` is called once per newly reached tick with that tick's sounds.
+   * `sfx` is called once per newly reached tick with that tick's sounds, and whose moments they were.
    */
   advance(
     target: number,
     input: number,
     send: (t: number, i: number, q: number) => void,
-    sfx?: (names: string[]) => void,
+    sfx?: (names: string[], felt: Felt[]) => void,
   ): void {
     if (this.fresh) {
       const snap = this.fresh;
@@ -234,7 +234,7 @@ export class Predictor {
       stepGame(this.game, this.state, inputs, this.level);
       if (tick > this.lastSfxTick) {
         this.lastSfxTick = tick;
-        if (sfx && this.state.sfx.length) sfx(this.state.sfx);
+        if (sfx && (this.state.sfx.length || this.state.felt.length)) sfx(this.state.sfx, this.state.felt);
       }
     }
   }
@@ -256,14 +256,14 @@ export class LocalSim {
     this.state = game.init(opts);
   }
 
-  advance(nowMs: number, inputs: number[], sfx?: (names: string[]) => void): void {
+  advance(nowMs: number, inputs: number[], sfx?: (names: string[], felt: Felt[]) => void): void {
     if (this.lastMs < 0) this.lastMs = nowMs;
     this.acc += Math.min(250, nowMs - this.lastMs);
     this.lastMs = nowMs;
     while (this.acc >= TICK_MS) {
       this.acc -= TICK_MS;
       stepGame(this.game, this.state, inputs, this.level);
-      if (sfx && this.state.sfx.length) sfx(this.state.sfx);
+      if (sfx && (this.state.sfx.length || this.state.felt.length)) sfx(this.state.sfx, this.state.felt);
     }
   }
 }
