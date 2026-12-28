@@ -1,7 +1,8 @@
 /** Small shared pieces: modal, toast, level card, async-data hook. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { api, errText, type LevelCard } from '../api.ts';
+import { errText, type LevelCard } from '../api.ts';
+import { useStores, type Stores } from '../site.tsx';
 
 export function Modal({ children, onClose, wide }: { children: ReactNode; onClose(): void; wide?: boolean }) {
   useEffect(() => {
@@ -75,27 +76,35 @@ export function LevelCardView({ level, children }: { level: LevelCard; children?
   );
 }
 
-/** Where the app can be got. A store it is not in yet is null. Undefined until the server has answered. */
-export interface Stores {
-  ios: string | null;
-  android: string | null;
+export { useStores, type Stores };
+
+/** A phone with an arrow coming down into it, eleven pixels wide. Our own drawing: neither store's logo is used. */
+const PHONE = ['.#########.', '.#.......#.', '.#...#...#.', '.#...#...#.', '.#.#.#.#.#.', '.#..###..#.', '.#...#...#.', '.#.......#.', '.#########.', '.#..###..#.', '.#########.'];
+
+function PhoneIcon() {
+  let d = '';
+  PHONE.forEach((row, y) => [...row].forEach((c, x) => {
+    if (c === '#') d += `M${x} ${y}h1v1h-1z`;
+  }));
+  return <svg viewBox="0 0 11 11" width={33} height={33} shapeRendering="crispEdges" aria-hidden="true"><path d={d} fill="currentColor" /></svg>;
 }
 
-export function useStores(): Stores | undefined {
-  const app = useLoad(() => api<{ stores: Stores }>('/app'));
-  // If the server cannot say, show what is true without it: no store to point to.
-  return app.data?.stores ?? (app.loading ? undefined : { ios: null, android: null });
-}
-
-/** One button or one "coming soon" for each store. The addresses come from the server's settings, so the page never invents one. */
+/**
+ * One button or one "coming soon" for each store. The addresses come from the server's settings, so the
+ * page never invents one. Until the server has answered, both places are held empty at their full size,
+ * so that nothing on the page moves when the answer arrives.
+ */
 export function StoreLinks({ stores }: { stores: Stores | undefined }) {
-  if (!stores) return null;
-  const store = (name: string, url: string | null) =>
-    url ? <a className="badge-store" href={url}>Get it on<b>{name}</b></a> : <span className="badge-soon">Coming soon to<b>{name}</b></span>;
+  const store = (name: string, url: string | null | undefined) => {
+    // "On the App Store", but "on Google Play".
+    const words = <span>{url ? 'Get it on' : 'Coming soon to'}{name === 'App Store' ? ' the' : ''}<b>{name}</b></span>;
+    if (!stores) return <span className="badge-store waiting" aria-hidden="true"><PhoneIcon />{words}</span>;
+    return url ? <a className="badge-store" href={url}><PhoneIcon />{words}</a> : <span className="badge-store soon"><PhoneIcon />{words}</span>;
+  };
   return (
-    <div className="row">
-      {store('App Store', stores.ios)}
-      {store('Google Play', stores.android)}
+    <div className="row store-links">
+      {store('App Store', stores?.ios)}
+      {store('Google Play', stores?.android)}
     </div>
   );
 }

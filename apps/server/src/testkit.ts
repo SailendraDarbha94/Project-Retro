@@ -31,6 +31,10 @@ useAiClient(null);
 // And the AI generators are switched off, as on a server where nothing is set, whatever the developer's .env
 // says. A test of them switches them on for itself.
 env.ai.offered = false;
+// The creator side is switched on, whatever the developer's .env says, although a server where nothing is set
+// has it off: levels, sprites and creator pages are what most of these tests are about. The test of a server
+// without it switches it off for itself (creators-off.test.ts).
+env.creators.open = true;
 
 // ---------------------------------------------------------------- accounts
 

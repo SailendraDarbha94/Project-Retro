@@ -53,6 +53,48 @@ function mayPost(me: UserRow): UserRow {
   return me;
 }
 
+// ---------------------------------------------------------------- the creator side
+
+/**
+ * The creator side is what people make for others on the website: levels and sprites in its studio, a
+ * public page of their own with its picture, text, links and support links, and an account made there.
+ * The server offers it only where CREATORS is on. Otherwise the website shows none of it and promotes
+ * the app instead, and the requests for it are refused here as well, so that hiding the pages is not
+ * the only thing in the way.
+ *
+ * Switching it off deletes nothing. A level that was published before is still listed in the app, can
+ * be played, liked, saved and reported there, and an admin can still remove it. The admin routes are
+ * not part of the creator side.
+ */
+const CREATORS_OFF = 'Making levels, sprites and creator pages is switched off on this server.';
+
+/** Called first by every route that belongs to the creator side. */
+function creatorSide(): void {
+  if (!env.creators.open) throw new HttpError(403, CREATORS_OFF);
+}
+
+/** A profile that carries something only the creator side could have put there: something of a page, or the mark of a creator. */
+const HAS_PAGE = "is_creator != 0 OR bio != '' OR avatar != '' OR links != '[]' OR support != '[]' OR banner != 'plain' OR level_order != 'popular' OR pinned_level != 0";
+
+/** How long finding nothing is taken as the answer. */
+const KEPT_RECHECK_MS = 60_000;
+let nothingKeptAt = -Infinity;
+
+/**
+ * Whether anything made on the creator side is stored: a level, a sprite, or a profile with something of
+ * a page or marked as a creator's. The privacy policy and the terms go by this while the creator side is
+ * off: they leave out what they say about such things only where there are none.
+ *
+ * Every page of the website asks, and finding nothing means reading through every profile, so that
+ * answer is kept for a minute. While the creator side is off nothing new can appear anyway.
+ */
+function creatorWorkKept(): boolean {
+  if (Math.abs(now() - nothingKeptAt) < KEPT_RECHECK_MS) return false;
+  const kept = !!one<{ kept: number }>(`SELECT (EXISTS (SELECT 1 FROM levels) OR EXISTS (SELECT 1 FROM assets) OR EXISTS (SELECT 1 FROM users WHERE ${HAS_PAGE})) AS kept`)!.kept;
+  nothingKeptAt = kept ? -Infinity : now();
+  return kept;
+}
+
 /**
  * The email address typed into a sign-up form, or empty when the field was left empty. Giving one sends
  * a confirmation to an address nobody has checked yet, so one visitor can only do that a few times an hour.
@@ -66,7 +108,12 @@ function emailAtSignUp(req: Request): string {
   return email;
 }
 
+/**
+ * An account made on the website. The app never asks for this: there a guest profile is saved as an
+ * account (POST /auth/claim). So it belongs to the creator side, and is refused while that is off.
+ */
 api.post('/auth/register', wrap((req, res) => {
+  if (!env.creators.open) throw new HttpError(403, 'Accounts are made in the app: tap your picture at the top right, then Save my account.');
   rateLimit(`reg:${ip(req)}`, 10, 60_000);
   const username = checkUsername(req.body.username);
   const password = str(req.body.password, 'Password', 200, 8);
@@ -152,6 +199,8 @@ api.patch('/me', wrap((req, res) => {
   const b = req.body ?? {};
   const display = optStr(b.displayName, 'Display name', 24);
   const bio = optStr(b.bio, 'Bio', 280);
+  // The app changes a name and a colour. Everything else here is set on the website, for a creator's page.
+  if (bio !== undefined || b.links !== undefined || b.banner !== undefined || b.levelOrder !== undefined || b.pinnedLevel !== undefined || b.support !== undefined || b.avatar !== undefined) creatorSide();
   // A colour says nothing; a name, a text, links and a picture do.
   if (display !== undefined || bio !== undefined || b.links !== undefined || b.avatar !== undefined) mayPost(me);
   // Only what is being changed is checked, so an older name does not get in the way of saving something else.
@@ -586,11 +635,14 @@ api.get('/rooms/:code', wrap((req, res) => {
 
 /**
  * What the website and the app need to know about this server before anyone signs in: where the app can
- * be got (null for a store it is not in yet), and whether the server can send email, which decides
- * whether they offer an email address and a forgot-password link at all.
+ * be got (null for a store it is not in yet), whether the server can send email, which decides whether
+ * they offer an email address and a forgot-password link at all, and the creator side. `open` says
+ * whether it is offered, which decides what the website shows and whether the app points to it. `kept`
+ * says whether anything made there is stored, as it always may be while it is open: only without any do
+ * the privacy policy and the terms leave it out.
  */
 api.get('/app', wrap((_req, res) => {
-  res.json({ stores: readAppLinks(env.app).stores, email: mailReady() });
+  res.json({ stores: readAppLinks(env.app).stores, email: mailReady(), creators: { open: env.creators.open, kept: env.creators.open || creatorWorkKept() } });
 }));
 
 // ---------------------------------------------------------------- levels
@@ -734,22 +786,26 @@ api.get('/levels', wrap((req, res) => {
 
 /** What Publish will do for the person asking: `free` when their levels go live at once, and their level on the waiting list if one is there. */
 api.get('/me/publishing', wrap((req, res) => {
+  creatorSide();
   const me = auth(req);
   res.json({ free: publishesFreely(me), waiting: waitingLevelOf(me.id) });
 }));
 
 api.get('/levels/mine', wrap((req, res) => {
+  creatorSide();
   const me = auth(req);
   const rows = all<LevelRow>(`${LEVEL_SELECT} WHERE l.creator_id = ? AND l.status != 'removed' ORDER BY l.updated_at DESC`, me.id);
   res.json({ levels: rows.map(levelCard) });
 }));
 
 api.post('/levels/validate', wrap((req, res) => {
+  creatorSide();
   const { game, level } = readLevel(req.body);
   res.json({ errors: validateLevel(game, level) });
 }));
 
 api.post('/levels/generate', wrap((req, res) => {
+  creatorSide();
   const game = getGame(str(req.body.game, 'Game', 40));
   if (!game) throw bad('Unknown game');
   const seed = Number.isInteger(req.body.seed) ? req.body.seed : Math.floor(Math.random() * 0x7fffffff);
@@ -766,6 +822,7 @@ api.get('/levels/:id', wrap((req, res) => {
 }));
 
 api.post('/levels', wrap((req, res) => {
+  creatorSide();
   const me = mayPost(auth(req));
   rateLimit(`lvl:${me.id}`, 60, 60_000);
   const n = one<{ n: number }>("SELECT COUNT(*) AS n FROM levels WHERE creator_id = ? AND status != 'removed'", me.id)!.n;
@@ -782,6 +839,7 @@ api.post('/levels', wrap((req, res) => {
  * published, and its plays and likes stay as they are.
  */
 api.patch('/levels/:id', wrap((req, res) => {
+  creatorSide();
   const { me, row } = ownLevel(req);
   mayPost(me);
   const name = clean(str(req.body?.name, 'Level name', 40), 'level name');
@@ -790,6 +848,7 @@ api.patch('/levels/:id', wrap((req, res) => {
 }));
 
 api.put('/levels/:id', wrap((req, res) => {
+  creatorSide();
   const { me, row } = ownLevel(req);
   mayPost(me);
   const { game, level } = readLevel(req.body);
@@ -807,6 +866,7 @@ api.put('/levels/:id', wrap((req, res) => {
  * waits for an admin first. `status` in the answer says which happened: published or pending. See review.ts.
  */
 api.post('/levels/:id/publish', wrap((req, res) => {
+  creatorSide();
   const { me, row } = ownLevel(req);
   mayPost(me);
   const game = getGame(row.game);
@@ -819,12 +879,14 @@ api.post('/levels/:id/publish', wrap((req, res) => {
 
 /** Back to a draft: takes a published level out of the gallery, or a waiting one off the waiting list. */
 api.post('/levels/:id/unpublish', wrap((req, res) => {
+  creatorSide();
   const { row } = ownLevel(req);
   run("UPDATE levels SET status = 'draft', featured = 0, updated_at = ? WHERE id = ?", now(), row.id);
   res.json({ ok: true });
 }));
 
 api.delete('/levels/:id', wrap((req, res) => {
+  creatorSide();
   const { row } = ownLevel(req);
   run('DELETE FROM levels WHERE id = ?', row.id);
   res.json({ ok: true });
@@ -965,10 +1027,12 @@ api.get('/news', wrap((req, res) => {
 
 /** The sites a creator can be supported on, for the profile form. */
 api.get('/support/sites', wrap((_req, res) => {
+  creatorSide();
   res.json({ sites: supportSites() });
 }));
 
 api.get('/users/:username', wrap((req, res) => {
+  creatorSide();
   const me = maybeAuth(req);
   const u = one<UserRow>('SELECT * FROM users WHERE username = ?', req.params.username);
   if (!u || u.banned) throw new HttpError(404, 'Creator not found.');
@@ -1016,6 +1080,7 @@ function mayShare(me: UserRow): void {
 }
 
 api.get('/assets', wrap((req, res) => {
+  creatorSide();
   const me = maybeAuth(req);
   const q = req.query.q ? `%${String(req.query.q).replace(/[%_]/g, '').slice(0, 30)}%` : null;
   let rows: AssetRow[];
@@ -1029,6 +1094,7 @@ api.get('/assets', wrap((req, res) => {
 }));
 
 api.post('/assets', wrap((req, res) => {
+  creatorSide();
   const me = mayPost(auth(req));
   rateLimit(`asset:${me.id}`, 60, 60_000);
   const n = one<{ n: number }>('SELECT COUNT(*) AS n FROM assets WHERE creator_id = ?', me.id)!.n;
@@ -1041,6 +1107,7 @@ api.post('/assets', wrap((req, res) => {
 }));
 
 api.put('/assets/:id', wrap((req, res) => {
+  creatorSide();
   const me = mayPost(auth(req));
   const a = one<AssetRow>('SELECT * FROM assets WHERE id = ?', Number(req.params.id) || 0);
   if (!a || a.creator_id !== me.id) throw new HttpError(404, 'Sprite not found.');
@@ -1052,6 +1119,7 @@ api.put('/assets/:id', wrap((req, res) => {
 }));
 
 api.delete('/assets/:id', wrap((req, res) => {
+  creatorSide();
   const me = auth(req);
   const a = one<AssetRow>('SELECT * FROM assets WHERE id = ?', Number(req.params.id) || 0);
   if (!a || (a.creator_id !== me.id && !me.is_admin)) throw new HttpError(404, 'Sprite not found.');
@@ -1060,6 +1128,7 @@ api.delete('/assets/:id', wrap((req, res) => {
 }));
 
 api.get('/assets/:id/image.png', wrap((req, res) => {
+  creatorSide();
   const a = one<AssetRow>('SELECT * FROM assets WHERE id = ?', Number(req.params.id) || 0);
   if (!a) throw new HttpError(404, 'Sprite not found.');
   const sprite = cleanSprite(JSON.parse(a.data));
@@ -1076,16 +1145,18 @@ api.get('/assets/:id/image.png', wrap((req, res) => {
  * Making a level or a sprite from a typed description. The server offers it only where AI_GENERATORS is on.
  * Otherwise the website shows nothing of it, and the requests are refused here as well, so that hiding the
  * page is not the only thing in the way. The built-in generators that take no description are not part of
- * this: POST /levels/generate works either way.
+ * this: POST /levels/generate works either way. The generators are part of the creator studio, so they are
+ * off wherever the creator side is, whatever AI_GENERATORS says.
  */
 const SWITCHED_OFF = 'The AI generators are switched off on this server.';
+const aiOffered = (): boolean => env.creators.open && env.ai.offered;
 
 /**
  * AI generation costs money per call, so it needs a real account. The rate limit here only slows a flood of
  * requests; what the generators may cost is capped by the limits in ai-limits.ts.
  */
 function aiUser(req: Request): UserRow {
-  if (!env.ai.offered) throw new HttpError(403, SWITCHED_OFF);
+  if (!aiOffered()) throw new HttpError(403, SWITCHED_OFF);
   const me = auth(req);
   if (me.is_guest) throw new HttpError(403, 'Create an account to use the AI generators.');
   rateLimit(`ai:${me.id}`, 12, 10 * 60_000);
@@ -1093,15 +1164,15 @@ function aiUser(req: Request): UserRow {
 }
 
 /** Whether a request would be put to Claude at all: the generators are offered, Claude is set up, and no limit is at zero. */
-const aiOn = (): boolean => env.ai.offered && aiConfigured() && limitsAllowAi();
+const aiOn = (): boolean => aiOffered() && aiConfigured() && limitsAllowAi();
 
 /**
  * What the website goes by: whether to show the generators at all (`offered`), whether Claude answers
  * them (`enabled`), and what this account has left today.
  */
 function aiStatus(me: UserRow | null) {
-  const mine = env.ai.offered && me && !me.is_guest ? allowance(me.id) : null;
-  return { offered: env.ai.offered, enabled: aiOn(), limit: env.ai.dailyLimit, left: mine ? mine.left : null, nextAt: mine ? mine.nextAt : null, budgetLeft: budgetLeft() };
+  const mine = aiOffered() && me && !me.is_guest ? allowance(me.id) : null;
+  return { offered: aiOffered(), enabled: aiOn(), limit: env.ai.dailyLimit, left: mine ? mine.left : null, nextAt: mine ? mine.nextAt : null, budgetLeft: budgetLeft() };
 }
 
 /** "5 minutes", "1 hour", "3 hours": a wait, rounded up. */
@@ -1177,7 +1248,9 @@ api.get('/admin/stats', wrap((req, res) => {
     matchesToday: n('SELECT COUNT(*) AS n FROM scores WHERE created_at > ?', now() - 86_400_000),
     openReports: n("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"),
     // What the AI generators have cost this calendar month, in millionths of a dollar, against the month's budget.
-    ai: { offered: env.ai.offered, enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
+    // Whether the creator side is offered at all: see creatorSide above.
+    creatorsOpen: env.creators.open,
+    ai: { offered: aiOffered(), enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
     live: roomStats(),
   });
 }));

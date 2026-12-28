@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { GAMES, LocalSim, type GameDef } from '@retro/engine';
+import { Link, useLocation } from 'react-router-dom';
+import { GAMES, LocalSim, stepGame, type GameDef } from '@retro/engine';
 import { CanvasGfx } from '@retro/runtime/src/gfx.ts';
 import { api, timeAgo, type LevelCard, type NewsItem } from '../api.ts';
+import { useCreatorsOpen } from '../site.tsx';
 import { useAiOffered } from '../ui/ai.tsx';
 import { LevelCardView, StoreLinks, useLoad, useStores } from '../ui/bits.tsx';
 import { GameIcon, PixelText } from '../ui/pixel.tsx';
@@ -56,12 +57,85 @@ function Attract() {
   );
 }
 
+/**
+ * Where each game's picture is taken: this many ticks into its first level, with every seat played by the
+ * computer and always the same match, so the page shows the same moment to everyone. A game that is not
+ * listed gets a moment six seconds in.
+ */
+const STILL_AT: Record<string, number> = { tanks: 240, swarm: 900, boom: 480, neon: 480, island: 240, bounce: 120, lift: 480, racer: 360, rift: 600, bigtop: 480 };
+
+/** One real moment of a game, drawn by the game itself. Nothing here is a made-up picture. */
+function Still({ game }: { game: GameDef }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current!;
+    const draw = () => {
+      const level = game.levels[0];
+      const players = game.maxPlayers;
+      const s = game.init({ level, players, seed: 1 });
+      const ticks = STILL_AT[game.id] ?? 360;
+      for (let t = 0; t < ticks; t++) stepGame(game, s, Array.from({ length: players }, (_, i) => game.bot(s, i, level) | 0), level);
+      const gfx = new CanvasGfx(canvas);
+      gfx.load(game);
+      game.draw(s, gfx, 0, level);
+    };
+    // Played only when the picture is about to come into view, so the page opens without waiting for ten matches.
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      draw();
+    }, { rootMargin: '400px' });
+    seen.observe(canvas);
+    return () => seen.disconnect();
+  }, [game]);
+  return <canvas ref={ref} className="px" width={game.view.w} height={game.view.h} role="img" aria-label={`A moment from ${game.name}, played by computer players`} />;
+}
+
+/** What you do in each game, in the words the game itself uses for its controls and its goal. */
+const ABOUT: Record<string, string> = {
+  tanks: 'Keep the enemy tanks away from your tower, and grab the crates the flashing ones drop.',
+  swarm: 'Fly, fire, and set off a pulse that wipes shots and scares the divers. Pop the green pods for power-ups.',
+  boom: 'Drop a bomb, then get round a corner. Crack crates for more bombs, longer blasts and speed. Last robot ticking wins the round.',
+  neon: 'Steer your dart, boost while the meter lasts and leap a trail once a round. Last dart gliding wins the round.',
+  island: 'Run, jump and throw coconuts. Eat fruit before your energy runs out. Whoever reaches the conch wins it for the team.',
+  bounce: 'Every bounce takes you a floor higher. Dazzle the guards with glitter, take every gem, then grab the rope.',
+  lift: 'Ride the lifts, search the vault doors, duck the high shots and hop the low ones. Take every disc, then reach the van.',
+  racer: 'Dodge the traffic, the oil and the scenery. Grab fuel cans, hit the boost pads and fire the nitro.',
+  rift: 'Run, jump and aim eight ways. Shoot the supply pods for new weapons, and seal the rift together.',
+  bigtop: 'Pedal, jump through the hoops, duck and slide. Clean stunts in a row multiply your score.',
+};
+
+const players = (g: GameDef) => (g.minPlayers === g.maxPlayers ? `${g.maxPlayers} players` : `${g.minPlayers} to ${g.maxPlayers} players`);
+
+/** What the app does besides the games. Every line is something the app does today. */
+const IN_THE_APP: { tag: string; tone: string; title: string; text: string }[] = [
+  { tag: 'Party night', tone: 'gold', title: 'Several games, one winner', text: 'Line up a run of games for the evening. The points from each one add up, and the room has one winner at the end.' },
+  { tag: 'Computer players', tone: 'teal', title: 'Never a seat short', text: 'The host can fill empty seats with computer players, so two friends still get a four-player match. You can also practise any level alone.' },
+  { tag: 'Voice', tone: 'coral', title: 'Hold to talk', text: 'Hold the talk button to speak to the room, like a walkie-talkie. Voices are passed straight on and never stored, and one button silences everyone.' },
+  { tag: 'Guests first', tone: 'green', title: 'Play before you sign up', text: 'The app opens straight into a guest profile. Save an account later, when you want to keep your friends and your scores.' },
+  { tag: 'Friends', tone: 'teal', title: 'Invites and leaderboards', text: 'Add friends, see who is online and invite them from inside your room. Every game has a leaderboard for everyone and one for your friends.' },
+  { tag: 'Two looks', tone: 'gold', title: 'Pixel or smooth', text: 'Hard pixels, or the same art redrawn with rounded shapes. Hold the phone upright or sideways: the picture and the controls rearrange to fit.' },
+  { tag: 'Your controls', tone: 'green', title: 'Set them up your way', text: 'Three sizes each for the d-pad and the buttons, a left-handed layout, eight colours for A and B, and vibration you can turn down or off.' },
+  { tag: 'Fair play', tone: 'coral', title: 'Block and report', text: 'Block or report a player from the three dots beside their name. After a block neither of you hears the other, and they are not told.' },
+];
+
 export function Landing() {
-  const featured = useLoad(() => api<{ levels: LevelCard[] }>('/levels?limit=8'));
+  // Undefined until the server has said whether the creator side is open, false if it cannot be asked.
+  const creators = useCreatorsOpen();
+  const featured = useLoad(() => (creators ? api<{ levels: LevelCard[] }>('/levels?limit=8') : Promise.resolve({ levels: [] })), [creators]);
   const news = useLoad(() => api<{ news: NewsItem[] }>('/news'));
   const stores = useStores();
   // False until the server has said that it offers them, and when it cannot be asked.
   const aiOffered = useAiOffered(false);
+  const levels = GAMES.reduce((n, g) => n + g.levels.length, 0);
+  const inStores = [stores?.ios && 'the App Store', stores?.android && 'Google Play'].filter(Boolean);
+
+  // The links at the top of every page lead to places on this one.
+  const { hash, key } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, key]);
+
   return (
     <>
       <section className="hero">
@@ -69,14 +143,22 @@ export function Landing() {
           <div>
             <PixelText text={'PLAY TOGETHER.\nFROM ANYWHERE.'} px={6} color="var(--gold)" />
             <p className="lede">
-              {GAMES.length} original 8-bit party games on your phone. Open a room, share the four-letter code, and up to four friends are in the same match wherever they are.
+              {GAMES.length} original 8-bit party games for your phone. Open a room, share the four-letter code, and up to four of you are in the same match, wherever you are.
             </p>
-            <div className="row">
-              <a className="btn" href="#get">Get the app</a>
-              <Link className="btn teal" to="/studio">Build a level</Link>
-            </div>
+            <StoreLinks stores={stores} />
+            <p className="small dim under">No sign-up needed: the app opens with a guest profile, ready to play.</p>
+            {creators && <div className="row"><Link className="btn teal" to="/studio">Build a level</Link></div>}
           </div>
           <Attract />
+        </div>
+      </section>
+
+      <section className="facts" aria-label="Project Retro in numbers">
+        <div className="wrap">
+          <div className="stat"><div className="n">{GAMES.length}</div><div className="l">original games</div></div>
+          <div className="stat"><div className="n">{levels}</div><div className="l">levels built in</div></div>
+          <div className="stat"><div className="n">4</div><div className="l">players in a room</div></div>
+          <div className="stat"><div className="n">0</div><div className="l">sign-ups before you play</div></div>
         </div>
       </section>
 
@@ -84,16 +166,21 @@ export function Landing() {
         <div className="wrap">
           <div className="head">
             <PixelText text="THE GAMES" px={4} />
-            <p className="lede">Tanks, platformers, shooters, racers and arena brawls. Every one is built for two to four players and plays just as well alone.</p>
+            <p className="lede">Tanks, platformers, shooters, racers and arena brawls, every one built for up to four players. Short of a friend? Computer players take the empty seats.</p>
           </div>
-          <div className="grid">
+          <div className="games">
             {GAMES.map((g) => (
               <div className="card game-card" key={g.id}>
-                <div className="icon"><GameIcon game={g} scale={3} /></div>
-                <div>
-                  <h3>{g.name}</h3>
-                  <div className="meta">{g.genre} · {g.minPlayers === g.maxPlayers ? g.maxPlayers : `${g.minPlayers}-${g.maxPlayers}`} players · {g.coop ? 'co-op' : 'versus'}</div>
-                  <div className="small">{g.tagline}</div>
+                <Still game={g} />
+                <div className="about">
+                  <div className="name"><GameIcon game={g} scale={2} /><h3>{g.name}</h3></div>
+                  <div className="tags">
+                    <span className="tag">{g.genre}</span>
+                    <span className={`tag ${g.coop ? 'teal' : 'coral'}`}>{g.coop ? 'Together' : 'Versus'}</span>
+                  </div>
+                  <p className="tagline">{g.tagline}</p>
+                  {ABOUT[g.id] && <p className="small dim">{ABOUT[g.id]}</p>}
+                  <div className="meta">{players(g)} · {g.levels.length} levels</div>
                 </div>
               </div>
             ))}
@@ -101,7 +188,7 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="how">
         <div className="wrap">
           <div className="head"><PixelText text="HOW A PARTY STARTS" px={4} /></div>
           <div className="steps">
@@ -125,26 +212,43 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="section">
+      <section className="section" id="app">
         <div className="wrap">
           <div className="head">
-            <PixelText text="MADE BY PLAYERS" px={4} />
-            <p className="lede">Every game takes community levels. The studio runs in your browser: paint tiles, {aiOffered ? 'let the AI rough out an idea' : 'roll a fresh layout'}, test it on the spot, and publish it to every phone.</p>
+            <PixelText text="IN THE APP" px={4} />
+            <p className="lede">Everything around the games is there to get a room of friends playing, and to keep it friendly.</p>
           </div>
-          <div className="features">
-            <div className="card"><span className="tag teal">Level editor</span><h3 style={{ margin: '10px 0 6px' }}>Paint, check, play</h3><p className="small dim">A tile editor for each game with the game's own rules built in. It tells you what is wrong before anyone has to find out the hard way, and a test-play window sits next to the canvas.</p></div>
-            {/* The AI generators are advertised only where the server offers them. Otherwise the card is about the generator every game has. */}
-            {aiOffered
-              ? <div className="card"><span className="tag gold">AI generators</span><h3 style={{ margin: '10px 0 6px' }}>Describe it, get a draft</h3><p className="small dim">"A river splits the map with two bridges." The level generator answers with a playable layout to refine. The sprite generator draws pixel art from a sentence.</p></div>
-              : <div className="card"><span className="tag gold">Generators</span><h3 style={{ margin: '10px 0 6px' }}>Roll a fresh layout</h3><p className="small dim">Every game has its own generator. One click gives you a new layout at the difficulty you pick, one that already passes the game's checks, ready to refine by hand.</p></div>}
-            <div className="card"><span className="tag coral">Custom art</span><h3 style={{ margin: '10px 0 6px' }}>Reskin any level</h3><p className="small dim">Draw your own sprites in the pixel editor and swap them into a level, so your stage looks like nobody else's.</p></div>
-            <div className="card"><span className="tag green">Creator profiles</span><h3 style={{ margin: '10px 0 6px' }}>A page of your own</h3><p className="small dim">Your avatar, colours, links and everything you have published. Add your page on Buy Me a Coffee, Ko-fi, PayPal or Patreon and supporters can give to you directly.</p></div>
+          <div className="grid">
+            {IN_THE_APP.map((f) => (
+              <div className="card" key={f.tag}><span className={`tag ${f.tone}`}>{f.tag}</span><h3 style={{ margin: '10px 0 6px' }}>{f.title}</h3><p className="small dim" style={{ margin: 0 }}>{f.text}</p></div>
+            ))}
           </div>
-          <div className="row" style={{ marginTop: 22 }}><Link className="btn teal" to="/studio">Open the studio</Link><Link className="btn ghost" to="/levels">Browse levels</Link></div>
         </div>
       </section>
 
-      {!!featured.data?.levels.length && (
+      {/* The creator side, shown only while the server has it switched on. */}
+      {creators && (
+        <section className="section">
+          <div className="wrap">
+            <div className="head">
+              <PixelText text="MADE BY PLAYERS" px={4} />
+              <p className="lede">Every game takes community levels. The studio runs in your browser: paint tiles, {aiOffered ? 'let the AI rough out an idea' : 'roll a fresh layout'}, test it on the spot, and publish it to every phone.</p>
+            </div>
+            <div className="features">
+              <div className="card"><span className="tag teal">Level editor</span><h3 style={{ margin: '10px 0 6px' }}>Paint, check, play</h3><p className="small dim">A tile editor for each game with the game's own rules built in. It tells you what is wrong before anyone has to find out the hard way, and a test-play window sits next to the canvas.</p></div>
+              {/* The AI generators are advertised only where the server offers them. Otherwise the card is about the generator every game has. */}
+              {aiOffered
+                ? <div className="card"><span className="tag gold">AI generators</span><h3 style={{ margin: '10px 0 6px' }}>Describe it, get a draft</h3><p className="small dim">"A river splits the map with two bridges." The level generator answers with a playable layout to refine. The sprite generator draws pixel art from a sentence.</p></div>
+                : <div className="card"><span className="tag gold">Generators</span><h3 style={{ margin: '10px 0 6px' }}>Roll a fresh layout</h3><p className="small dim">Every game has its own generator. One click gives you a new layout at the difficulty you pick, one that already passes the game's checks, ready to refine by hand.</p></div>}
+              <div className="card"><span className="tag coral">Custom art</span><h3 style={{ margin: '10px 0 6px' }}>Reskin any level</h3><p className="small dim">Draw your own sprites in the pixel editor and swap them into a level, so your stage looks like nobody else's.</p></div>
+              <div className="card"><span className="tag green">Creator profiles</span><h3 style={{ margin: '10px 0 6px' }}>A page of your own</h3><p className="small dim">Your avatar, colours, links and everything you have published. Add your page on Buy Me a Coffee, Ko-fi, PayPal or Patreon and supporters can give to you directly.</p></div>
+            </div>
+            <div className="row" style={{ marginTop: 22 }}><Link className="btn teal" to="/studio">Open the studio</Link><Link className="btn ghost" to="/levels">Browse levels</Link></div>
+          </div>
+        </section>
+      )}
+
+      {creators && !!featured.data?.levels.length && (
         <section className="section">
           <div className="wrap">
             <div className="head spread"><PixelText text="FRESH FROM THE COMMUNITY" px={4} /><Link to="/levels">All levels</Link></div>
@@ -175,12 +279,17 @@ export function Landing() {
 
       <section className="section" id="get">
         <div className="wrap">
-          <div className="card" style={{ display: 'grid', gap: 16 }}>
-            <PixelText text="GET THE APP" px={4} color="var(--gold)" />
-            <p className="dim" style={{ maxWidth: '60ch' }}>
-              Project Retro runs on iPhone and Android.
-              {stores && !(stores.ios && stores.android) && ' Store listings are on the way; until then the app is installed from a development build.'}
-            </p>
+          <div className="card get">
+            <div>
+              <PixelText text="GET THE APP" px={4} color="var(--gold)" />
+              {/* Says only what the server's settings show: a store is named as open once its link is set. */}
+              <p className="dim">
+                {!stores ? ' '
+                  : inStores.length === 2 ? 'Project Retro is on the App Store and Google Play. Install it, open a room and send the code round.'
+                    : inStores.length === 1 ? `Project Retro is on ${inStores[0]}. ${stores.ios ? 'Google Play' : 'The App Store'} is on the way.`
+                      : 'Project Retro is on its way to the App Store and Google Play. These two turn into links the day it is there.'}
+              </p>
+            </div>
             <StoreLinks stores={stores} />
           </div>
         </div>

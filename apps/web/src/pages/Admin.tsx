@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import { api, errText, timeAgo, type LevelCard, type NewsItem, type User } from '../api.ts';
+import { useCreatorsOpen } from '../site.tsx';
 import { useLoad, useToast } from '../ui/bits.tsx';
 import { REPORTS_CHANGED } from '../ui/Layout.tsx';
 import { Decide } from '../ui/review.tsx';
@@ -10,12 +12,17 @@ type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports';
 /** Suspending a player or removing a level closes the reports about them, so the count in the top bar is asked again. */
 const recount = () => window.dispatchEvent(new Event(REPORTS_CHANGED));
 
-interface Stats { users: number; guests: number; creators: number; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; ai: { offered: boolean; enabled: boolean; generations: number; spentMicros: number; budgetMicros: number; dailyLimit: number }; live: { rooms: number; players: number; playing: number } }
+interface Stats { users: number; guests: number; creators: number; creatorsOpen: boolean; online: number; levelsPublished: number; levelsDraft: number; matches: number; matchesToday: number; openReports: number; ai: { offered: boolean; enabled: boolean; generations: number; spentMicros: number; budgetMicros: number; dailyLimit: number }; live: { rooms: number; players: number; playing: number } }
 interface AdminUser extends User { isGuest: boolean; isAdmin: boolean; banned: boolean; lastSeen: number }
 interface Report {
   id: number; reason: string; reporter: string; createdAt: number;
   level: { id: number; name: string; game: string; thumbUrl: string } | null;
   user: Pick<User, 'id' | 'username' | 'displayName' | 'avatarUrl'> & { seenName: string } | null;
+}
+
+/** Someone's name, leading to their public page where the website has such pages: only with the creator side switched on. */
+function PageLink({ username, children }: { username: string; children: ReactNode }) {
+  return useCreatorsOpen() ? <Link to={`/c/${username}`}>{children}</Link> : <>{children}</>;
 }
 
 /** Millionths of a dollar as dollars and cents. */
@@ -31,6 +38,8 @@ function Overview() {
     ['Rooms open', d.live.rooms], ['Players in rooms', d.live.players], ['Matches running', d.live.playing], ['Matches today', d.matchesToday],
     ['Matches all time', d.matches], ['Published levels', d.levelsPublished], ['Draft levels', d.levelsDraft], ['Open reports', d.openReports],
   ];
+  // Whether the website has its studio, community levels and creator pages, or promotes the app only (the server's CREATORS setting).
+  cells.push(['Creator side', d.creatorsOpen ? 'On' : 'Off']);
   // Switched off and nothing spent this month: one word says it. Otherwise the month's count, and what Claude
   // has cost against the budget; no new AI generation starts once the cost reaches it.
   if (!d.ai.offered && d.ai.generations === 0) cells.push(['AI generators', 'Off']);
@@ -52,6 +61,7 @@ function Overview() {
 type ListedUser = AdminUser & { approved: boolean };
 
 function Users({ say }: { say(m: string): void }) {
+  const creators = useCreatorsOpen();
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const list = useLoad(() => api<{ users: ListedUser[] }>(`/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`), [query]);
@@ -76,14 +86,15 @@ function Users({ say }: { say(m: string): void }) {
           <tbody>
             {list.data?.users.map((u) => (
               <tr key={u.id} style={u.banned ? { opacity: 0.55 } : undefined}>
-                <td><div className="row" style={{ gap: 8 }}><img className="px" src={u.avatarUrl} width={24} height={24} alt="" /><span><Link to={`/c/${u.username}`}>{u.displayName}</Link> <span className="dim">@{u.username}</span></span></div></td>
+                <td><div className="row" style={{ gap: 8 }}><img className="px" src={u.avatarUrl} width={24} height={24} alt="" /><span><PageLink username={u.username}>{u.displayName}</PageLink> <span className="dim">@{u.username}</span></span></div></td>
                 <td>{u.banned ? <span className="tag coral">Suspended</span> : u.isAdmin ? <span className="tag gold">Admin</span> : u.isCreator ? <span className="tag teal">Creator</span> : u.isGuest ? <span className="tag">Guest</span> : 'Player'}</td>
                 <td className="dim">{u.lastSeen ? timeAgo(u.lastSeen) : 'never'}</td>
                 <td className="dim">{new Date(u.joinedAt).toLocaleDateString()}</td>
                 <td>
                   <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                    <button className="btn small ghost" onClick={() => set(u, { isCreator: !u.isCreator }, u.isCreator ? 'Creator badge removed' : 'Marked as creator')}>{u.isCreator ? 'Uncreator' : 'Creator'}</button>
-                    {!u.isAdmin && (
+                    {/* The creator badge and the approval of someone's levels mean something only where levels can be made. */}
+                    {creators && <button className="btn small ghost" onClick={() => set(u, { isCreator: !u.isCreator }, u.isCreator ? 'Creator badge removed' : 'Marked as creator')}>{u.isCreator ? 'Uncreator' : 'Creator'}</button>}
+                    {creators && !u.isAdmin && (
                       <button className="btn small ghost" title={u.approved ? 'Their levels go live without waiting. Press to make their next level wait for approval again.' : 'Their next level waits for approval. Press to let their levels go live without waiting.'}
                         onClick={() => set(u, { approved: !u.approved }, u.approved ? 'Their next level waits for approval again' : 'Their levels now go live without waiting')}>{u.approved ? 'Unapprove' : 'Approve'}</button>
                     )}
@@ -107,9 +118,10 @@ type Show = (typeof SHOWS)[number];
 
 /** Levels that new creators sent for approval, oldest first. Each is opened in the editor to look at and play, then approved or refused. */
 function Waiting({ say, onChange }: { say(m: string): void; onChange(): void }) {
+  const creators = useCreatorsOpen();
   const list = useLoad(() => api<{ levels: LevelCard[] }>('/admin/levels?status=pending'));
   if (list.error) return <p className="error">{list.error}</p>;
-  if (list.data?.levels.length === 0) return <p className="dim">No levels are waiting. A new creator&apos;s first level shows up here when they publish it.</p>;
+  if (list.data?.levels.length === 0) return <p className="dim">No levels are waiting. {creators === false ? 'Nobody can send one while the creator side is switched off.' : 'A new creator\'s first level shows up here when they publish it.'}</p>;
   return (
     <div className="stack">
       {list.data?.levels.map((l) => (
@@ -118,9 +130,10 @@ function Waiting({ say, onChange }: { say(m: string): void; onChange(): void }) 
           {/* Wide enough to hold its buttons: on a narrow screen it moves below the picture instead of being squeezed beside it. */}
           <div className="grow" style={{ flexBasis: 260 }}>
             <b>{l.name}</b> <span className="dim small">({l.gameName})</span>
-            <div className="dim small" style={{ margin: '4px 0 10px' }}>by <Link to={`/c/${l.creatorUsername}`}>{l.creator}</Link> @{l.creatorUsername}, sent {timeAgo(l.askedAt ?? l.updatedAt)}</div>
+            <div className="dim small" style={{ margin: '4px 0 10px' }}>by <PageLink username={l.creatorUsername}>{l.creator}</PageLink> @{l.creatorUsername}, sent {timeAgo(l.askedAt ?? l.updatedAt)}</div>
             <div className="row">
-              <Link className="btn small ghost" to={`/studio/level/${l.id}`}>Open and play</Link>
+              {/* The level editor is part of the creator side. Without it a waiting level can be decided on, but not opened. */}
+              {creators && <Link className="btn small ghost" to={`/studio/level/${l.id}`}>Open and play</Link>}
               <Decide level={l} say={say} onDone={() => { list.reload(); onChange(); }} />
             </div>
           </div>
@@ -160,7 +173,7 @@ function LevelsTab({ say }: { say(m: string): void }) {
                   {status === 'refused' && <div className="small dim" style={{ marginTop: 4, overflowWrap: 'anywhere' }}>Refused: {l.reviewNote || 'no reason given'}</div>}
                 </td>
                 <td>{l.gameName}</td>
-                <td><Link to={`/c/${l.creatorUsername}`}>{l.creator}</Link></td>
+                <td><PageLink username={l.creatorUsername}>{l.creator}</PageLink></td>
                 <td>{l.plays}</td><td>{l.likes}</td>
                 <td className="dim">{timeAgo(l.updatedAt)}</td>
                 <td>
@@ -247,7 +260,7 @@ function Reports({ say }: { say(m: string): void }) {
             {user && <img className="px" src={user.avatarUrl} alt="" style={{ width: 64, border: '2px solid #000' }} />}
             <div className="grow">
               {level && <><b>{level.name}</b> <span className="dim small">({level.game})</span></>}
-              {user && <><b><Link to={`/c/${user.username}`}>{user.displayName}</Link></b> <span className="dim small">@{user.username}{user.seenName !== user.displayName ? `, called "${user.seenName}" when reported` : ''}</span></>}
+              {user && <><b><PageLink username={user.username}>{user.displayName}</PageLink></b> <span className="dim small">@{user.username}{user.seenName !== user.displayName ? `, called "${user.seenName}" when reported` : ''}</span></>}
               <span className="dim small"> reported by {r.reporter ? `@${r.reporter}` : 'a deleted account'}, {timeAgo(r.createdAt)}</span>
               <p style={{ margin: '6px 0 10px', overflowWrap: 'anywhere' }}>{r.reason}</p>
               <div className="row">

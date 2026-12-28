@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
 import { api, type Game, type LeaderEntry, type LevelCard } from '@/lib/api';
-import { useLoad } from '@/lib/hooks';
+import { useCreatorsOpen, useLoad } from '@/lib/hooks';
 import { createRoom, playSolo } from '@/lib/play';
 import { useSession } from '@/lib/session';
 import { C, useLook } from '@/lib/theme';
@@ -18,6 +18,8 @@ export default function GameScreen() {
   const levels = useLoad(() => api<{ levels: LevelCard[] }>(`/levels?game=${encodeURIComponent(id)}&limit=8`), key);
   const board = useLoad(() => api<{ entries: LeaderEntry[] }>(`/leaderboard?game=${encodeURIComponent(id)}&limit=5`), key);
   const game = games.data?.games.find((g) => g.id === id);
+  // Community levels are listed while people can make them on the website, and afterwards for as long as this game has one.
+  const creators = useCreatorsOpen();
   const back = () => router.back();
 
   if (!game) {
@@ -78,15 +80,17 @@ export default function GameScreen() {
         ))}
       </Section>
 
-      <Section title="Community levels">
-        {!levels.data ? (
-          levels.error ? <Note tone="error">{levels.error}</Note> : <Loading />
-        ) : levels.data.levels.length === 0 ? (
-          <Note>Nobody has published a level for this game yet.</Note>
-        ) : (
-          levels.data.levels.map((l) => <LevelRow key={l.id} level={l} onHide={levels.reload} />)
-        )}
-      </Section>
+      {creators || game.communityLevels > 0 || levels.data?.levels.length ? (
+        <Section title="Community levels">
+          {!levels.data ? (
+            levels.error ? <Note tone="error">{levels.error}</Note> : <Loading />
+          ) : levels.data.levels.length === 0 ? (
+            <Note>Nobody has published a level for this game yet.</Note>
+          ) : (
+            levels.data.levels.map((l) => <LevelRow key={l.id} level={l} onHide={levels.reload} />)
+          )}
+        </Section>
+      ) : null}
 
       <Section title="Top scores">
         {!board.data ? (

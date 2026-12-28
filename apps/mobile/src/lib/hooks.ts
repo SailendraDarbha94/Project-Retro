@@ -52,3 +52,13 @@ export function useEmailOn(): boolean | undefined {
   const app = useLoad(() => api<{ email?: boolean }>('/app'), 'app');
   return app.data ? !!app.data.email : app.error ? false : undefined;
 }
+
+/**
+ * Whether the server offers the creator side: the studio on the website where people make levels and
+ * sprites and set up a page of their own. Only then does the app point to it. Undefined until the server
+ * has answered; false if it cannot say, so that the app never sends anyone to a page that is not there.
+ */
+export function useCreatorsOpen(): boolean | undefined {
+  const app = useLoad(() => api<{ creators?: { open?: boolean } }>('/app'), 'app');
+  return app.data ? !!app.data.creators?.open : app.error ? false : undefined;
+}

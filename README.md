@@ -1,8 +1,9 @@
 # Project Retro
 
 Original 8-bit party games you play with friends from anywhere: one player opens a room, shares the
-four-letter code, and up to four people are in the same match. A phone app for players, a website for
-creators, and one shared rules engine so every device runs exactly the same game.
+four-letter code, and up to four people are in the same match. A phone app for players, a website that
+promotes the app and can open a studio for creators, and one shared rules engine so every device runs
+exactly the same game.
 
 ## What is in here
 
@@ -11,7 +12,7 @@ creators, and one shared rules engine so every device runs exactly the same game
 | `packages/engine` | The games and everything they share: fixed 60 Hz simulation, seeded randomness, sprites as text grids, bitmap font, level validation and generators, netcode (server-authoritative with client prediction). |
 | `packages/runtime` | The play screen: a canvas page with touch controls for a phone held either way, lobby, results, sound and voices. The phone app shows it in a web view; the level editor uses it for test play. |
 | `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators (switched off unless a setting turns them on), admin API. SQLite file database, no external services needed. Also serves the play page and, once it is built, the website. |
-| `apps/web` | Creator website: level editor, pixel sprite editor, AI generators where the server offers them, creator pages with support links, admin dashboard. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
+| `apps/web` | The website. It always has the landing page that promotes the app, the privacy, terms, contact and delete-account pages, the pages that emailed links and invite links open, and the admin dashboard. Where the server has [the creator side](#the-creator-side) switched on it also has the studio: level editor, pixel sprite editor, AI generators where the server offers them, and creator pages with support links. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
 | `apps/mobile` | The player app (Expo / React Native): Home, Gallery, Social and Settings tabs, the player's profile behind their picture at the top right, plus the room screen. |
 | `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app icon set. |
 
@@ -127,7 +128,9 @@ npm run server
 npm run web
 ```
 
-The server is on http://localhost:4000 and the creator site on http://localhost:5173. `npm run seed`
+The server is on http://localhost:4000 and the website on http://localhost:5173. The website shows the
+studio, the community levels and the creators' pages only while the server runs with `CREATORS=on` in
+`apps/server/.env`: see [The creator side](#the-creator-side). `npm run seed`
 adds demo accounts (listed in `apps/server/src/seed.ts`), sample levels, one level that waits for approval, scores and news; it is safe
 to run again. This is the setup for development, where the website runs separately so that it reloads as
 you edit. On a real server one process serves everything: see [Hosting](#hosting). Once `npm run build`
@@ -150,7 +153,7 @@ That starts the bundler and opens the app in Expo Go on the iOS simulator (`run 
 Android emulator). On a real phone, install Expo Go, run `npm run mobile` and scan the QR code; the
 phone must be on the same network as this computer. In development the app finds the game server on
 the computer running the bundler. For a hosted server set `EXPO_PUBLIC_API_URL` (and
-`EXPO_PUBLIC_WEB_URL` for the creator site link).
+`EXPO_PUBLIC_WEB_URL` for the website).
 
 The app opens as a guest straight away; Profile (your picture, top right) has "Save my account" to keep friends and scores.
 
@@ -159,8 +162,8 @@ or presses the talk button, the app asks them to agree to the terms, once. Until
 made-up name and does not pass their voice on (`mayPost` in `apps/server/src/api.ts`, `voice` in
 `apps/server/src/rooms.ts`). Saving an account counts as agreeing, as its form says.
 
-A saved account can change its password under Profile in the app, or on the creator site under Profile
-(`/studio/profile`). It asks for the current password and signs the account out everywhere else, so other
+A saved account can change its password under Profile in the app, or on the website: under Profile in the
+studio (`/studio/profile`), or on the account page (`/account`) where the creator side is switched off. It asks for the current password and signs the account out everywhere else, so other
 phones and browsers need the new one. A phone that is in a room at that moment plays on with the connection
 it has and is turned away the next time it connects.
 
@@ -246,6 +249,39 @@ screen rotation. The ones the play screen needs are the `Prefs` in
   silences everyone. The app records (16 kHz, about 11 kB a second once packed, see
   `packages/engine/src/voice.ts`), the server passes each piece straight to the others in the room who
   have not muted, and nothing is stored. One stretch of talking ends after 30 seconds.
+
+### The creator side
+
+The creator side is what people make for others on the website: the studio with its level editor and sprite
+editor, the list of community levels, each creator's public page with its links and support links, and
+signing up on the website. **It is switched off unless the server runs with `CREATORS=on`**, so a new server
+promotes the app and nothing else. Switching it off deletes nothing, and switching it on brings everything
+back as it was.
+
+Switched off:
+
+- **The website** is the landing page that promotes the app, the privacy, terms, contact and delete-account
+  pages, the pages that emailed links open (a new password, confirming an address) and the page an invite
+  link opens. The studio, the levels list and the creators' pages answer like an address that does not exist,
+  and nothing links to them. `/login` stays, with no link to it, and only signs in: it is how an admin
+  reaches the Admin pages. A signed-in account finds its password and recovery email at `/account`.
+- **The server** refuses what belongs to the creator side with 403, for admins as well: saving, publishing,
+  changing or deleting a level, everything about sprites, a creator's page and what it is made of (picture,
+  text, links, support links, banner), and making an account on the website. Accounts are made in the app.
+  The AI generators are off with it, whatever `AI_GENERATORS` says. The rule is `creatorSide()` in
+  `apps/server/src/api.ts`.
+- **What keeps working** is everything the app does. A level that was published before stays in the app's
+  lists and can be played, liked, saved and reported, and an admin can still remove it. The Admin pages work
+  as before.
+- **The app** hides its link to the studio. It shows community levels only where there are any, so on a
+  server where none was ever published each game has its built-in levels and nothing else.
+- **The privacy policy and the terms** describe levels, sprites and creator pages only where there are any:
+  in full while the creator side is on, in one short section while it is off but the server still stores
+  some of what was made, and not at all on a server that stores none. The server says which it is at
+  `GET /api/app` (`creators.open` and `creators.kept`).
+
+Tests run with it switched on (`apps/server/src/testkit.ts`), because most of them are about making things.
+`apps/server/src/creators-off.test.ts` covers a server with it off.
 
 ### A new creator's first level
 
@@ -383,8 +419,8 @@ server for it: no account with any of those sites and no keys.
 ### Privacy, terms and contact
 
 The website has three public pages that need no sign-in: `/privacy`, `/terms` and `/contact`. They are linked
-from the website's footer, from under both sign-up forms (Create account on the website, Save my account in
-the app), from the sheet that asks a guest to agree to the terms, and from About at the bottom of the app's
+from the website's footer, from under both sign-up forms (Save my account in the app, and Create account on
+the website where the creator side is on), from the sheet that asks a guest to agree to the terms, and from About at the bottom of the app's
 settings. The app opens them in the in-app browser.
 
 The pages name whoever runs this copy of Project Retro. Copy `apps/web/.env.example` to `apps/web/.env` and set:
@@ -403,10 +439,12 @@ The texts describe what the code does: what is stored, what is passed on and to 
 account removes. When that changes, change `apps/web/src/pages/Privacy.tsx` and `Terms.tsx` with it, and the
 date in `apps/web/src/ui/legal.tsx`. The privacy policy's statements about the AI generators are shown only
 while the server offers them (`AI_GENERATORS`), because only then is anything sent to the AI service.
+What both texts say about levels, sprites and creator pages follows [the creator side](#the-creator-side)
+in the same way.
 
 ### Creator pages
 
-Every account has a public page on the website at `/c/<username>`: a picture, a colour, a short text, links,
+While [the creator side](#the-creator-side) is switched on, every account has a public page on the website at `/c/<username>`: a picture, a colour, a short text, links,
 the published levels and the shared sprites. Its owner sets it up under Studio, "Your public page". The app
 does not show these pages or their links.
 
@@ -439,6 +477,7 @@ Copy `apps/server/.env.example` to `apps/server/.env`.
   the level editor or on the sprites page, no mention on the landing page or in the privacy policy, and
   the server refuses a request for them (403). Claude is never asked, whatever key is set. What stays is
   what takes no description: "Roll the dice" in the level editor, which uses the game's own generator.
+  They live in the studio, so they also need [the creator side](#the-creator-side) switched on (`CREATORS=on`).
 
   Switched on, they call Claude Sonnet. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`.
   Without either, the same buttons use the built-in procedural generators and say so. Switching them on
@@ -500,6 +539,7 @@ first moment of a match to the last and changes it when the match does, that the
 controls fit beside each other on phones from 360 to 430 points wide, then party night (the list of games, the points, whole nights played in a room), the voice format,
 who in a room may hear whom, computer players in a room, blocking, reporting,
 a new creator's first level waiting for approval and what an admin can decide about it,
+a server with the creator side switched off,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 what counts as a play, a like and a save of a community level and the orders of the gallery,
 agreeing to the terms, invite links, and what hosting relies on: the
@@ -515,7 +555,7 @@ npx tsx tools/shot.ts --file packages/engine/src/games/swarm.ts --players 2 --bo
 ## Hosting
 
 One process serves everything on one port: the API at `/api`, the play page at `/play`, the sockets at
-`/ws` and the creator website everywhere else. It needs Node 22 or newer and somewhere lasting to keep one
+`/ws` and the website everywhere else. It needs Node 22 or newer and somewhere lasting to keep one
 database file. Nothing here is tied to a particular host: use the container, or plain Node.
 
 ### Build and start
@@ -563,7 +603,8 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 | `PORT` | The port to listen on. 4000 unless the host sets another. |
 | `DB_FILE` | Where the database file is kept: a full path on storage that survives restarts and new versions. Unset, it is `apps/server/data/retro.db`; in the container it is `/data/retro.db`. |
 | `REPORT_WEBHOOK_URL` | A Slack or Discord incoming-webhook address, so that someone hears about a report when it is sent, and about a new creator's level when it starts waiting for approval. |
-| `AI_GENERATORS` | `on` to offer the AI generators: making a level or a sprite from a typed description. Unless it is on, the website shows nothing of them and the server refuses requests for them. See [Optional services](#optional-services). |
+| `CREATORS` | `on` to open the creator side: the studio, the community levels and the creators' pages on the website. Unless it is on, the website promotes the app only and the server refuses to save levels, sprites and creator pages. See [The creator side](#the-creator-side). |
+| `AI_GENERATORS` | `on` to offer the AI generators: making a level or a sprite from a typed description. Unless it is on, the website shows nothing of them and the server refuses requests for them. Needs `CREATORS=on` as well. See [Optional services](#optional-services). |
 | `ANTHROPIC_API_KEY` | For the AI generators, where they are switched on. Without it the built-in generators answer. |
 | `AI_DAILY_LIMIT` | How many AI generations one account gets in any 24 hours. 5 unless set. |
 | `AI_MONTHLY_BUDGET_USD` | What the AI generators may cost in a calendar month, in US dollars, for all accounts together. 10 unless set. With this or the daily limit at `0` Claude is never asked. |
@@ -585,14 +626,16 @@ Set these in the host's own settings, or in `apps/server/.env` on a plain Node s
 
 ### The first admin
 
-A new database has no admin, so nobody can open the Admin pages or act on reports. Create an account on
-the website, then name it on the server:
+A new database has no admin, so nobody can open the Admin pages or act on reports. Save an account in the
+app (your picture at the top right, then Save my account), or sign up on the website where
+[the creator side](#the-creator-side) is on, then name it on the server:
 
 ```bash
 npm run admin -w @retro/server -- <username>
 ```
 
-After that, an admin can give or remove admin access under Admin, Users.
+The admin then signs in on the website at `/login`. With the creator side off nothing links to that
+page, so type the address. After that, an admin can give or remove admin access under Admin, Users.
 
 ### The container
 
@@ -749,7 +792,8 @@ EXPO_PUBLIC_WEB_URL=https://retro.example.com
 ```
 
 `EXPO_PUBLIC_API_URL` is where the app finds the API, the play page and the sockets.
-`EXPO_PUBLIC_WEB_URL` is the website, which the app opens for the creator studio. Invite links point there too.
+`EXPO_PUBLIC_WEB_URL` is the website, which the app opens for the privacy policy, the terms, the contact
+page, a forgotten password and, where it is switched on, the creator studio. Invite links point there too.
 
 ### Invite links
 
@@ -849,7 +893,9 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
   developer team. See [Invite links](#invite-links).
 - Set `REPORT_WEBHOOK_URL` so someone hears about a report when it is sent; without it, reports only show
   on the website. The alert has only been checked against a stand-in, so send one test report after setting it.
-- A new creator's first level stays out of the gallery until an admin approves it, so someone has to look
+- The creator side is switched off on a new server (`CREATORS`), so the website promotes the app and nobody
+  can make levels, sprites or a creator page. See [The creator side](#the-creator-side) before switching it on.
+- Once it is on, a new creator's first level stays out of the gallery until an admin approves it, so someone has to look
   at Admin, Levels, Waiting on the website. Without `REPORT_WEBHOOK_URL` nothing says a level is waiting
   except the number beside the Admin link. See [A new creator's first level](#a-new-creators-first-level).
 - The name filter is a short English word list. It will miss other languages and clever spellings, and
