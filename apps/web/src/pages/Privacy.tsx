@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { useCreatorWork } from '../site.tsx';
 import { useAiOffered } from '../ui/ai.tsx';
 import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.tsx';
@@ -27,7 +28,7 @@ export function Privacy() {
   return (
     <LegalPage title="PRIVACY POLICY" dated>
       <p>
-        This policy says what Project Retro stores about you, why, who else gets to see it and how to have it deleted. Project Retro is the
+        This policy says what {APP_NAME} stores about you, why, who else gets to see it and how to have it deleted. {APP_NAME} is the
         phone app, this website and the game server behind them. It is run by <OperatorName /> (&quot;we&quot;).
       </p>
 

@@ -1,4 +1,4 @@
-/* Project Retro creator site. Hard pixels, hard shadows, night-arcade colours. */
+/* The website. Hard pixels, hard shadows, night-arcade colours. */
 :root {
   --bg: #12122a;
   --bg2: #1b1b3a;
@@ -58,7 +58,8 @@ img.px { image-rendering: pixelated; }
   .nav .wrap { gap: 12px; }
   .nav .links { gap: 12px; overflow-x: auto; }
   .nav .links .jump { display: none; }
-  .nav .logo svg { width: 92px; }
+  /* One and a half pixels for each of the wordmark's 57: a whole number of dots on a phone's screen, so its letters stay even. */
+  .nav .logo svg { width: 85.5px; }
 }
 
 footer.foot { margin-top: 80px; border-top: 2px solid var(--line); padding: 28px 0 40px; color: var(--dim); font-size: 13px; }

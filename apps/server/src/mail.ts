@@ -9,6 +9,7 @@
  * everything that needs email is switched off. A development server prints each email where it runs
  * instead, so its link can be opened from there.
  */
+import { APP_NAME } from '@retro/engine';
 import { env } from './env.ts';
 import { underLimit } from './util.ts';
 
@@ -33,7 +34,7 @@ export const isAddress = (lowerCase: string): boolean => lowerCase.length <= 254
 export interface MailSettings {
   /** RESEND_API_KEY: the key Resend gives the account that sends. */
   resendKey: string;
-  /** MAIL_FROM: who the emails come from, such as `Project Retro <no-reply@mail.example.com>`. */
+  /** MAIL_FROM: who the emails come from, such as `Yaar Code <no-reply@mail.example.com>`. */
   from: string;
 }
 
@@ -46,7 +47,7 @@ export function readMailSettings(s: MailSettings): { ready: boolean; problems: s
   // Either the address alone, or a name with the address in angle brackets after it.
   const named = /^[^<>"\r\n]{1,60}<([^<>\s]+)>$/.exec(s.from);
   if (s.from && !isAddress((named ? named[1] : s.from).toLowerCase())) {
-    problems.push('MAIL_FROM is not an address such as "Project Retro <no-reply@mail.example.com>", so no email is sent.');
+    problems.push(`MAIL_FROM is not an address such as "${APP_NAME} <no-reply@mail.example.com>", so no email is sent.`);
   }
   return { ready: problems.length === 0, problems };
 }

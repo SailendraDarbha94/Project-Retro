@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { api, errText, type LevelCard, type SupportLink, type User } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
@@ -97,7 +98,7 @@ export function Creator() {
           <div className="support-box">
             <div className="grow">
               <b>Support {user.displayName}</b>
-              <p className="small dim">Each button opens {user.displayName}&apos;s own page on that site. What you give there goes straight to them: Project Retro takes no part in it and no share of it.</p>
+              <p className="small dim">Each button opens {user.displayName}&apos;s own page on that site. What you give there goes straight to them: {APP_NAME} takes no part in it and no share of it.</p>
             </div>
             <div className="row">
               {/* The addresses are built by the server from a fixed list of sites, so a button can only lead to the site it names. */}

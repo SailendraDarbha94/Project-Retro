@@ -5,6 +5,26 @@ four-letter code, and up to four people are in the same match. A phone app for p
 promotes the app and can open a studio for creators, and one shared rules engine so every device runs
 exactly the same game.
 
+## The name
+
+The app is called **Yaar Code**: "yaar" is Hindi and Urdu for a friend, and a room is joined with a code
+from one. Project Retro is the working title. This repository, its packages and its settings files keep
+it, and players never see it.
+
+- **In one place.** `packages/engine/src/name.ts` holds the name (`APP_NAME`), and the app, the website,
+  the play page and the emails read it from there. Three files cannot, and spell it out themselves:
+  `apps/mobile/app.json` (the name under the app's icon, and the sentence that asks for the microphone),
+  `apps/web/index.html` and `packages/runtime/src/index.html`. `npm test` fails while one of them says
+  something else.
+- **How it is drawn.** YAAR in the games' own letters, then CODE as four tiles, the way a room's
+  four-letter code is shown. It is one colour and the tiles' letters are holes, so it sits on any
+  background. The pixels are `WORDMARK_ROWS` in the same file. `Wordmark` draws them on the website
+  (`apps/web/src/ui/pixel.tsx`) and in the app's pixel look (`apps/mobile/src/ui/pixel.tsx`); the app's
+  smooth look, the play page and the emails build the same shape from their own lettering.
+- **What does not follow it.** The app's identifier in the stores and the start of its own addresses are
+  set by themselves: see [Invite links](#invite-links). `MAIL_FROM`, the name emails come from, is a
+  setting. The text of the store listings is typed into the stores.
+
 ## What is in here
 
 | Folder | What it is |
@@ -398,7 +418,7 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
 
 ### Support links on creator pages
 
-A creator can be given money on a site of their own, and none of it passes through Project Retro. Under
+A creator can be given money on a site of their own, and none of it passes through Yaar Code. Under
 Edit profile on the website a creator types the name they have on Buy Me a Coffee, Ko-fi, PayPal (a
 PayPal.Me name), Patreon or GitHub Sponsors, and their public page (`/c/<username>`) shows a Support
 button for each, which opens their page on that site in a new tab. There is nothing to set up on the
@@ -423,7 +443,7 @@ from the website's footer, from under both sign-up forms (Save my account in the
 the website where the creator side is on), from the sheet that asks a guest to agree to the terms, and from About at the bottom of the app's
 settings. The app opens them in the in-app browser.
 
-The pages name whoever runs this copy of Project Retro. Copy `apps/web/.env.example` to `apps/web/.env` and set:
+The pages name whoever runs this copy of Yaar Code. Copy `apps/web/.env.example` to `apps/web/.env` and set:
 
 - `VITE_OPERATOR_NAME`: the person or company responsible for the service.
 - `VITE_SUPPORT_EMAIL`: the address players write to.
@@ -583,7 +603,7 @@ a new creator's first level waiting for approval and what an admin can decide ab
 a server with the creator side switched off,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 what counts as a play, a like and a save of a community level and the orders of the gallery,
-agreeing to the terms, invite links, and what hosting relies on: the
+agreeing to the terms, invite links, the app's name and how it is drawn, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
 It also covers an email address on an account, resetting a forgotten password with a link, and what the
 company that sends the emails is asked, and the daily totals behind the admin pages' [Analytics](#analytics).
@@ -800,7 +820,7 @@ day at the time of writing.
 | Setting | What to put in |
 |---|---|
 | `RESEND_API_KEY` | The key from step 4. Treat it like a password. |
-| `MAIL_FROM` | Who the emails come from: an address on the verified domain, with a name if you like, such as `Project Retro <no-reply@mail.example.com>`. Nobody reads replies to it, so the emails point to the contact page instead. |
+| `MAIL_FROM` | Who the emails come from: an address on the verified domain, with a name if you like, such as `Yaar Code <no-reply@mail.example.com>`. Nobody reads replies to it, so the emails point to the contact page instead. |
 
 A hosted server says at each start whether email is on. With one setting missing, or a `MAIL_FROM` that is
 not an address, it says which and sends nothing. The website and the app ask the server and show the email
@@ -848,7 +868,7 @@ A tap on the link opens one of two things:
 
 - **The website's page for the code**, on any phone or computer, from the day the site is hosted. It says
   whether the room is still open, has an "Open in the app" button (the app's own address,
-  `projectretro://join/KZPW`) and says where to get the app. Nothing is played there.
+  `yaarcode://join/KZPW`) and says where to get the app. Nothing is played there.
 - **The app itself, in that room**, once the phone knows that the site and the app belong together. That
   takes the two steps below. A player who is already in another room is asked before being taken out of it,
   and a link to a room that has closed says so.
@@ -899,17 +919,21 @@ curl -i https://retro.example.com/.well-known/assetlinks.json
 ```
 
 Each must answer 200 with JSON and without a redirect. On an Android phone that has the app,
-`adb shell pm get-app-links com.projectretro.party` shows `verified` beside the domain. On an iPhone, tap the
+`adb shell pm get-app-links com.yaarcode.app` shows `verified` beside the domain. On an iPhone, tap the
 link in Notes or in a chat: a link typed into Safari's address bar always opens the page.
 
-- **The app's name in both files** is `com.projectretro.party`, kept in `apps/server/src/app-links.ts`. If
+- **The app's identifier in both files** is `com.yaarcode.app`, kept in `apps/server/src/app-links.ts`. If
   `bundleIdentifier` or `package` in `apps/mobile/app.json` changes, change it there too. `npm test` fails
-  until they match.
+  until they match. Neither store lets an app's identifier change once the app has been uploaded there,
+  so settle it before the first upload. On Android it is part of the app's address in Google Play.
+- **The app's own addresses** start with `yaarcode://`: `scheme` in `apps/mobile/app.json` and
+  `APP_SCHEME` in `packages/engine/src/invite.ts`, which `npm test` also holds together. An installed app
+  answers only the one it was built with.
 - **Where to get the app.** `APP_STORE_URL` and `PLAY_STORE_URL` on the server are the app's pages in the two
   stores. The invite page and "Get the app" on the front page link to each one that is set, and say "Coming
   soon" for the other.
 - **In development** the website's page is at http://localhost:5173/join/KZPW. Expo Go cannot be opened by a
-  website link or by `projectretro://`. To see what the app does with a link, hand it one in Expo Go's own
+  website link or by `yaarcode://`. To see what the app does with a link, hand it one in Expo Go's own
   form: `npx uri-scheme open "exp://127.0.0.1:8081/--/join/KZPW" --ios`.
 
 ## Before going live

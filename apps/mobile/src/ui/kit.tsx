@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { img, type Person } from '@/lib/api';
 import { feel } from '@/lib/feel';
 import { C, LOOKS, useLook, useWide, type Look } from '@/lib/theme';
-import { Icon, PixelText } from './pixel';
+import { Icon, PixelText, Wordmark } from './pixel';
 
 // ---------------------------------------------------------------- text
 
@@ -34,7 +34,8 @@ export function Label({ children }: { children: string }) {
 /** Content never grows wider than this, so lines stay readable on a tablet or a phone held sideways. */
 const MAX_WIDTH = 720;
 
-export function Screen({ title, right, children, refreshing, onRefresh, onBack }: { title: string; right?: ReactNode; children: ReactNode; refreshing?: boolean; onRefresh?: () => void; onBack?: () => void }) {
+/** `brand` is for the screen whose heading is the app's own name: it is drawn as the wordmark instead of as plain letters. */
+export function Screen({ title, brand, right, children, refreshing, onRefresh, onBack }: { title: string; brand?: boolean; right?: ReactNode; children: ReactNode; refreshing?: boolean; onRefresh?: () => void; onBack?: () => void }) {
   const insets = useSafeAreaInsets();
   const wide = useWide();
   const s = useStyles();
@@ -45,7 +46,7 @@ export function Screen({ title, right, children, refreshing, onRefresh, onBack }
         <View style={s.headerRow}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 }}>
             {onBack ? <IconBtn icon="back" label="Back" onPress={onBack} /> : null}
-            <PixelText text={title} px={title.length > 14 ? 2 : 3} color={C.gold} />
+            {brand ? <Wordmark px={3} color={C.gold} /> : <PixelText text={title} px={title.length > 14 ? 2 : 3} color={C.gold} />}
           </View>
           {right}
         </View>

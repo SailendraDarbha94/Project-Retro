@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { GAMES } from '@retro/engine';
+import { APP_NAME, GAMES } from '@retro/engine';
 import { api, errText, type LevelCard } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
@@ -95,7 +95,7 @@ export function Studio() {
       <div className="card">
         {user && user.support.length > 0
           ? <p style={{ margin: 0 }}>Your public page has a Support button for {user.support.map((s) => s.name).join(', ')}. Each opens your own page on that site. Change them in <Link to="/studio/profile">your profile</Link>.</p>
-          : <p style={{ margin: 0 }}>People who like your levels can give you something. Add your name on a site such as Buy Me a Coffee, Ko-fi or PayPal in <Link to="/studio/profile">your profile</Link>, and your public page gets a Support button that opens your page there. Nothing is paid through Project Retro.</p>}
+          : <p style={{ margin: 0 }}>People who like your levels can give you something. Add your name on a site such as Buy Me a Coffee, Ko-fi or PayPal in <Link to="/studio/profile">your profile</Link>, and your public page gets a Support button that opens your page there. Nothing is paid through {APP_NAME}.</p>}
       </div>
 
       {picking && (

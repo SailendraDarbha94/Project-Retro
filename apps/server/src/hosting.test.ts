@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GAMES } from '@retro/engine';
+import { APP_NAME, GAMES } from '@retro/engine';
 import { call, codeOf, enter, fetchFrom, ok, person } from './testkit.ts';
 
 const { makeAdmin } = await import('./admin.ts');
@@ -104,7 +104,7 @@ test('a page whose name merely starts like the API or the play page still belong
 test('without a website build the server still names itself at the front door, and has no pages', async () => {
   const front = await fetchFrom(noWebsite, '/');
   assert.equal(front.status, 200);
-  assert.deepEqual(JSON.parse(front.text), { name: 'Project Retro server', games: GAMES.map((g) => g.id) });
+  assert.deepEqual(JSON.parse(front.text), { name: `${APP_NAME} server`, games: GAMES.map((g) => g.id) });
   assert.equal((await fetchFrom(noWebsite, '/delete-account')).status, 404);
   assert.equal((await fetchFrom(noWebsite, '/play/')).text, PLAY);
   assert.equal((await fetchFrom(noWebsite, '/api/no/such/thing')).status, 404);

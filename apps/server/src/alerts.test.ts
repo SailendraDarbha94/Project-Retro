@@ -1,7 +1,7 @@
 /** Report alerts to the moderators' chat, and the count of open reports for admins. */
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { GAMES } from '@retro/engine';
+import { APP_NAME, GAMES } from '@retro/engine';
 import { call, ok, person, rowsIn, type Person } from './testkit.ts';
 
 const { run } = await import('./db.ts');
@@ -62,9 +62,9 @@ test('a new report posts one line that Slack and Discord both accept, without na
   assert.deepEqual(Object.keys(about.body).sort(), ['allowed_mentions', 'content', 'text']);
 
   // Discord gets the words as typed and is told to ping nobody; Slack gets its special characters escaped.
-  assert.equal(about.body.content, `New report on Project Retro about the level "Lava <Keep> & Co".\nReason: Rude sign. <!channel> @everyone\nReview: ${env.webOrigin}/admin?tab=reports`);
+  assert.equal(about.body.content, `New report on ${APP_NAME} about the level "Lava <Keep> & Co".\nReason: Rude sign. <!channel> @everyone\nReview: ${env.webOrigin}/admin?tab=reports`);
   assert.deepEqual(about.body.allowed_mentions, { parse: [] });
-  assert.equal(about.body.text, `New report on Project Retro about the level "Lava &lt;Keep&gt; &amp; Co".\nReason: Rude sign. &lt;!channel&gt; @everyone\nReview: ${env.webOrigin}/admin?tab=reports`);
+  assert.equal(about.body.text, `New report on ${APP_NAME} about the level "Lava &lt;Keep&gt; &amp; Co".\nReason: Rude sign. &lt;!channel&gt; @everyone\nReview: ${env.webOrigin}/admin?tab=reports`);
   assert.match(player.body.text, new RegExp(`about the player @${maker.username}\\.\\nReason: Offensive name or picture\\n`));
 
   for (const s of sent) {

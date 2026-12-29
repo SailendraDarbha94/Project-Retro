@@ -1,6 +1,7 @@
 /** What the website's pages share about an account's email address and the links sent to it. */
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { api, errText, type Me } from '../api.ts';
 import { useEmailOn } from '../site.tsx';
 
@@ -79,7 +80,7 @@ export function RecoveryEmail({ me, onChange }: { me: Me; onChange(u: Me): void 
           {emailOn && <div style={{ marginTop: 8 }}><button type="button" className="btn small ghost" onClick={sendAgain} disabled={busy}>Send the email again</button></div>}
         </div>
       )}
-      {emailOn === false && <div className="notice">This copy of Project Retro cannot send email, so an address cannot be added{me.email ? ' or changed. It can be removed' : ''}.</div>}
+      {emailOn === false && <div className="notice">This copy of {APP_NAME} cannot send email, so an address cannot be added{me.email ? ' or changed. It can be removed' : ''}.</div>}
       {(emailOn || me.email) && (
         <>
           {emailOn && (

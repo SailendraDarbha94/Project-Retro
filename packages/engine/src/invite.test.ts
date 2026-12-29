@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { APP_SCHEME, CODE_ALPHABET, CODE_LENGTH, appLink, inviteHost, inviteLink, inviteMessage, invitePath, roomCode } from './index.ts';
+import { APP_NAME, APP_SCHEME, CODE_ALPHABET, CODE_LENGTH, appLink, inviteHost, inviteLink, inviteMessage, invitePath, roomCode } from './index.ts';
 
 test('a room code is tidied the way the server reads it, and anything else is refused', () => {
   assert.equal(roomCode('KZPW'), 'KZPW');
@@ -37,14 +37,14 @@ test('no link is made for an address that could not open the app on a friend\'s 
 });
 
 test('the app has an address of its own for a room', () => {
-  assert.equal(APP_SCHEME, 'projectretro');
-  assert.equal(appLink('KZPW'), 'projectretro://join/KZPW');
+  assert.equal(APP_SCHEME, 'yaarcode');
+  assert.equal(appLink('KZPW'), 'yaarcode://join/KZPW');
 });
 
 test('the shared message carries the link and the code, or the code alone when there is no link', () => {
   const withLink = inviteMessage('KZPW', 'https://retro.example.com/join/KZPW');
-  assert.equal(withLink, 'Join my Project Retro room. Tap https://retro.example.com/join/KZPW or type the code KZPW in the app.');
+  assert.equal(withLink, `Join my ${APP_NAME} room. Tap https://retro.example.com/join/KZPW or type the code KZPW in the app.`);
   // Chat apps end a link at the first space, so one must follow it.
   assert.match(withLink, /https:\/\/retro\.example\.com\/join\/KZPW /);
-  assert.equal(inviteMessage('KZPW', null), 'Join my Project Retro room. The code is KZPW');
+  assert.equal(inviteMessage('KZPW', null), `Join my ${APP_NAME} room. The code is KZPW`);
 });

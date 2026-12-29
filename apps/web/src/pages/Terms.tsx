@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { useCreatorWork } from '../site.tsx';
 import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.tsx';
 
@@ -18,9 +19,9 @@ export function Terms() {
   return (
     <LegalPage title="TERMS" dated>
       <p>
-        These are the rules for using Project Retro: the phone app, this website and the game server behind them. Project Retro is run by{' '}
+        These are the rules for using {APP_NAME}: the phone app, this website and the game server behind them. {APP_NAME} is run by{' '}
         <OperatorName /> (&quot;we&quot;). By creating an account, or by playing, you agree to these terms and to the{' '}
-        <Link to="/privacy">privacy policy</Link>. If you do not agree, please do not use Project Retro.
+        <Link to="/privacy">privacy policy</Link>. If you do not agree, please do not use {APP_NAME}.
       </p>
 
       <h2>Your account</h2>
@@ -78,7 +79,7 @@ export function Terms() {
       </ul>
 
       <h2>What is not tolerated</h2>
-      <p>Abusive content and abusive behaviour are not tolerated on Project Retro. That means:</p>
+      <p>Abusive content and abusive behaviour are not tolerated on {APP_NAME}. That means:</p>
       <ul>
         <li>harassing, threatening or bullying anyone;</li>
         <li>hate speech and slurs;</li>
@@ -117,7 +118,7 @@ export function Terms() {
           <ul>
             <li>A creator can add support links to their profile: the name they have on Buy Me a Coffee, Ko-fi, PayPal, Patreon or GitHub Sponsors. Their page on this website then shows a Support button for each one. The app does not show them.</li>
             <li>A Support button opens the creator&apos;s own page on that site. What you give there is a gift from you to the creator. It buys nothing in the games.</li>
-            <li>The money never passes through Project Retro, and we take no share of it. We do not run those sites and cannot see what is given there. Each has its own terms, fees and privacy policy.</li>
+            <li>The money never passes through {APP_NAME}, and we take no share of it. We do not run those sites and cannot see what is given there. Each has its own terms, fees and privacy policy.</li>
             <li>Because we never hold the money, we cannot refund it. A refund or a dispute is between you, the creator and the site you used.</li>
             <li>Creators may only link to a page that is their own, must keep to the rules of the site they use, and are responsible for any tax on what they receive.</li>
           </ul>
@@ -126,15 +127,15 @@ export function Terms() {
 
       <h2>The service</h2>
       <ul>
-        <li>We try to keep Project Retro running well, but we cannot promise that it will always be available, or that scores{made || kept ? ', levels' : ''} and other data will never be lost. Games and features may change or be removed.</li>
+        <li>We try to keep {APP_NAME} running well, but we cannot promise that it will always be available, or that scores{made || kept ? ', levels' : ''} and other data will never be lost. Games and features may change or be removed.</li>
         <li>Nothing in these terms takes away rights that the law gives you and that cannot be signed away.</li>
       </ul>
 
       <h2>Ending and changes</h2>
       <ul>
-        <li>You can stop using Project Retro and delete your account at any time.</li>
+        <li>You can stop using {APP_NAME} and delete your account at any time.</li>
         <li>We can suspend an account that breaks these terms.</li>
-        <li>When these terms change, the new text is put on this page and the date at the top changes with it. If you keep using Project Retro after that, the new terms apply to you.</li>
+        <li>When these terms change, the new text is put on this page and the date at the top changes with it. If you keep using {APP_NAME} after that, the new terms apply to you.</li>
       </ul>
 
       <h2>Law and contact</h2>

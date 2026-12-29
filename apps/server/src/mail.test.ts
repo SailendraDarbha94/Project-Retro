@@ -7,7 +7,7 @@ const { env } = await import('./env.ts');
 const { isAddress, mailReady, readMailSettings, sendMail, useSender } = await import('./mail.ts');
 
 const KEY = 're_test_key_never_real';
-const FROM = 'Project Retro <no-reply@mail.example.test>';
+const FROM = 'Yaar Code <no-reply@mail.example.test>';
 const MAIL = { to: 'pat@example.test', subject: 'A subject', text: 'Plain words', html: '<p>Plain words</p>' };
 
 const realFetch = globalThis.fetch;
@@ -67,7 +67,7 @@ test('email is on only when both settings are filled in and the sender is an add
   assert.deepEqual(half.map((h) => h.ready), [false, false]);
   assert.deepEqual(half.map((h) => h.problems), [['RESEND_API_KEY is set but MAIL_FROM is not, so no email is sent.'], ['MAIL_FROM is set but RESEND_API_KEY is not, so no email is sent.']]);
 
-  for (const from of ['Project Retro', 'no-reply@localhost', 'Project Retro <no-reply>', 'a@b.test, c@d.test', '<a@b.test> Project Retro', 'Retro <a@b.test>\nBcc: x@y.test']) {
+  for (const from of ['Yaar Code', 'no-reply@localhost', 'Yaar Code <no-reply>', 'a@b.test, c@d.test', '<a@b.test> Yaar Code', 'Retro <a@b.test>\nBcc: x@y.test']) {
     const r = readMailSettings({ resendKey: KEY, from });
     assert.equal(r.ready, false, from);
     assert.match(r.problems.join(), /^MAIL_FROM is not an address such as/, from);

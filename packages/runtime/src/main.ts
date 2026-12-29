@@ -4,8 +4,8 @@
  * in a browser for testing, and embedded in the level editor for test play.
  */
 import {
-  AB_SIZE, BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, HOUSE_TUNES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
-  cleanPrefs, feltBy, fitTouch, getGame, tuneSeconds, validateLevel,
+  AB_SIZE, APP_NAME, BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, HOUSE_TUNES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
+  WORDMARK, cleanPrefs, feltBy, fitTouch, getGame, tuneSeconds, validateLevel,
   type BaseState, type Buzz, type C2S, type Felt, type GameDef, type LevelData, type LevelPick, type LevelSkin, type Prefs, type RoomPlayer, type RoomState, type S2C,
 } from '@retro/engine';
 import { Audio, type SoundMode } from './audio';
@@ -144,8 +144,11 @@ const hosted = !!(window as any).ReactNativeWebView || window.parent !== window;
 /** True inside the phone app, which has the sheets for settings, inviting, blocking and reporting. */
 const inApp = !!(window as any).ReactNativeWebView;
 
+/** The app's name as it is drawn: the word, then a tile for each letter of the second one. Read out as the plain name. */
+const wordmark = (): HTMLElement => h('h1', { class: 'mark', 'aria-label': APP_NAME }, h('span', null, WORDMARK.word), ...[...WORDMARK.code].map((letter) => h('i', null, letter)));
+
 function status(text: string, action?: { label: string; run: () => void }): void {
-  const kids: Node[] = [h('h1', null, 'PROJECT RETRO'), h('p', null, text)];
+  const kids: Node[] = [wordmark(), h('p', null, text)];
   if (action) kids.push(h('button', { onclick: action.run }, action.label));
   $('connect-body').replaceChildren(...kids);
   show('connect');
@@ -346,7 +349,7 @@ function renderHome(): void {
     }
   };
   $('home-body').replaceChildren(
-    h('h1', null, 'PROJECT RETRO'),
+    wordmark(),
     h('p', null, 'PLAY TOGETHER FROM ANYWHERE WITH A ROOM CODE'),
     h('div', { class: 'stack' },
       name,

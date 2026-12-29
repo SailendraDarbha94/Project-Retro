@@ -9,7 +9,7 @@
  */
 import './env.ts';
 import './dev-only.ts';
-import { GAMES } from '@retro/engine';
+import { APP_NAME, GAMES } from '@retro/engine';
 import { all, now, one, run } from './db.ts';
 import { hashPassword, newId } from './util.ts';
 
@@ -48,7 +48,7 @@ run("INSERT OR IGNORE INTO friends (user_id, friend_id, status, created_at) VALU
 
 if (!one('SELECT 1 FROM news')) {
   const items: [string, string, string, number][] = [
-    ['announcement', 'Welcome to Project Retro', 'Grab a room code, call your friends and play. New games and community levels land here first.', 1],
+    ['announcement', `Welcome to ${APP_NAME}`, 'Grab a room code, call your friends and play. New games and community levels land here first.', 1],
     ['news', 'Level editor is open', 'Build your own levels on the creator site, test them in the browser, then publish them for everyone.', 0],
     ['promo', 'Creator spotlight: Pixel Pat', 'Three new Brick Brigade sectors this week. Find them under Community Levels.', 0],
   ];

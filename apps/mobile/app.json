@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Project Retro",
+    "name": "Yaar Code",
     "slug": "project-retro",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
-    "scheme": "projectretro",
+    "scheme": "yaarcode",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#12122a",
     "ios": {
-      "bundleIdentifier": "com.projectretro.party",
+      "bundleIdentifier": "com.yaarcode.app",
       "supportsTablet": true,
       "infoPlist": {
         "NSAppTransportSecurity": {
@@ -20,7 +20,7 @@
       "requireFullScreen": true
     },
     "android": {
-      "package": "com.projectretro.party",
+      "package": "com.yaarcode.app",
       "adaptiveIcon": {
         "backgroundColor": "#12122a",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -56,7 +56,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Project Retro uses the microphone only while your talk button is on, so the people in your room can hear you.",
+          "microphonePermission": "Yaar Code uses the microphone only while your talk button is on, so the people in your room can hear you.",
           "enableBackgroundPlayback": false,
           "enableBackgroundRecording": false
         }

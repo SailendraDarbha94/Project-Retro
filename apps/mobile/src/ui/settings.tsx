@@ -1,3 +1,4 @@
+import { APP_NAME } from '@engine/name';
 import { BUTTON_COLORS, BUTTON_COLOR_NAMES, BUTTON_INK, type ButtonColor } from '@engine/prefs';
 import Constants from 'expo-constants';
 import type { ReactNode } from 'react';
@@ -119,13 +120,13 @@ export function SettingsView({ onBack, right }: { onBack?: () => void; right?: R
 
       <Section title="About">
         <Card>
-          <Btn label="Privacy policy" tone="ghost" hint="Opens the Project Retro website" onPress={() => openSite('/privacy')} />
-          <Btn label="Terms" tone="ghost" hint="Opens the Project Retro website" onPress={() => openSite('/terms')} />
-          <Btn label="Contact" tone="ghost" hint="Opens the Project Retro website" onPress={() => openSite('/contact')} />
-          <T small dim>These open on the Project Retro website.</T>
+          <Btn label="Privacy policy" tone="ghost" hint={`Opens the ${APP_NAME} website`} onPress={() => openSite('/privacy')} />
+          <Btn label="Terms" tone="ghost" hint={`Opens the ${APP_NAME} website`} onPress={() => openSite('/terms')} />
+          <Btn label="Contact" tone="ghost" hint={`Opens the ${APP_NAME} website`} onPress={() => openSite('/contact')} />
+          <T small dim>These open on the {APP_NAME} website.</T>
         </Card>
       </Section>
-      <T small dim style={{ textAlign: 'center' }}>Project Retro {Constants.expoConfig?.version ?? ''}{'\n'}Server {API}</T>
+      <T small dim style={{ textAlign: 'center' }}>{APP_NAME} {Constants.expoConfig?.version ?? ''}{'\n'}Server {API}</T>
     </Screen>
   );
 }

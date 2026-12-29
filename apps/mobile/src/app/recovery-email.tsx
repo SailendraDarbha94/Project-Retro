@@ -1,3 +1,4 @@
+import { APP_NAME } from '@engine/name';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -110,7 +111,7 @@ export default function RecoveryEmail() {
               onSubmitEditing={() => passwordField.current?.focus()}
             />
           ) : (
-            <T>This copy of Project Retro cannot send email, so an address cannot be added{user.email ? ' or changed. It can be removed.' : '.'}</T>
+            <T>This copy of {APP_NAME} cannot send email, so an address cannot be added{user.email ? ' or changed. It can be removed.' : '.'}</T>
           )}
           {emailOn || user.email ? (
             <>
