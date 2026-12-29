@@ -11,6 +11,7 @@ import { swarm } from './games/swarm.ts';
 import { tanks } from './games/tanks.ts';
 
 export * from './types.ts';
+export * from './age.ts';
 export * from './core.ts';
 export * from './buttons.ts';
 export * from './controls.ts';

@@ -180,7 +180,8 @@ The app opens as a guest straight away; Profile (your picture, top right) has "S
 A guest plays and listens at once, without being asked anything. The first time a guest changes their name
 or presses the talk button, the app asks them to agree to the terms, once. Until then the server keeps the
 made-up name and does not pass their voice on (`mayPost` in `apps/server/src/api.ts`, `voice` in
-`apps/server/src/rooms.ts`). Saving an account counts as agreeing, as its form says.
+`apps/server/src/rooms.ts`). Saving an account counts as agreeing, as its form says. Agreeing is also how
+a player confirms that they are 18 or older: see [Minimum age](#minimum-age).
 
 A saved account can change its password under Profile in the app, or on the website: under Profile in the
 studio (`/studio/profile`), or on the account page (`/account`) where the creator side is switched off. It asks for the current password and signs the account out everywhere else, so other
@@ -462,6 +463,25 @@ while the server offers them (`AI_GENERATORS`), because only then is anything se
 What both texts say about levels, sprites and creator pages follows [the creator side](#the-creator-side)
 in the same way.
 
+#### Minimum age
+
+Yaar Code is for adults: players must be 18 or older. It is a rule that people confirm, not a check. The
+terms state it, the privacy policy has a section for people under that age, and each place that asks for
+agreement has the player confirm it in the same sentence: the sheet a guest sees before choosing a name or
+talking, Save my account in the app, and Create account on the website. No age or date of birth is asked
+for, and the server stores only when a profile agreed.
+
+The number is `MIN_AGE` in `packages/engine/src/age.ts`, and every one of those texts reads it from there.
+The store listings are set by hand and have to say the same: an 18+ age rating on the App Store and an
+audience of 18 and over on Google Play.
+
+Both texts say that a profile is deleted when it turns out to belong to someone under 18. An admin does
+that with Delete under Admin, Users on the website.
+
+A guest who never chooses a name and never talks is never asked to agree, so they never confirm their
+age. Neither does someone who joins a room without a profile, on the play page opened in a browser, where
+`ALLOW_GUESTS` allows that.
+
 ### Creator pages
 
 While [the creator side](#the-creator-side) is switched on, every account has a public page on the website at `/c/<username>`: a picture, a colour, a short text, links,
@@ -603,7 +623,7 @@ a new creator's first level waiting for approval and what an admin can decide ab
 a server with the creator side switched off,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 what counts as a play, a like and a save of a community level and the orders of the gallery,
-agreeing to the terms, invite links, the app's name and how it is drawn, and what hosting relies on: the
+agreeing to the terms, the minimum age in every text that asks for agreement, invite links, the app's name and how it is drawn, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
 It also covers an email address on an account, resetting a forgotten password with a link, and what the
 company that sends the emails is asked, and the daily totals behind the admin pages' [Analytics](#analytics).

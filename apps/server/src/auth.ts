@@ -70,7 +70,9 @@ export function sessionToken(req: Request): string {
 /**
  * Whether this profile has agreed to the terms. An account agrees when it is made: the forms say so
  * under their button. A guest profile is made without a question, so that the app can open at once, and
- * is asked the first time it wants to show or tell other players something of its own.
+ * is asked the first time it wants to show or tell other players something of its own. Agreeing is also
+ * how someone confirms that they are old enough (MIN_AGE in the engine): each of those places names the
+ * age, and nothing here checks it or stores anything about it.
  */
 export const agreedToTerms = (u: UserRow): boolean => !u.is_guest || u.terms_at > 0;
 

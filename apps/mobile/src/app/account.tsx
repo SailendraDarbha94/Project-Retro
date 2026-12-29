@@ -1,3 +1,4 @@
+import { MIN_AGE } from '@engine/age';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
@@ -92,7 +93,7 @@ export default function Account() {
         ) : null}
         {mode === 'claim' ? (
           <T small dim>
-            By saving an account you agree to the <SiteLink to="/terms">Terms</SiteLink> and the <SiteLink to="/privacy">Privacy policy</SiteLink>.
+            By saving an account you confirm that you are {MIN_AGE} or older and agree to the <SiteLink to="/terms">Terms</SiteLink> and the <SiteLink to="/privacy">Privacy policy</SiteLink>.
           </T>
         ) : null}
       </Card>

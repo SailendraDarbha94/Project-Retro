@@ -1313,7 +1313,8 @@ api.patch('/admin/users/:id', wrap((req, res) => {
  * Delete someone's account for them, after they asked for it at the support address. That is the way
  * out for a guest profile on a phone that no longer has the app, which has no password to sign in with
  * on the website, and for an account whose owner cannot sign in. It removes exactly what deleting it
- * yourself removes.
+ * yourself removes. It is also how a profile of someone under the minimum age (MIN_AGE in the engine)
+ * is deleted, as the terms and the privacy policy say it will be.
  */
 api.delete('/admin/users/:id', wrap((req, res) => {
   const me = admin(req);

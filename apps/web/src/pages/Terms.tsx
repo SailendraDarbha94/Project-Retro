@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { APP_NAME } from '@retro/engine';
+import { APP_NAME, MIN_AGE } from '@retro/engine';
 import { useCreatorWork } from '../site.tsx';
 import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.tsx';
 
@@ -7,6 +7,8 @@ import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.
  * Open to everyone: app stores ask an app with player-made content for terms that rule out abuse.
  * Where this page says how something works (blocking, reports, what moderators can do, support links), it
  * describes what the server and the apps do today, so a change there needs a change here too.
+ *
+ * The minimum age (MIN_AGE) is a rule that people confirm by agreeing. Nothing checks it, and the page says so.
  *
  * The rules for levels, sprites, creator pages and support links are shown where people can make them
  * (CREATORS). Where the creator side is closed, the page says only what applies to what was made before,
@@ -24,10 +26,17 @@ export function Terms() {
         <Link to="/privacy">privacy policy</Link>. If you do not agree, please do not use {APP_NAME}.
       </p>
 
+      <h2>Who can play</h2>
+      <ul>
+        <li>{APP_NAME} is for adults. You must be {MIN_AGE} or older to use it.</li>
+        <li>By agreeing to these terms you confirm that you are {MIN_AGE} or older. We do not ask for your date of birth and we do not check your age.</li>
+        <li>If we learn that a profile belongs to someone under {MIN_AGE}, we delete it, with everything attached to it.</li>
+      </ul>
+
       <h2>Your account</h2>
       <ul>
         <li>The app starts you off as a guest. Saving an account takes a username and a password of at least eight characters.</li>
-        <li>A guest can play and listen at once. Before a guest chooses a name or talks in a room, the app asks them to agree to these terms.</li>
+        <li>A guest can play and listen at once. Before a guest chooses a name or talks in a room, the app asks them to agree to these terms, and with that to confirm that they are {MIN_AGE} or older.</li>
         <li>An email address is optional. If you add one and confirm it, a <Link to="/forgot-password">forgotten password</Link> can be reset with a link we send to it. We use the address for nothing else.</li>
         <li>Without a confirmed email address a forgotten password cannot be recovered: nobody, our moderators included, can see your password or set one for you. Add an address, or keep your password somewhere safe.</li>
         <li>Whoever can read the email at that address can reset your password. Use an address that is yours alone, and change it in your profile when it changes.</li>
@@ -106,10 +115,11 @@ export function Terms() {
         {made || kept
           ? <li>suspend an account: it is signed out everywhere, taken out of any room, can no longer sign in, and its levels, sprites and page are hidden;</li>
           : <li>suspend an account: it is signed out everywhere, taken out of any room and can no longer sign in;</li>}
+        <li>delete a profile that belongs to someone under {MIN_AGE};</li>
         <li>close a report without acting on it, when nothing is wrong.</li>
       </ul>
       <p>
-        {made || kept ? 'A removed level can be put back and a suspension can be lifted.' : 'A suspension can be lifted.'} If you think a decision was wrong, write to <SupportEmail />.
+        {made || kept ? 'A removed level can be put back and a suspension can be lifted.' : 'A suspension can be lifted.'} A deleted profile cannot be brought back. If you think a decision was wrong, write to <SupportEmail />.
       </p>
 
       {made && (

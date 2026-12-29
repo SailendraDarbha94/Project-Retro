@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { ReactNode } from 'react';
+import { MIN_AGE } from '@retro/engine';
 import { api, errText, timeAgo, type LevelCard, type NewsItem, type User } from '../api.ts';
 import { useCreatorsOpen } from '../site.tsx';
 import { useLoad, useToast } from '../ui/bits.tsx';
@@ -70,8 +71,9 @@ function Users({ say }: { say(m: string): void }) {
     await api(`/admin/users/${u.id}`, { method: 'PATCH', body }).then(() => { say(done); list.reload(); recount(); }).catch((e) => say(errText(e)));
   };
   // For someone who wrote to the support address: a guest profile cannot sign in on the website to delete itself.
+  // Also for a profile of someone under the minimum age, which the terms and the privacy policy say is deleted.
   const remove = async (u: AdminUser) => {
-    const sure = `Delete @${u.username} for good? Their name and picture, friends, scores, levels and sprites go at once, and nobody can bring them back. Do this only when the person asked for it.`;
+    const sure = `Delete @${u.username} for good? Their name and picture, friends, scores, levels and sprites go at once, and nobody can bring them back. Do this only when the person asked for it, or when the profile belongs to someone under ${MIN_AGE}.`;
     if (!window.confirm(sure)) return;
     await api(`/admin/users/${u.id}`, { method: 'DELETE' }).then(() => { say(`@${u.username} was deleted`); list.reload(); recount(); }).catch((e) => say(errText(e)));
   };
