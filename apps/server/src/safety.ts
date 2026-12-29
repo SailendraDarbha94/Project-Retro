@@ -1,5 +1,6 @@
 /** Blocking players and deleting accounts: the parts shared by the REST API and the rooms. */
 import { all, now, one, run, tx } from './db.ts';
+import { tally } from './stats.ts';
 
 /** Block someone. It also ends the friendship, if there was one, and withdraws invites in both directions. */
 export function block(userId: string, otherId: string): void {
@@ -34,9 +35,11 @@ export function blockedPairs(ids: string[]): Set<string> {
  * without their name.
  */
 export function deleteAccount(userId: string): void {
-  tx(() => {
+  const gone = tx(() => {
     run('UPDATE levels SET likes = MAX(0, likes - 1) WHERE id IN (SELECT level_id FROM level_likes WHERE user_id = ?)', userId);
     run('UPDATE levels SET plays = MAX(0, plays - 1) WHERE id IN (SELECT level_id FROM level_plays WHERE user_id = ?)', userId);
-    run('DELETE FROM users WHERE id = ?', userId);
+    return run('DELETE FROM users WHERE id = ?', userId).changes > 0;
   });
+  // The day's totals count one more deleted profile. They never said whose the profiles were: see stats.ts.
+  if (gone) tally('deleted');
 }

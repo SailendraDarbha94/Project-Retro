@@ -14,6 +14,7 @@ import { now, one, run } from './db.ts';
 import { recordPlays } from './gallery.ts';
 import { PartyNight } from './party.ts';
 import { blockedPairs, hasBlocked, pairKey } from './safety.ts';
+import { matchEnded, matchStarted, tally, type Most } from './stats.ts';
 import { safeName } from './words.ts';
 
 const MAX_MEMBERS = 4;
@@ -101,10 +102,15 @@ class Room {
   private emptyTimer: NodeJS.Timeout | null = null;
   /** Pairs of members where one has blocked the other: they do not hear each other. See pairKey. */
   private apart = new Set<string>();
+  /** True from the start of a match until it has been counted as over, for the day's totals. See stats.ts. */
+  private counting = false;
+  /** The party night whose start has been counted. */
+  private countedNight: PartyNight | null = null;
 
   constructor(host: User) {
     this.hostId = host.id;
     rooms.set(this.code, this);
+    tally('rooms');
   }
 
   state(): RoomState {
@@ -171,6 +177,7 @@ class Room {
       this.emptyTimer = null;
     }
     if (!this.members.some((x) => x.user.id === this.hostId && x.conn)) this.hostId = user.id;
+    noteMost();
     this.broadcastRoom();
     if (this.phase !== 'lobby' && this.level) {
       send(conn, { y: 'start', game: this.game.id, level: this.level, players: this.matchPlayers, seed: this.seed, slot: m.matchSlot });
@@ -228,12 +235,14 @@ class Room {
   private destroyIfEmpty(): void {
     this.emptyTimer = null;
     if (this.members.some((x) => x.conn)) return;
+    this.matchOver(false);
     this.stopLoop();
     rooms.delete(this.code);
   }
 
   /** End the room for everyone at once, giving those still connected the reason. Returns how many were told. */
   end(why: string): number {
+    this.matchOver(false);
     this.stopLoop();
     if (this.emptyTimer) clearTimeout(this.emptyTimer);
     this.emptyTimer = null;
@@ -357,6 +366,21 @@ class Room {
     this.broadcast({ y: 'snap', ...this.sim.snapshot() });
     this.stopLoop();
     this.timer = setInterval(() => this.tick(), TICK_MS);
+    // For the day's totals: one more match of this game, and a party night the first time one of its games starts.
+    this.counting = true;
+    matchStarted(g.id, this.matchPlayers - bots.length, bots.length);
+    if (this.party && this.countedNight !== this.party) {
+      this.countedNight = this.party;
+      tally('nights');
+    }
+    noteMost();
+  }
+
+  /** The running match is over: played to its end, or left before it. Counted once, for the day's totals. */
+  private matchOver(finished: boolean): void {
+    if (!this.counting) return;
+    this.counting = false;
+    matchEnded(this.game.id, finished, ((this.sim?.state.t ?? 0) * TICK_MS) / 1000);
   }
 
   next(conn: Conn): void {
@@ -370,6 +394,7 @@ class Room {
 
   toLobby(conn: Conn): void {
     if (conn.user!.id !== this.hostId || this.phase === 'lobby') return;
+    this.matchOver(false);
     this.stopLoop();
     this.sim = null;
     this.level = null;
@@ -450,6 +475,7 @@ class Room {
 
   private finish(won: boolean, scores: number[], winner: number | undefined): void {
     const sim = this.sim!;
+    this.matchOver(true);
     this.stopLoop();
     this.phase = 'results';
     this.broadcast({ y: 'snap', ...sim.snapshot() });
@@ -666,7 +692,7 @@ export function roomByCode(code: string): RoomSummary | null {
   return r ? summary(r) : null;
 }
 
-export function roomStats(): { rooms: number; players: number; playing: number } {
+export function roomStats(): Most {
   let players = 0;
   let playing = 0;
   for (const r of rooms.values()) {
@@ -674,6 +700,26 @@ export function roomStats(): { rooms: number; players: number; playing: number }
     if (r.phase === 'play') playing++;
   }
   return { rooms: rooms.size, players, playing };
+}
+
+/** The most there has been at one moment since takeMost was last called: rooms open, people in them, matches running. */
+let most: Most = { rooms: 0, players: 0, playing: 0 };
+
+/** Called whenever one of the three has just gone up: someone has come into a room, or a match has started. */
+function noteMost(): void {
+  const s = roomStats();
+  most = { rooms: Math.max(most.rooms, s.rooms), players: Math.max(most.players, s.players), playing: Math.max(most.playing, s.playing) };
+}
+
+/**
+ * The fullest moment since this was last asked, for the day's totals (stats.ts), which ask once a minute.
+ * The next count starts from how things stand now.
+ */
+export function takeMost(): Most {
+  noteMost();
+  const was = most;
+  most = roomStats();
+  return was;
 }
 
 /** True when the room's host has blocked this user, who should then be told that there is no such room. */

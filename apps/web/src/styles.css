@@ -217,6 +217,62 @@ table.tbl td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical
 .stat .n { font-size: 30px; font-weight: 700; color: var(--gold); line-height: 1.1; }
 .stat .l { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; }
 
+/* ---------- admin: analytics */
+/* The columns and bars are a step of the site's teal that sits well on a card: the teal itself is too bright for a filled shape. */
+.analytics { --bar: #32ada1; --bar-on: var(--teal); }
+.analytics h2 { font-size: 17px; color: var(--teal); margin: 34px 0 14px; padding-top: 18px; border-top: 2px solid var(--line); }
+.analytics h2:first-of-type { margin-top: 22px; }
+.analytics h3.sub { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.08em; margin: 20px 0 10px; }
+/* Six tiles in a row on a wide screen and two on a phone. The numbers are a little smaller than on the Overview so that "1,290 h" fits a tile. */
+.analytics .grid.tight { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.analytics .stat { padding: 14px; }
+.analytics .stat .n { font-size: 26px; white-space: nowrap; }
+.analytics p.under { margin: 10px 0 0; max-width: 92ch; }
+/* Each chart keeps its own height, so opening one chart's numbers does not stretch its neighbour. */
+.analytics .charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 18px 0; align-items: start; }
+@media (max-width: 860px) { .analytics .charts { grid-template-columns: minmax(0, 1fr); } }
+.chart { margin: 0; }
+.chart h3 { font-size: 15px; }
+.chart figcaption { flex-wrap: nowrap; align-items: flex-start; }
+.chart .readout { text-align: right; display: flex; flex-direction: column; min-height: 46px; flex: none; white-space: nowrap; }
+.chart .readout b { font-size: 20px; line-height: 1.2; color: var(--ink); }
+/* The plot: three hairlines with their numbers in a gutter on the left, and the columns standing on the lowest. */
+.chart .plot { position: relative; height: 150px; margin: 16px 0 0 44px; }
+.chart .rule { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); }
+.chart .rule span { position: absolute; right: 100%; top: -8px; margin-right: 8px; font-size: 11px; line-height: 16px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chart .rule.limit { border-top: 2px dashed var(--dim); z-index: 2; pointer-events: none; }
+.chart .rule.limit em { position: absolute; right: 0; bottom: 3px; font-style: normal; font-size: 11px; color: var(--dim); background: var(--bg2); padding: 0 4px; }
+.chart .cols { position: absolute; inset: 0; display: flex; align-items: stretch; gap: 2px; }
+.chart .cols.many { gap: 1px; }
+/* A day's whole slot answers the pointer, not only its column, which can be a few pixels wide or not there at all. */
+.chart .col { flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+.chart .col i { display: block; width: 100%; max-width: 24px; min-height: 2px; background: var(--bar); }
+.chart .col.on { background: #ffffff10; }
+.chart .col.on i { background: var(--bar-on); }
+.chart .names { position: relative; height: 18px; margin: 6px 0 0 44px; font-size: 11px; color: var(--dim); }
+.chart .names span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.chart .names span.first { left: 0 !important; transform: none; }
+.chart .names span.last { left: auto !important; right: 0; transform: none; }
+@media (max-width: 560px) { .chart .names span:nth-child(even) { display: none; } }
+.chart details { margin-top: 10px; font-size: 13px; }
+.chart summary { cursor: pointer; color: var(--dim); width: fit-content; }
+.chart summary:hover, .chart details[open] summary { color: var(--ink); }
+.chart .numbers { max-height: 260px; overflow-y: auto; margin-top: 8px; }
+/* Games, the most played first: the bar is the game's matches against the most played game's. */
+table.ranked td.num, table.ranked th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.ranked td.bar { width: 34%; min-width: 90px; padding-left: 0; }
+table.ranked td.bar i { display: block; height: 12px; min-width: 2px; background: var(--bar); }
+table.ranked tr.none td { color: var(--dim); }
+table.ranked tr.none td.bar i { min-width: 0; }
+/* How busy the server is: a word, a lamp in the colour that goes with it, and the numbers behind it. */
+.notice.state { font-size: 14px; padding: 14px 16px; }
+.notice.state p { margin: 0; max-width: 92ch; }
+.notice.state p + p { margin-top: 10px; }
+.notice.state .lamp { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 2px solid #000; background: var(--line); }
+.notice.state.good .lamp { background: var(--green); }
+.notice.state.warn .lamp { background: var(--gold); }
+.notice.state.bad .lamp { background: var(--coral); }
+
 /* ---------- privacy, terms and contact */
 .doc { max-width: 780px; margin: 56px auto; padding: 26px 28px; }
 .doc > svg { margin-bottom: 14px; }

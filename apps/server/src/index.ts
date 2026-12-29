@@ -9,12 +9,15 @@ import { roomPlayer } from './auth.ts';
 import { db } from './db.ts';
 import { env } from './env.ts';
 import { readMailSettings } from './mail.ts';
-import { endAllRooms, handleSocket } from './rooms.ts';
+import { endAllRooms, handleSocket, takeMost } from './rooms.ts';
+import { startCounting } from './stats.ts';
 
 const app = createApp();
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 let stopping = false;
+// Once a minute from now on: the day's totals for the admin pages' Analytics tab. See stats.ts.
+const stopCounting = startCounting(takeMost);
 
 server.on('upgrade', (req, socket, head) => {
   const path = new URL(req.url ?? '/', 'http://localhost').pathname;
@@ -91,6 +94,8 @@ function stop(signal: string): void {
   setInterval(() => server.closeIdleConnections(), 100).unref();
   const told = endAllRooms('THE SERVER IS RESTARTING. TRY AGAIN IN A MINUTE.');
   if (told) console.log(`Told ${told} ${told === 1 ? 'player' : 'players'} in rooms that the server is restarting.`);
+  // After the rooms, so that the matches this stop has cut short are in the day's totals.
+  stopCounting();
   // A phone that has gone quiet never answers the goodbye, and the server cannot finish closing without it.
   setTimeout(() => {
     for (const ws of wss.clients) ws.terminate();
