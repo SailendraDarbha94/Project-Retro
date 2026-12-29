@@ -175,7 +175,16 @@ CREATE TABLE IF NOT EXISTS ai_usage (
 );
 CREATE INDEX IF NOT EXISTS ai_usage_time ON ai_usage(created_at);
 CREATE INDEX IF NOT EXISTS ai_usage_user ON ai_usage(user_id, created_at);
+CREATE TABLE IF NOT EXISTS day_totals (
+  day INTEGER NOT NULL,
+  what TEXT NOT NULL,
+  game TEXT NOT NULL DEFAULT '',
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, what, game)
+) WITHOUT ROWID;
 `);
+// day_totals holds the numbers behind the admin pages' Analytics tab: one number for a day, for one thing
+// that is counted and, where it is counted per game, for one game. No row names a player. See stats.ts.
 
 // A new creator's first level waits for an admin's approval: see review.ts. A database from before that rule
 // gets the two columns a waiting or refused level needs, and whoever had a level published by then is

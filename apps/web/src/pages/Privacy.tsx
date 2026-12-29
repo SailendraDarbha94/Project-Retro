@@ -15,6 +15,9 @@ import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.
  * The same goes for levels, sprites and creator pages (CREATORS). Where people can make them, they are
  * described in full. Where the creator side is closed but the server still stores some of what was made,
  * one section says what is kept. Where it is closed and nothing is stored, the policy says nothing of them.
+ *
+ * The daily totals behind the admin pages' Analytics tab (apps/server/src/stats.ts) are described under
+ * "Totals that name nobody". A change to what is counted there needs a change to that section.
  */
 export function Privacy() {
   const ai = useAiOffered(true);
@@ -32,7 +35,7 @@ export function Privacy() {
       <ul>
         <li>An account is a username and a password. We do not ask for your real name or a phone number. An email address is optional: you can add one so that a forgotten password can be reset.</li>
         <li>Voice chat is passed on live to the people in your room. It is never recorded or stored.</li>
-        <li>There are no ads, and no analytics or tracking tools, in the app or on this website.</li>
+        <li>There are no ads, and no advertising, analytics or tracking tools from other companies, in the app or on this website. Our own server keeps a few totals for each day, such as how many matches were played. They do not say who was counted.</li>
         <li>You can delete your account yourself at any time, and it is gone at once.</li>
       </ul>
 
@@ -43,7 +46,7 @@ export function Privacy() {
         {made
           ? <li>Your display name and colour and, if you add them, a picture you drew, a short text about yourself and up to six links to your pages on other sites, each kept as the site and your name there. Also how you set up your page: its banner, the order of your levels and a pinned level. These are what other players see of you.</li>
           : <li>Your display name and colour. With your picture, a small pattern that our server draws{kept ? ' unless you drew your own' : ' for your profile'}, these are what other players see of you.</li>}
-        <li>When the profile was made and when you were last active. The second is how friends can tell that you are online.</li>
+        <li>When the profile was made and when you were last active. The second is how friends can tell that you are online. Both are also used to count how many profiles are active and how many come back, as totals without names.</li>
         <li>Whether the profile is a guest{made || kept ? ', a creator' : ''} or an admin, and whether it is suspended.</li>
         <li>When you agreed to the <Link to="/terms">terms</Link>.</li>
         <li>If you add one: an email address, and when you confirmed that it is yours. We use it for one thing, getting you back into your account: a link to choose a new password when you have forgotten yours, and a short notice when your password or this address is changed. No other player sees it, and we send it nothing else.</li>
@@ -89,6 +92,12 @@ export function Privacy() {
           </ul>
         </>
       )}
+      <h3>Totals that name nobody</h3>
+      <ul>
+        <li>For each day, our server keeps a few totals, so that we can see how much the app is used and whether the server keeps up: how many profiles were made, saved as accounts and deleted; how many profiles were active; how many rooms were opened; for each game, how many matches were started and played to the end, by how many people and for how long; the most people playing at one moment; and how hard the server had to work.</li>
+        <li>A total is one number for one day. It does not say who was counted, so it cannot be traced back to you, and nobody but our admins sees it.</li>
+        <li>The totals are counted by our own server and kept with the rest of its data. No analytics company is involved, and the app holds no analytics tool.</li>
+      </ul>
       <h3>Keeping you signed in and the server safe</h3>
       <ul>
         <li>A random sign-in key for each device you sign in on, kept on our server and on that device. It is removed when you sign out, and when the account is suspended or deleted. Changing your password removes the keys of every other device and keeps the one on the device you changed it on.</li>
@@ -134,7 +143,8 @@ export function Privacy() {
         <li><b>Reports:</b> kept after they are closed, as a record for the moderators. A report is erased when the account {made || kept ? 'or the level ' : ''}it is about is deleted.</li>
         {(made || kept) && <li><b>A level that a moderator removed:</b> hidden, not erased. It is erased together with its creator&apos;s account.</li>}
         {ai && <li><b>The entries about AI generations:</b> your account is taken off each one after about a day, or at once when you delete your account. What is left, the time, level or sprite, and the cost, is kept as our record of what the AI service cost and says nothing about who asked.</li>}
-        <li><b>Rooms and voice:</b> nothing is kept. A room lives only in the server&apos;s memory and is gone shortly after the last player leaves.</li>
+        <li><b>Rooms and voice:</b> nothing is kept but what a room adds to the day&apos;s totals. A room lives only in the server&apos;s memory and is gone shortly after the last player leaves.</li>
+        <li><b>The daily totals:</b> kept. They hold nothing about you, so deleting your account does not change them.</li>
         <li><b>Backups:</b> a backup copy of the database made before you deleted something still contains it, until that backup is replaced by a newer one.</li>
       </ul>
 
@@ -154,6 +164,7 @@ export function Privacy() {
         {ai ? 'Two things stay.' : 'One thing stays.'} Reports you sent are kept without your name on them.
         {ai && ' Entries about AI generations from the last day stay without your account on them.'}
         {(made || kept) && ' Money given to you through a support link was never with us, so deleting your account here changes nothing on that site.'}
+        {' '}The daily totals stay as they are: they never said who was counted.
       </p>
       <p>
         If you cannot sign in, for example because you lost your password and the account has no confirmed email address to{' '}
@@ -179,8 +190,8 @@ export function Privacy() {
         it, as described above.
       </p>
       <p>
-        Someone who joins a room without any profile gives only the name they type. It is held in memory while they are in the room and nothing is
-        saved. They can listen but not talk, and their scores are not kept.
+        Someone who joins a room without any profile gives only the name they type. It is held in memory while they are in the room and nothing
+        about them is saved. They can listen but not talk, and their scores are not kept.
       </p>
 
       <h2>Your choices</h2>
