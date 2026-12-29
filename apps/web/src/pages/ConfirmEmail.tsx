@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { useCreatorsOpen } from '../site.tsx';
 import { useLinkSecret } from '../ui/email.tsx';
 import { PixelText } from '../ui/pixel.tsx';
 
@@ -13,6 +14,8 @@ import { PixelText } from '../ui/pixel.tsx';
 export function ConfirmEmail() {
   const secret = useLinkSecret();
   const { user, setUser } = useAuth();
+  // Where the profile with the address is: in the studio, or on the account page where the creator side is switched off.
+  const creators = useCreatorsOpen();
   /** What the server confirmed, undefined while asking, or null when the link is no good. */
   const [confirmed, setConfirmed] = useState<{ username: string; email: string } | null | undefined>(secret ? undefined : null);
 
@@ -49,8 +52,10 @@ export function ConfirmEmail() {
             <div className="notice bad" role="status">
               {secret ? 'This link has run out, or the account has another address by now. A confirmation link works for 24 hours.' : 'This page opens from the link in a confirmation email, and that link is missing here. Part of it may have been cut off.'}
             </div>
-            <p className="dim small" style={{ margin: 0 }}>To get a new one, sign in and open your profile: here under Studio, Edit profile, or in the app behind your picture at the top right.</p>
-            <Link className="btn ghost" to="/studio/profile">Open my profile</Link>
+            <p className="dim small" style={{ margin: 0 }}>
+              To get a new one, sign in and open your {creators ? 'profile: here under Studio, Edit profile' : 'account: here, with the button below'}, or in the app behind your picture at the top right, under Recovery email.
+            </p>
+            {creators !== undefined && <Link className="btn ghost" to={creators ? '/studio/profile' : '/account'}>{creators ? 'Open my profile' : 'Open my account'}</Link>}
           </>
         )}
       </div>

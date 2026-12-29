@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errText } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { useCreatorWork } from '../site.tsx';
 import { SupportEmail } from '../ui/legal.tsx';
 import { PixelText } from '../ui/pixel.tsx';
 
@@ -12,6 +13,8 @@ import { PixelText } from '../ui/pixel.tsx';
  */
 export function DeleteAccount() {
   const { user, signOut } = useAuth();
+  // What an account can have beyond its name and scores: levels, sprites and a page, where the creator side is open or left some behind.
+  const work = useCreatorWork();
   const [password, setPassword] = useState('');
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,7 +44,12 @@ export function DeleteAccount() {
         ) : (
           <>
             <div>
-              <p>Deleting a Project Retro account removes, for good and at once: your name, picture and creator page, friends, scores, invites, and every level and sprite you made, including published ones.</p>
+              <p>
+                Deleting a Project Retro account removes, for good and at once:{' '}
+                {work === 'made' || work === 'kept'
+                  ? 'your name, picture and creator page, friends, scores, invites, and every level and sprite you made, including published ones.'
+                  : 'your name, friends, scores and invites.'}
+              </p>
               <p className="dim small" style={{ margin: 0 }}>Reports you sent about other people are kept without your name.</p>
             </div>
             {user === undefined ? <p className="dim">Loading...</p> : user && !user.isGuest ? (

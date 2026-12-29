@@ -2,16 +2,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, errText, type Me } from '../api.ts';
-import { useLoad } from './bits.tsx';
+import { useEmailOn } from '../site.tsx';
 
-/**
- * Whether this server can send email. Only then is an email address asked for and a forgotten password
- * can be reset. Undefined until the server has answered; false if it cannot say.
- */
-export function useEmailOn(): boolean | undefined {
-  const app = useLoad(() => api<{ email?: boolean }>('/app'));
-  return app.data ? !!app.data.email : app.loading ? undefined : false;
-}
+export { useEmailOn };
 
 /**
  * The secret of a link from an email, which follows the # in the page's address. A browser keeps that

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { errText } from '../api.ts';
 import { useAuth } from '../auth.tsx';
+import { useCreatorsOpen } from '../site.tsx';
 import { useEmailOn } from '../ui/email.tsx';
 import { PixelText } from '../ui/pixel.tsx';
 
@@ -17,8 +18,13 @@ export function Login() {
   const emailOn = useEmailOn();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // With the creator side switched off there is no studio to sign in to and no account to be made here:
+  // accounts come from the app. Signing in is still there for the account page, for deleting an account
+  // and for the admins.
+  const creators = useCreatorsOpen();
 
-  if (user && !user.isGuest) return <Navigate to={params.get('next') || '/studio'} replace />;
+  if (creators === undefined) return <p className="center-note">Loading...</p>;
+  if (user && !user.isGuest) return <Navigate to={params.get('next') || (creators ? '/studio' : user.isAdmin ? '/admin' : '/account')} replace />;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -39,12 +45,16 @@ export function Login() {
       <div className="card narrow">
         <PixelText text={mode === 'in' ? 'SIGN IN' : 'NEW ACCOUNT'} px={4} color="var(--gold)" />
         <p className="dim small" style={{ margin: '12px 0 16px' }}>
-          One account works in the app and here in the creator studio.
+          {creators
+            ? 'One account works in the app and here in the creator studio.'
+            : 'Sign in with the username and password you saved in the app. Here you can change your password, set the email address for a forgotten one, or delete your account.'}
         </p>
-        <div className="tabs">
-          <button className={mode === 'in' ? 'active' : ''} onClick={() => setMode('in')} type="button">Sign in</button>
-          <button className={mode === 'new' ? 'active' : ''} onClick={() => setMode('new')} type="button">Create account</button>
-        </div>
+        {creators && (
+          <div className="tabs">
+            <button className={mode === 'in' ? 'active' : ''} onClick={() => setMode('in')} type="button">Sign in</button>
+            <button className={mode === 'new' ? 'active' : ''} onClick={() => setMode('new')} type="button">Create account</button>
+          </div>
+        )}
         <form className="stack" onSubmit={submit}>
           <label className="field">Username
             <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required minLength={3} maxLength={20} pattern="[A-Za-z0-9_]+" title="Letters, numbers and underscores" />
@@ -69,6 +79,7 @@ export function Login() {
           {error && <p className="error small" role="alert">{error}</p>}
           <button className="btn block" disabled={busy}>{busy ? 'One moment...' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
           {mode === 'in' && emailOn && <p className="small" style={{ margin: 0 }}><Link to="/forgot-password">Forgot your password?</Link></p>}
+          {!creators && <p className="dim small" style={{ margin: 0 }}>No account yet? Accounts are made in the app: tap your picture at the top right, then Save my account.</p>}
           {mode === 'new' && (
             // Each opens in its own tab, so what was typed into the form is still there afterwards.
             <p className="dim small" style={{ margin: 0 }}>

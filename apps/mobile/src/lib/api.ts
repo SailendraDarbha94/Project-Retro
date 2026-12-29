@@ -10,7 +10,7 @@ function devOrigin(port: number): string {
 
 /** Game server (rooms, accounts, levels). Set EXPO_PUBLIC_API_URL for a hosted server. */
 export const API = (process.env.EXPO_PUBLIC_API_URL || devOrigin(4000)).replace(/\/$/, '');
-/** Creator website. Set EXPO_PUBLIC_WEB_URL for a hosted site. */
+/** The website. Set EXPO_PUBLIC_WEB_URL for a hosted site. */
 export const WEB = (process.env.EXPO_PUBLIC_WEB_URL || devOrigin(5173)).replace(/\/$/, '');
 
 const TOKEN_KEY = 'retro.token';

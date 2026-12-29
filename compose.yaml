@@ -34,6 +34,9 @@ services:
       # The emails that confirm an address and reset a forgotten password. Empty for none.
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      # The creator side (studio, community levels and creator pages on the website) is switched off, and
+      # the website promotes the app instead, unless CREATORS is on.
+      CREATORS: ${CREATORS:-}
       # The AI generators are switched off, and hidden on the website, unless AI_GENERATORS is on.
       AI_GENERATORS: ${AI_GENERATORS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

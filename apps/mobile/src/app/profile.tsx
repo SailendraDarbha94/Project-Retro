@@ -5,7 +5,7 @@ import { Alert, Pressable, View } from 'react-native';
 
 import { WEB, api, errText, type Game } from '@/lib/api';
 import { feel } from '@/lib/feel';
-import { useEmailOn, useLoad } from '@/lib/hooks';
+import { useCreatorsOpen, useEmailOn, useLoad } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { ACCENTS, C, useLook } from '@/lib/theme';
 import { Avatar, Btn, Card, Field, GameIcon, Label, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
@@ -15,6 +15,8 @@ export default function Profile() {
   const { user, update, signOut, refresh } = useSession();
   const look = useLook();
   const emailOn = useEmailOn();
+  // The studio on the website is pointed to only where the server offers it.
+  const creators = useCreatorsOpen();
   // An email address is confirmed in a browser, so what the server knows may be newer than what the app holds.
   useFocusEffect(
     useCallback(() => {
@@ -84,7 +86,7 @@ export default function Profile() {
       <Section title="Account">
         {user.isGuest ? (
           <Card>
-            <T>You are playing as a guest. Pick a username and password to keep your friends and scores, and to sign in on another phone or the creator website.</T>
+            <T>You are playing as a guest. Pick a username and password to keep your friends and scores, and to sign in on another phone{creators ? ' or the creator website' : ''}.</T>
             <Btn label="Save my account" onPress={() => router.push({ pathname: '/account', params: { mode: 'claim' } })} />
             <Btn label="I already have an account" tone="ghost" onPress={() => router.push({ pathname: '/account', params: { mode: 'signin' } })} />
           </Card>
@@ -127,12 +129,14 @@ export default function Profile() {
         )}
       </Section>
 
-      <Section title="Make your own">
-        <Card>
-          <T>Build levels, draw sprites and your own avatar, and set up a creator page on the website. Levels you publish there can be played here by everyone.</T>
-          <Btn label="Open the creator studio" tone="teal" onPress={() => void WebBrowser.openBrowserAsync(`${WEB}/studio`)} />
-        </Card>
-      </Section>
+      {creators ? (
+        <Section title="Make your own">
+          <Card>
+            <T>Build levels, draw sprites and your own avatar, and set up a creator page on the website. Levels you publish there can be played here by everyone.</T>
+            <Btn label="Open the creator studio" tone="teal" onPress={() => void WebBrowser.openBrowserAsync(`${WEB}/studio`)} />
+          </Card>
+        </Section>
+      ) : null}
       <TermsSheet about={asking ? 'name' : null} onClose={() => setAsking(false)} onAgreed={() => void save({ displayName: name.trim() })} />
     </Screen>
   );
