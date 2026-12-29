@@ -7,8 +7,9 @@ import { useLoad, useToast } from '../ui/bits.tsx';
 import { REPORTS_CHANGED } from '../ui/Layout.tsx';
 import { Decide } from '../ui/review.tsx';
 import { PixelText } from '../ui/pixel.tsx';
+import { Analytics } from './AdminAnalytics.tsx';
 
-type Tab = 'overview' | 'users' | 'levels' | 'news' | 'reports';
+type Tab = 'overview' | 'analytics' | 'users' | 'levels' | 'news' | 'reports';
 /** Suspending a player or removing a level closes the reports about them, so the count in the top bar is asked again. */
 const recount = () => window.dispatchEvent(new Event(REPORTS_CHANGED));
 
@@ -281,7 +282,7 @@ export function Admin() {
   // The tab lives in the address, so the report alert and the count in the top bar can open Reports directly.
   const [params, setParams] = useSearchParams();
   const [toast, say] = useToast();
-  const tabs: [Tab, string][] = [['overview', 'Overview'], ['users', 'Users'], ['levels', 'Levels'], ['news', 'News'], ['reports', 'Reports']];
+  const tabs: [Tab, string][] = [['overview', 'Overview'], ['analytics', 'Analytics'], ['users', 'Users'], ['levels', 'Levels'], ['news', 'News'], ['reports', 'Reports']];
   const tab = tabs.find(([t]) => t === params.get('tab'))?.[0] ?? 'overview';
   const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
   return (
@@ -289,6 +290,7 @@ export function Admin() {
       <div className="page-head"><PixelText text="ADMIN" px={4} color="var(--gold)" /></div>
       <div className="tabs">{tabs.map(([t, label]) => <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{label}</button>)}</div>
       {tab === 'overview' && <Overview />}
+      {tab === 'analytics' && <Analytics />}
       {tab === 'users' && <Users say={say} />}
       {tab === 'levels' && <LevelsTab say={say} />}
       {tab === 'news' && <News say={say} />}

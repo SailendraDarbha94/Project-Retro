@@ -468,6 +468,47 @@ does not show these pages or their links.
 `npm test` checks how a name is read for every site, that nothing else gets through, and the page's settings
 (`packages/engine/src/profile.test.ts`, `apps/server/src/creator.test.ts`).
 
+### Analytics
+
+Admin, Analytics on the website shows how many people play, what they play and how busy the server is, over
+the last 7, 30 or 90 days. The server counts for itself (`apps/server/src/stats.ts`). No analytics service is
+involved, and neither the app nor the website holds an analytics tool. The page works the same with
+[the creator side](#the-creator-side) on or off.
+
+- **Only daily totals are kept**, in one table (`day_totals`): a day, what was counted, for some totals the
+  game, and a number. No row says who was counted, so there is nothing to remove when an account is deleted.
+  The privacy policy describes them under "Totals that name nobody"; a change to what is counted needs a
+  change there.
+- **What is counted.** Profiles made, saved as accounts and deleted; profiles seen on a day; rooms opened and
+  party nights begun; for each game the matches started, the matches the game itself ended, the people and
+  computer players in them and how long they ran; and the highest of each day: people in rooms at one
+  moment, matches running at one moment, and the busiest minute's processor use, delay and memory.
+- **Days are UTC days**, wherever the server runs and whoever reads the page. The page says when such a day
+  starts on the reader's clock.
+- **Admins are left out** of the active and came-back numbers, because opening the admin pages counts as
+  being seen.
+- **Came back** is the share of the profiles made in the period, and at least a day old, that were seen
+  again half a day or more after they were made.
+- **Counting starts on the day this version first runs.** Earlier days stay empty, and nothing is worked out
+  from older data. The Overview's two match numbers come from the same totals, so they count every match
+  started since that day, where they used to count the results players had saved.
+- **How busy the server is** is measured once a minute while it runs: processor time as a share of one core,
+  how late the server got to its next job in the minute's slowest moments, and memory. The page calls a
+  period calm, busy or near its limit by its worst minute: busy from 50% of the processor or 20 ms of delay,
+  near its limit from 80% or 50 ms (`LIMITS`). From the fullest minute it has measured it also estimates how
+  many people can play at once. **The limits are first guesses that no real load has tested**, and the
+  estimate assumes that every player costs the same, so both are a rough guide until the server has been
+  busy for real.
+- **Counting stays out of the way of play.** What happens in rooms is added up in memory and written once a
+  minute, when the page is opened and when the server stops, as one change. A total that cannot be written is
+  reported in the server's log and tried again. A server that is killed instead of stopped loses up to its
+  last minute of counts.
+
+`npm test` checks what is counted and on which day, that no total and nothing the page receives names a
+player, the walk-outs and party nights, the daily highs, where busy begins and the estimate
+(`apps/server/src/stats.test.ts`). The website has no tests of its own, so the page itself is checked by
+opening it in a browser.
+
 ## Optional services
 
 Copy `apps/server/.env.example` to `apps/server/.env`.
@@ -545,7 +586,7 @@ what counts as a play, a like and a save of a community level and the orders of 
 agreeing to the terms, invite links, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
 It also covers an email address on an account, resetting a forgotten password with a link, and what the
-company that sends the emails is asked.
+company that sends the emails is asked, and the daily totals behind the admin pages' [Analytics](#analytics).
 To look at a game without running anything:
 
 ```bash
@@ -779,7 +820,8 @@ field, the Recovery email form and "Forgot your password?" only while email is o
 
 Rooms, matches and rate limits live in the server's memory and everything else in one SQLite file, so
 exactly one server process is assumed. Do not run several copies or let the host add more under load:
-players on different copies could not join each other's rooms.
+players on different copies could not join each other's rooms. Admin, [Analytics](#analytics) on the website
+shows how busy that one process is.
 
 ### The phone app
 

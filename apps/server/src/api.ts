@@ -12,6 +12,7 @@ import { agreedInRooms, blocksChanged, closedTo, removeFromRooms, roomByCode, ro
 import { reportAlert } from './alerts.ts';
 import { WAITING, approve, publishOrAsk, publishesFreely, refuse, setApproved, waitingCount, waitingLevelOf } from './review.ts';
 import { block, deleteAccount, hasBlocked, unblock } from './safety.ts';
+import { PERIODS, matchesCounted, report, tally } from './stats.ts';
 import { checkSupport, supportLinks, supportSites } from './support.ts';
 import { Bitmap, HttpError, bad, checkPassword, cleanSprite, hashPassword, int, isColor, newId, optStr, rateLimit, str, wrap, type PixelSprite } from './util.ts';
 import { clean, safeName } from './words.ts';
@@ -124,6 +125,8 @@ api.post('/auth/register', wrap((req, res) => {
   // The form says under its button that creating an account means agreeing to the terms.
   run('INSERT INTO users (id, username, pass_hash, display_name, created_at, last_seen, terms_at, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     id, username, hashPassword(password), display, now(), now(), now(), email);
+  tally('profiles');
+  tally('accounts');
   const user = getUser(id);
   sendConfirmLink(user);
   res.json({ token: newSession(id), user: privateUser(user) });
@@ -154,6 +157,7 @@ api.post('/auth/guest', wrap((req, res) => {
   if (!username) throw new HttpError(500, 'Could not create an account. Try again.');
   run('INSERT INTO users (id, username, pass_hash, display_name, is_guest, created_at, last_seen) VALUES (?, ?, ?, ?, 1, ?, ?)',
     id, username, hashPassword(newId(24)), `Player ${username.slice(-4)}`, now(), now());
+  tally('profiles');
   res.json({ token: newSession(id), user: privateUser(getUser(id)) });
 }));
 
@@ -169,6 +173,7 @@ api.post('/auth/claim', wrap((req, res) => {
   // Saving an account means agreeing to the terms, as its form says. A guest who agreed earlier keeps that date.
   run('UPDATE users SET username = ?, pass_hash = ?, display_name = ?, is_guest = 0, terms_at = CASE WHEN terms_at = 0 THEN ? ELSE terms_at END, email = ? WHERE id = ?',
     username, hashPassword(password), display, now(), email, me.id);
+  tally('accounts');
   const user = getUser(me.id);
   sendConfirmLink(user);
   res.json({ user: privateUser(user) });
@@ -1237,6 +1242,9 @@ api.post('/ai/sprite', wrap(async (req, res) => {
 api.get('/admin/stats', wrap((req, res) => {
   admin(req);
   const n = (sql: string, ...p: (string | number)[]) => one<{ n: number }>(sql, ...p)?.n ?? 0;
+  // Matches as the Analytics tab counts them, so that the two pages agree: every match that was started,
+  // today by the UTC day and all time since counting began. See stats.ts.
+  const matches = matchesCounted();
   res.json({
     users: n('SELECT COUNT(*) AS n FROM users'),
     guests: n('SELECT COUNT(*) AS n FROM users WHERE is_guest = 1'),
@@ -1244,8 +1252,8 @@ api.get('/admin/stats', wrap((req, res) => {
     online: n('SELECT COUNT(*) AS n FROM users WHERE last_seen > ?', now() - ONLINE_MS),
     levelsPublished: n("SELECT COUNT(*) AS n FROM levels WHERE status = 'published'"),
     levelsDraft: n("SELECT COUNT(*) AS n FROM levels WHERE status = 'draft'"),
-    matches: n('SELECT COUNT(*) AS n FROM scores'),
-    matchesToday: n('SELECT COUNT(*) AS n FROM scores WHERE created_at > ?', now() - 86_400_000),
+    matches: matches.ever,
+    matchesToday: matches.today,
     openReports: n("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"),
     // What the AI generators have cost this calendar month, in millionths of a dollar, against the month's budget.
     // Whether the creator side is offered at all: see creatorSide above.
@@ -1253,6 +1261,16 @@ api.get('/admin/stats', wrap((req, res) => {
     ai: { offered: aiOffered(), enabled: aiOn(), generations: generationsThisMonth(), spentMicros: spentThisMonth(), budgetMicros: env.ai.monthlyBudgetMicros, dailyLimit: env.ai.dailyLimit },
     live: roomStats(),
   });
+}));
+
+/**
+ * What the Analytics tab shows for the last 7, 30 or 90 days: players, games and how busy the server was.
+ * All of it is totals that name nobody. See stats.ts.
+ */
+api.get('/admin/analytics', wrap((req, res) => {
+  admin(req);
+  const asked = Number(req.query.days);
+  res.json(report(PERIODS.find((d) => d === asked) ?? PERIODS[1], roomStats()));
 }));
 
 api.get('/admin/users', wrap((req, res) => {
