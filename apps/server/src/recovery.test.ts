@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, test, type TestContext } from 'node:test';
+import { APP_NAME, WORDMARK } from '@retro/engine';
 import { PASSWORD, call, ok, person, rowsIn, type Person } from './testkit.ts';
 
 const { all, one, run } = await import('./db.ts');
@@ -79,9 +80,11 @@ test('an address given at sign-up is kept in lower case, unconfirmed, and gets o
   assert.equal(sent.length, 1);
   const [mail] = sent;
   assert.equal(mail.to, 'pat.lee@example.test');
-  assert.equal(mail.subject, 'Confirm your email address for Project Retro');
-  assert.match(mail.text, /added to the Project Retro account @mail_at_start\./);
+  assert.equal(mail.subject, `Confirm your email address for ${APP_NAME}`);
+  assert.ok(mail.text.includes(`added to the ${APP_NAME} account @mail_at_start.`));
   assert.match(mail.text, /works for 24 hours/);
+  // The top of the email is the app's name as it is drawn: the word, then a tile for each letter of the second one.
+  assert.ok(mail.html.replace(/<[^>]+>/g, '').includes(`${WORDMARK.word.toUpperCase()} ${WORDMARK.code}`));
   // Nobody was signed in by the email itself: it holds the link and no password.
   assert.ok(!mail.text.includes(PASSWORD) && !mail.html.includes(PASSWORD));
 
@@ -177,7 +180,7 @@ test('nothing but the confirmation goes to an address until its owner has confir
   // Asking for the confirmation again sends it again, three times an hour at most.
   for (let i = 0; i < 3; i++) await ok(who, 'POST', '/me/email/confirmation', {});
   assert.equal((await call(who, 'POST', '/me/email/confirmation', {})).status, 429);
-  assert.deepEqual(sent.map((m) => m.subject), Array(3).fill('Confirm your email address for Project Retro'));
+  assert.deepEqual(sent.map((m) => m.subject), Array(3).fill(`Confirm your email address for ${APP_NAME}`));
   // Typing the same address into the profile again does the same and changes nothing else.
   t.mock.timers.tick(HOUR + 1);
   await ok(who, 'POST', '/me/email', { email: 'typo@example.test', password: NEXT });
@@ -223,10 +226,10 @@ test('changing or removing a confirmed address tells the old one, without naming
   const changed = await ok(who, 'POST', '/me/email', { email: 'new@example.test', password: PASSWORD });
   assert.deepEqual([changed.user.email, changed.user.emailConfirmed], ['new@example.test', false]);
   assert.deepEqual(sent.map((m) => [m.to, m.subject]), [
-    ['old@example.test', 'The email address of your Project Retro account was changed'],
-    ['new@example.test', 'Confirm your email address for Project Retro'],
+    ['old@example.test', `The email address of your ${APP_NAME} account was changed`],
+    ['new@example.test', `Confirm your email address for ${APP_NAME}`],
   ]);
-  assert.match(sent[0].text, new RegExp(`replaced by another one on the Project Retro account @${who.username}\\.`));
+  assert.match(sent[0].text, new RegExp(`replaced by another one on the ${APP_NAME} account @${who.username}\\.`));
   assert.ok(!sent[0].text.includes('new@example.test') && !sent[0].html.includes('new@example.test'));
   // The reset link that went to the old address died with it.
   await refused(call(null, 'POST', '/auth/reset', { token: reset, password: NEXT }), 400, DEAD);
@@ -240,7 +243,7 @@ test('changing or removing a confirmed address tells the old one, without naming
   // A confirmed one hears that it was removed, and that is the last email it gets.
   await withEmail('old@example.test', who);
   await ok(who, 'POST', '/me/email', { password: PASSWORD });
-  assert.deepEqual(sent.map((m) => [m.to, m.subject]), [['old@example.test', 'The email address of your Project Retro account was removed']]);
+  assert.deepEqual(sent.map((m) => [m.to, m.subject]), [['old@example.test', `The email address of your ${APP_NAME} account was removed`]]);
   sent = [];
   assert.deepEqual((await forgot('old@example.test')).body, SAME_ANSWER);
   assert.deepEqual((await forgot(who.username)).body, SAME_ANSWER);
@@ -258,8 +261,8 @@ test('a reset link sets a new password once, signs the account out everywhere an
   assert.deepEqual((await forgot(who.username)).body, SAME_ANSWER);
   assert.equal(sent.length, 1);
   const [mail] = sent;
-  assert.deepEqual([mail.to, mail.subject], ['forgetful@example.test', 'Reset your Project Retro password']);
-  assert.match(mail.text, new RegExp(`reset the password of the Project Retro account @${who.username}\\.`));
+  assert.deepEqual([mail.to, mail.subject], ['forgetful@example.test', `Reset your ${APP_NAME} password`]);
+  assert.match(mail.text, new RegExp(`reset the password of the ${APP_NAME} account @${who.username}\\.`));
   assert.match(mail.text, /works once, for one hour/);
   const token = secret(mail, '/reset-password');
 
@@ -283,7 +286,7 @@ test('a reset link sets a new password once, signs the account out everywhere an
   assert.equal((await signIn(other, PASSWORD)).status, 200);
   assert.equal((await call(other, 'GET', '/me')).status, 200);
 
-  assert.deepEqual(sent.map((m) => [m.to, m.subject]), [['forgetful@example.test', 'Your Project Retro password was changed']]);
+  assert.deepEqual(sent.map((m) => [m.to, m.subject]), [['forgetful@example.test', `Your ${APP_NAME} password was changed`]]);
   assert.match(sent[0].text, /changed with a reset link sent to this address\. Every phone and browser signed in to the account was signed out\./);
   assert.ok(sent[0].text.includes(`${env.webOrigin}/forgot-password`) && sent[0].text.includes(`${env.webOrigin}/contact`));
   assert.ok(!sent[0].text.includes(NEXT));
@@ -379,7 +382,7 @@ test('using one reset link, or changing the password in the profile, ends the ot
   await ok(back, 'POST', '/me/password', { current: NEXT, next: PASSWORD });
   await refused(call(null, 'POST', '/auth/reset/check', { token: third }), 400, DEAD);
   // The address hears of that change too, in other words than after a reset link.
-  assert.deepEqual(sent.map((m) => [m.to, m.subject]), [['twice@example.test', 'Your Project Retro password was changed']]);
+  assert.deepEqual(sent.map((m) => [m.to, m.subject]), [['twice@example.test', `Your ${APP_NAME} password was changed`]]);
   assert.match(sent[0].text, /changed in its profile\. Every other phone and browser/);
 });
 
@@ -407,7 +410,7 @@ test('one address on several accounts gets one email with a link for each', asyn
   assert.equal(sent.length, 1);
   const [mail] = sent;
   assert.equal(mail.to, 'family@example.test');
-  assert.match(mail.text, /the Project Retro accounts that use this email address/);
+  assert.ok(mail.text.includes(`the ${APP_NAME} accounts that use this email address`));
   const tokens = secrets(mail, '/reset-password');
   assert.equal(tokens.length, 3);
   for (const [i, who] of family.entries()) {
@@ -469,7 +472,7 @@ test('while the server cannot send email it says so and takes no address, and on
   assert.deepEqual((await ok(null, 'GET', '/app')).email, true);
 
   useSender(null);
-  const off = 'Email is not set up on this copy of Project Retro.';
+  const off = `Email is not set up on this copy of ${APP_NAME}.`;
   assert.deepEqual((await ok(null, 'GET', '/app')).email, false);
   await refused(forgot(who.username), 503, off);
   await refused(call(null, 'POST', '/auth/register', { username: 'wants_mail', password: PASSWORD, email: 'wants@example.test' }), 503, off);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { appLink, roomCode } from '@retro/engine';
+import { APP_NAME, appLink, roomCode } from '@retro/engine';
 import { ApiError, api } from '../api.ts';
 import { StoreLinks, useStores } from '../ui/bits.tsx';
 import { PixelText } from '../ui/pixel.tsx';
@@ -40,8 +40,8 @@ export function Join() {
       <div className="wrap">
         <div className="card narrow stack join">
           <PixelText text="NOT AN INVITE" px={4} color="var(--gold)" />
-          <p style={{ margin: 0 }}>An invite to a Project Retro room ends in the room's four-letter code. This link does not, so part of it may have been cut off. Ask your friend to send it again.</p>
-          <Link className="btn ghost" to="/">What is Project Retro?</Link>
+          <p style={{ margin: 0 }}>An invite to a {APP_NAME} room ends in the room's four-letter code. This link does not, so part of it may have been cut off. Ask your friend to send it again.</p>
+          <Link className="btn ghost" to="/">What is {APP_NAME}?</Link>
         </div>
       </div>
     );
@@ -52,7 +52,7 @@ export function Join() {
     <div className="wrap">
       <div className="card narrow stack join">
         <PixelText text="JOIN THE ROOM" px={4} color="var(--gold)" />
-        <p style={{ margin: 0 }}>You are invited to a room in Project Retro, the party games app. The room's code is:</p>
+        <p style={{ margin: 0 }}>You are invited to a room in {APP_NAME}, the party games app. The room's code is:</p>
         <div className="code-box big" role="img" aria-label={`Room code ${code.split('').join(' ')}`}>
           {code.split('').map((letter, i) => <span key={i} aria-hidden="true">{letter}</span>)}
         </div>
@@ -68,7 +68,7 @@ export function Join() {
             <p className="dim small" style={{ margin: 0 }}>Nothing happens? Then the app is not on this phone yet.</p>
           </>
         ) : (
-          <div className="notice">Project Retro is played on a phone. Open this link on yours, or type the code in the app.</div>
+          <div className="notice">{APP_NAME} is played on a phone. Open this link on yours, or type the code in the app.</div>
         ))}
 
         <hr />
@@ -77,7 +77,7 @@ export function Join() {
         <p className="dim small" style={{ margin: 0 }}>
           Once it is on your phone, tap the invite again. Or open the app and type the code on its Home tab, under "Got a code from a friend?".
         </p>
-        <p className="small" style={{ margin: 0 }}><Link to="/">What is Project Retro?</Link></p>
+        <p className="small" style={{ margin: 0 }}><Link to="/">What is {APP_NAME}?</Link></p>
       </div>
     </div>
   );

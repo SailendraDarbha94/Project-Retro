@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { api, errText } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { useCreatorWork } from '../site.tsx';
@@ -45,7 +46,7 @@ export function DeleteAccount() {
           <>
             <div>
               <p>
-                Deleting a Project Retro account removes, for good and at once:{' '}
+                Deleting a {APP_NAME} account removes, for good and at once:{' '}
                 {work === 'made' || work === 'kept'
                   ? 'your name, picture and creator page, friends, scores, invites, and every level and sprite you made, including published ones.'
                   : 'your name, friends, scores and invites.'}

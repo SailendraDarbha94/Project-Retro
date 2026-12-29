@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { GAMES, LocalSim, stepGame, type GameDef } from '@retro/engine';
+import { APP_NAME, GAMES, LocalSim, stepGame, type GameDef } from '@retro/engine';
 import { CanvasGfx } from '@retro/runtime/src/gfx.ts';
 import { api, timeAgo, type LevelCard, type NewsItem } from '../api.ts';
 import { useCreatorsOpen } from '../site.tsx';
@@ -153,7 +153,7 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="facts" aria-label="Project Retro in numbers">
+      <section className="facts" aria-label={`${APP_NAME} in numbers`}>
         <div className="wrap">
           <div className="stat"><div className="n">{GAMES.length}</div><div className="l">original games</div></div>
           <div className="stat"><div className="n">{levels}</div><div className="l">levels built in</div></div>
@@ -285,9 +285,9 @@ export function Landing() {
               {/* Says only what the server's settings show: a store is named as open once its link is set. */}
               <p className="dim">
                 {!stores ? ' '
-                  : inStores.length === 2 ? 'Project Retro is on the App Store and Google Play. Install it, open a room and send the code round.'
-                    : inStores.length === 1 ? `Project Retro is on ${inStores[0]}. ${stores.ios ? 'Google Play' : 'The App Store'} is on the way.`
-                      : 'Project Retro is on its way to the App Store and Google Play. These two turn into links the day it is there.'}
+                  : inStores.length === 2 ? `${APP_NAME} is on the App Store and Google Play. Install it, open a room and send the code round.`
+                    : inStores.length === 1 ? `${APP_NAME} is on ${inStores[0]}. ${stores.ios ? 'Google Play' : 'The App Store'} is on the way.`
+                      : `${APP_NAME} is on its way to the App Store and Google Play. These two turn into links the day it is there.`}
               </p>
             </div>
             <StoreLinks stores={stores} />

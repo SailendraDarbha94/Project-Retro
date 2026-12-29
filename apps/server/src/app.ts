@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
-import { GAMES } from '@retro/engine';
+import { APP_NAME, GAMES } from '@retro/engine';
 import { api } from './api.ts';
 import { readAppLinks } from './app-links.ts';
 import { one } from './db.ts';
@@ -93,7 +93,7 @@ export function createApp(opts: AppOptions = {}): Express {
       });
     });
   } else {
-    app.get('/', (_req, res) => res.json({ name: 'Project Retro server', games: GAMES.map((g) => g.id) }));
+    app.get('/', (_req, res) => res.json({ name: `${APP_NAME} server`, games: GAMES.map((g) => g.id) }));
   }
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

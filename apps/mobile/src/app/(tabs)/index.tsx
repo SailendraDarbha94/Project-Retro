@@ -1,3 +1,4 @@
+import { APP_NAME } from '@engine/name';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
@@ -40,7 +41,8 @@ export default function Home() {
 
   return (
     <Screen
-      title="Project Retro"
+      title={APP_NAME}
+      brand
       refreshing={games.refreshing}
       onRefresh={refresh}
       right={<ProfileButton />}>

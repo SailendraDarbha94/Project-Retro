@@ -15,6 +15,7 @@ export * from './core.ts';
 export * from './buttons.ts';
 export * from './controls.ts';
 export * from './font.ts';
+export * from './name.ts';
 export * from './net.ts';
 export * from './protocol.ts';
 export * from './party.ts';

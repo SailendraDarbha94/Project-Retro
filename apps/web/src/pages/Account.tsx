@@ -1,4 +1,5 @@
 import { Link, Navigate } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { useAuth } from '../auth.tsx';
 import { useCreatorsOpen } from '../site.tsx';
 import { RecoveryEmail } from '../ui/email.tsx';
@@ -37,7 +38,7 @@ export function Account() {
         </div>
         <ChangePassword username={me.username} />
       </div>
-      <p className="small dim" style={{ marginTop: 26 }}>Leaving Project Retro? <Link to="/delete-account">Delete your account</Link></p>
+      <p className="small dim" style={{ marginTop: 26 }}>Leaving {APP_NAME}? <Link to="/delete-account">Delete your account</Link></p>
     </div>
   );
 }

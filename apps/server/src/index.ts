@@ -2,7 +2,7 @@ import './env.ts';
 import './start-check.ts';
 import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
-import { GAMES } from '@retro/engine';
+import { APP_NAME, GAMES } from '@retro/engine';
 import { createApp } from './app.ts';
 import { readAppLinks } from './app-links.ts';
 import { roomPlayer } from './auth.ts';
@@ -26,7 +26,7 @@ server.on('upgrade', (req, socket, head) => {
 
 server.listen(env.port, () => {
   const { play, website } = app.locals.serves as { play: boolean; website: boolean };
-  console.log(`Project Retro server on http://localhost:${env.port}  (${GAMES.length} games)`);
+  console.log(`${APP_NAME} server on http://localhost:${env.port}  (${GAMES.length} games)`);
   if (!play) console.log('The play page is not built, so rooms cannot be opened yet. Run: npm run build');
   if (!website) console.log('The website is not built, so only the API and the play page are served. Run: npm run build');
   // Said either way, because it decides what the whole website is: a creator site, or a page that promotes the app.

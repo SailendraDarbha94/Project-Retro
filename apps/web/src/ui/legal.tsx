@@ -1,10 +1,11 @@
 /** Shared pieces of the privacy, terms and contact pages. */
 import { useEffect, type ReactNode } from 'react';
+import { APP_NAME } from '@retro/engine';
 import { operator } from '../operator.ts';
 import { PixelText } from './pixel.tsx';
 
 /** When the wording of the privacy policy or the terms last changed. Change it with every edit to either text. */
-export const LAST_CHANGED = '28 December 2026';
+export const LAST_CHANGED = '29 December 2026';
 
 /** Stands where one of the operator's details belongs while it has not been set. */
 function Unset({ what }: { what: string }) {
@@ -28,7 +29,7 @@ export function DraftNote() {
   if (operator.missing.length === 0) return null;
   return (
     <div className="notice warn draft" role="note">
-      <b>Draft, not final.</b> Whoever runs this copy of Project Retro has not filled in their details yet (missing: {operator.missing.join(', ')}).
+      <b>Draft, not final.</b> Whoever runs this copy of {APP_NAME} has not filled in their details yet (missing: {operator.missing.join(', ')}).
       Before release they must set them and have this text reviewed by a lawyer.
     </div>
   );

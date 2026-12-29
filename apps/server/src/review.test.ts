@@ -1,7 +1,7 @@
 /** A new creator's first level waits for an admin: who waits, what waiting hides, approving, refusing, and what the moderators are told. */
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { GAMES } from '@retro/engine';
+import { APP_NAME, GAMES } from '@retro/engine';
 import { call, codeOf, enter, ok, person, rowsIn, type Person } from './testkit.ts';
 
 const { one, run } = await import('./db.ts');
@@ -344,7 +344,7 @@ test("the moderators' chat hears once about each level that starts waiting, and 
   assert.equal(sent.length, 1);
   const [{ url, body }] = sent;
   assert.equal(url, HOOK);
-  const line = `A new creator's level is waiting for approval on Project Retro: "Lava <Keep> & Co" for ${GAME.name}, by @${maker.username}.\nReview: ${env.webOrigin}/admin?tab=levels&show=waiting`;
+  const line = `A new creator's level is waiting for approval on ${APP_NAME}: "Lava <Keep> & Co" for ${GAME.name}, by @${maker.username}.\nReview: ${env.webOrigin}/admin?tab=levels&show=waiting`;
   // Discord gets the words as typed and is told to ping nobody; Slack gets its special characters escaped.
   assert.equal(body.content, line);
   assert.deepEqual(body.allowed_mentions, { parse: [] });

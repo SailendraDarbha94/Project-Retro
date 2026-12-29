@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { api, errText } from '../api.ts';
 import { useEmailOn } from '../ui/email.tsx';
 import { SupportEmail } from '../ui/legal.tsx';
@@ -35,7 +36,7 @@ export function ForgotPassword() {
       <div className="card narrow stack">
         <PixelText text="FORGOT PASSWORD" px={4} color="var(--gold)" />
         {emailOn === undefined ? <p className="dim">Loading...</p> : !emailOn ? (
-          <div className="notice warn" role="status">This copy of Project Retro cannot send email, so a forgotten password cannot be reset here.</div>
+          <div className="notice warn" role="status">This copy of {APP_NAME} cannot send email, so a forgotten password cannot be reset here.</div>
         ) : asked ? (
           <>
             <div className="notice good" role="status">

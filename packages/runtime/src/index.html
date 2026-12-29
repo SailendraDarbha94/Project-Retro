@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Project Retro</title>
+<title>Yaar Code</title>
 <style>
   :root {
     --bg: #0c0d14; --panel: #1b1d2a; --line: #2e3148; --ink: #e8e6d9; --dim: #8b8fa8;
@@ -21,6 +21,10 @@
   .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px; }
   .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
   h1 { font-size: 22px; margin: 0; color: var(--gold); letter-spacing: .12em; }
+  /* The app's name: the word, then four tiles like a room code's letters. */
+  h1.mark { display: flex; align-items: center; justify-content: center; gap: 3px; }
+  h1.mark span { margin-right: 6px; }
+  h1.mark i { font-style: normal; width: 1.25em; line-height: 1.5; text-align: center; letter-spacing: 0; background: var(--gold); color: var(--bg); }
   h2 { font-size: 12px; margin: 20px 0 8px; color: var(--dim); font-weight: 600; }
   p { margin: 0; font-size: 12px; color: var(--dim); line-height: 1.6; }
   button { font: inherit; text-transform: inherit; letter-spacing: inherit; color: var(--ink); background: var(--panel);
@@ -223,6 +227,7 @@
   .smooth button.primary { background: linear-gradient(#ffd873, #f2b93c); border-color: transparent; }
   .smooth button.ghost { background: transparent; box-shadow: none; }
   .smooth .codebox { border-width: 1px; border-radius: 18px; }
+  .smooth h1.mark i { border-radius: 6px; }
   .smooth input, .smooth #toast, .smooth .scores .line { border-width: 1px; border-radius: 12px; }
   .smooth .game.sel { background: #33301f; }
   .smooth div.round, .smooth .upnext { border-width: 1px; border-radius: 14px; }

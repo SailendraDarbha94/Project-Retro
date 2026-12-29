@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { api } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { useCreatorsOpen } from '../site.tsx';
-import { PixelText } from './pixel.tsx';
+import { Wordmark } from './pixel.tsx';
 
 /** Fired by the admin page after it acts on something, so the count beside the Admin link keeps up. */
 export const REPORTS_CHANGED = 'reports-changed';
@@ -44,8 +45,8 @@ export function Layout() {
     <>
       <header className="nav">
         <div className="wrap">
-          <NavLink to="/" className="logo" aria-label="Project Retro home">
-            <PixelText text="PROJECT RETRO" px={2} />
+          <NavLink to="/" className="logo" aria-label={`${APP_NAME} home`}>
+            <Wordmark px={2} />
           </NavLink>
           <nav className="links">
             {creators && <NavLink to="/levels">Levels</NavLink>}
@@ -81,7 +82,7 @@ export function Layout() {
       {!full && (
         <footer className="foot">
           <div className="wrap spread">
-            <span>Project Retro. Original 8-bit party games, played together by room code.</span>
+            <span>{APP_NAME}. Original 8-bit party games, played together by room code.</span>
             <span className="row">
               {creators && <NavLink to="/levels">Community levels</NavLink>}
               {creators && <NavLink to="/studio">Creator studio</NavLink>}

@@ -1,4 +1,5 @@
 import { FONT, FONT_ADVANCE, FONT_H } from '@engine/font';
+import { APP_NAME, WORDMARK, WORDMARK_ROWS } from '@engine/name';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Text, View, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -7,7 +8,7 @@ import { C, useLook } from '@/lib/theme';
 interface Run { x: number; y: number; w: number }
 
 /** Horizontal runs of lit pixels in a text grid, so a row of eight pixels is one view, not eight. */
-function runsOf(rows: string[], offsetX = 0, out: Run[] = []): Run[] {
+function runsOf(rows: readonly string[], offsetX = 0, out: Run[] = []): Run[] {
   rows.forEach((row, y) => {
     let x = 0;
     while (x < row.length) {
@@ -46,6 +47,34 @@ export function PixelText({ text, px = 3, color = C.ink, style }: { text: string
   return (
     <View accessible accessibilityRole="header" accessibilityLabel={text} style={[{ width: Math.max(0, chars.length * FONT_ADVANCE - 1) * px, height: FONT_H * px }, style]}>
       <Pixels runs={runs} px={px} color={color} />
+    </View>
+  );
+}
+
+/**
+ * The app's name as it is drawn everywhere: the word, then a tile for each letter of the second one, the
+ * way a room's code is shown. The pixel look draws it from the shared pixels, a pixel taller than a heading
+ * above and below, which it takes from the space around it so that a header keeps its height. The smooth
+ * look builds the same shape from the phone's typeface and rounded tiles.
+ */
+export function Wordmark({ px = 3, color = C.gold, style }: { px?: number; color?: ColorValue; style?: StyleProp<ViewStyle> }) {
+  const { smooth } = useLook();
+  if (smooth) {
+    const size = 6 + px * 6;
+    return (
+      <View accessible accessibilityRole="header" accessibilityLabel={APP_NAME} style={[{ flexDirection: 'row', alignItems: 'center', gap: px }, style]}>
+        <Text maxFontSizeMultiplier={1.3} style={{ color, fontSize: size, lineHeight: 10 + px * 7, fontWeight: '800', marginRight: px }}>{WORDMARK.word}</Text>
+        {[...WORDMARK.code].map((letter, i) => (
+          <View key={i} style={{ minWidth: size, paddingVertical: 1, borderRadius: px * 2, backgroundColor: color, alignItems: 'center' }}>
+            <Text maxFontSizeMultiplier={1.3} style={{ color: C.bg, fontSize: size * 0.72, lineHeight: size * 0.9, fontWeight: '800' }}>{letter}</Text>
+          </View>
+        ))}
+      </View>
+    );
+  }
+  return (
+    <View accessible accessibilityRole="header" accessibilityLabel={APP_NAME} style={[{ width: WORDMARK_ROWS[0].length * px, height: WORDMARK_ROWS.length * px, marginVertical: -px }, style]}>
+      <Pixels runs={runsOf(WORDMARK_ROWS)} px={px} color={color} />
     </View>
   );
 }

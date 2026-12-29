@@ -1,6 +1,21 @@
 /** Pixel-art building blocks: bitmap-font headings and sprite canvases, drawn from the same data the games use. */
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { FONT, FONT_ADVANCE, FONT_H, FONT_W, type GameDef } from '@retro/engine';
+import { APP_NAME, FONT, FONT_ADVANCE, FONT_H, WORDMARK_ROWS, type GameDef } from '@retro/engine';
+
+/** Rows of pixels ('#' is lit) as SVG path data: one rectangle for each run of lit pixels in a row. */
+function runsPath(rows: readonly string[], left = 0, top = 0): string {
+  let d = '';
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] !== '#') continue;
+      let run = 1;
+      while (row[x + run] === '#') run++;
+      d += `M${left + x} ${top + y}h${run}v1h-${run}z`;
+      x += run - 1;
+    }
+  });
+  return d;
+}
 
 /**
  * Text set in the games' own 5x7 bitmap font, as crisp SVG. `px` is the size of
@@ -14,22 +29,27 @@ export function PixelText({ text, px = 4, color = 'currentColor', className, sty
   lines.forEach((line, li) => {
     [...line].forEach((ch, ci) => {
       const g = FONT[ch] ?? FONT['?'];
-      if (!g || ch === ' ') return;
-      for (let y = 0; y < FONT_H; y++) {
-        // Merge runs of pixels into one rectangle per run.
-        for (let x = 0; x < FONT_W; x++) {
-          if (g[y][x] !== '#') continue;
-          let run = 1;
-          while (x + run < FONT_W && g[y][x + run] === '#') run++;
-          d += `M${ci * FONT_ADVANCE + x} ${li * (FONT_H + 2) + y}h${run}v1h-${run}z`;
-          x += run - 1;
-        }
-      }
+      if (g && ch !== ' ') d += runsPath(g, ci * FONT_ADVANCE, li * (FONT_H + 2));
     });
   });
   return (
     <svg className={className} role="img" aria-label={text.replace(/\n/g, ' ')} viewBox={`0 0 ${cols} ${rows}`} width={cols * px} height={rows * px} shapeRendering="crispEdges" style={{ maxWidth: '100%', height: 'auto', display: 'block', ...style }}>
       <path d={d} fill={color} />
+    </svg>
+  );
+}
+
+/**
+ * The app's name as it is drawn everywhere: the word in the games' letters, then a tile for each letter of
+ * the second one, the way a room's code is shown. It is one colour, and the tiles' letters are holes that
+ * show whatever is behind. `px` is the size of one of its pixels on screen.
+ */
+export function Wordmark({ px = 2, color = 'currentColor', className, style }: { px?: number; color?: string; className?: string; style?: CSSProperties }) {
+  const cols = WORDMARK_ROWS[0].length;
+  const rows = WORDMARK_ROWS.length;
+  return (
+    <svg className={className} role="img" aria-label={APP_NAME} viewBox={`0 0 ${cols} ${rows}`} width={cols * px} height={rows * px} shapeRendering="crispEdges" style={{ maxWidth: '100%', height: 'auto', display: 'block', ...style }}>
+      <path d={runsPath(WORDMARK_ROWS)} fill={color} />
     </svg>
   );
 }

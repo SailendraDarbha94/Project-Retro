@@ -1,3 +1,4 @@
+import { APP_NAME } from '@engine/name';
 import { useState } from 'react';
 import { Text } from 'react-native';
 
@@ -10,7 +11,7 @@ import { Btn, Card, Note, Sheet, T } from './kit';
 /** A link inside a sentence. It takes its lettering from the sentence around it, so it suits both looks. */
 export function SiteLink({ to, children }: { to: SitePage; children: string }) {
   return (
-    <Text accessibilityRole="link" accessibilityHint="Opens the Project Retro website" onPress={() => openSite(to)} style={{ color: C.gold, textDecorationLine: 'underline' }}>
+    <Text accessibilityRole="link" accessibilityHint={`Opens the ${APP_NAME} website`} onPress={() => openSite(to)} style={{ color: C.gold, textDecorationLine: 'underline' }}>
       {children}
     </Text>
   );

@@ -13,8 +13,8 @@
 import { invitePath } from '@retro/engine';
 
 /** The app's name on each system. A test keeps these the same as "bundleIdentifier" and "package" in apps/mobile/app.json. */
-export const IOS_BUNDLE_ID = 'com.projectretro.party';
-export const ANDROID_PACKAGE = 'com.projectretro.party';
+export const IOS_BUNDLE_ID = 'com.yaarcode.app';
+export const ANDROID_PACKAGE = 'com.yaarcode.app';
 
 /** The four settings as they were typed, empty when unset. */
 export interface AppLinkSettings {

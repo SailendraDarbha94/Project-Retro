@@ -1,4 +1,5 @@
 /** Tells the moderators' chat about each new report and each level that starts waiting for approval, when REPORT_WEBHOOK_URL is set. */
+import { APP_NAME } from '@retro/engine';
 import { env } from './env.ts';
 
 const TIMEOUT_MS = 5000;
@@ -44,10 +45,10 @@ function post(line: string, what: string): void {
 
 /** One line about a new report. It never says who sent it. */
 export function reportAlert(about: string, reason: string): void {
-  post(`New report on Project Retro about ${about}.\nReason: ${reason}\nReview: ${env.webOrigin}/admin?tab=reports`, 'Report alert');
+  post(`New report on ${APP_NAME} about ${about}.\nReason: ${reason}\nReview: ${env.webOrigin}/admin?tab=reports`, 'Report alert');
 }
 
 /** One line about a level that a new creator sent for approval: see review.ts. */
 export function waitingAlert(level: string, game: string, creator: string): void {
-  post(`A new creator's level is waiting for approval on Project Retro: "${level}" for ${game}, by @${creator}.\nReview: ${env.webOrigin}/admin?tab=levels&show=waiting`, 'Waiting level alert');
+  post(`A new creator's level is waiting for approval on ${APP_NAME}: "${level}" for ${game}, by @${creator}.\nReview: ${env.webOrigin}/admin?tab=levels&show=waiting`, 'Waiting level alert');
 }

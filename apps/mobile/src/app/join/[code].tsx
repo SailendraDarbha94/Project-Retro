@@ -12,7 +12,7 @@ import { PixelText } from '@/ui/pixel';
 
 /**
  * Where an invite link lands in the app: https://<site>/join/KZPW once the app is built for a hosted site
- * (see app.config.ts), or the app's own projectretro://join/KZPW. It looks up the room and goes into it.
+ * (see app.config.ts), or the app's own yaarcode://join/KZPW. It looks up the room and goes into it.
  *
  * A link can be tapped at any moment, so the player may already be in a room when it arrives. Then this
  * screen sits on top of that room: it steps aside if the link is for the same room, and otherwise asks

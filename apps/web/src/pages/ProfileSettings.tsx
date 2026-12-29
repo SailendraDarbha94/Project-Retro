@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BANNERS, LEVEL_ORDERS, MAX_LINKS, SOCIAL_SITES, socialSite, type ProfileLink } from '@retro/engine';
+import { APP_NAME, BANNERS, LEVEL_ORDERS, MAX_LINKS, SOCIAL_SITES, socialSite, type ProfileLink } from '@retro/engine';
 import { api, errText, type LevelCard, type Me, type PixelSprite } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { Modal, useLoad, useToast } from '../ui/bits.tsx';
@@ -128,7 +128,7 @@ export function ProfileSettings() {
             <div className="small dim" style={{ textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Support links</div>
             <p className="small dim" style={{ margin: '0 0 8px' }}>
               Can people give you money on one of these sites? Type your name there, and your public page gets a Support button that opens your page on that site.
-              Nothing is paid through Project Retro. Only add a page that is your own.
+              Nothing is paid through {APP_NAME}. Only add a page that is your own.
             </p>
             {sites.error && <p className="error small" role="alert" style={{ margin: 0 }}>{sites.error}</p>}
             <div className="support-form">
@@ -169,7 +169,7 @@ export function ProfileSettings() {
           <RecoveryEmail me={me} onChange={setUser} />
         </div>
       </div>
-      <p className="small dim" style={{ marginTop: 26 }}>Leaving Project Retro? <Link to="/delete-account">Delete your account</Link></p>
+      <p className="small dim" style={{ marginTop: 26 }}>Leaving {APP_NAME}? <Link to="/delete-account">Delete your account</Link></p>
 
       {drawing && (
         <Modal onClose={() => setDrawing(null)} wide>

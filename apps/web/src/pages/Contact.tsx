@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { APP_NAME } from '@retro/engine';
 import { useCreatorWork } from '../site.tsx';
 import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.tsx';
 
@@ -10,7 +11,7 @@ export function Contact() {
   return (
     <LegalPage title="CONTACT">
       <p>
-        Project Retro is run by <OperatorName />, <LegalRegion />.
+        {APP_NAME} is run by <OperatorName />, <LegalRegion />.
       </p>
 
       <h2>Write to us</h2>

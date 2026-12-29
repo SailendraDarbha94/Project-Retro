@@ -5,11 +5,12 @@
  * the app, once the site has vouched for the app (apps/server/src/app-links.ts), it opens the app in that
  * room. Anywhere else it opens the website's page for the code, which leads on to the app or to the store.
  *
- * Nothing here needs anything else from the engine, so the phone app can use it by itself.
+ * All this needs from the rest of the engine is the app's name, so the phone app can use it by itself.
  */
+import { APP_NAME } from './name.ts';
 
-/** The start of the app's own addresses, such as projectretro://join/KZPW. Same word as "scheme" in apps/mobile/app.json. */
-export const APP_SCHEME = 'projectretro';
+/** The start of the app's own addresses, such as yaarcode://join/KZPW. Same word as "scheme" in apps/mobile/app.json. */
+export const APP_SCHEME = 'yaarcode';
 
 /** A room code as someone typed it or as it arrived in a link, tidied. Null when it cannot be one. */
 export function roomCode(raw: unknown): string | null {
@@ -41,5 +42,5 @@ export const appLink = (code: string): string => `${APP_SCHEME}:/${invitePath(co
 
 /** What the Share button sends. Without a link it is the code alone, as it was before there were links. */
 export function inviteMessage(code: string, link: string | null): string {
-  return link ? `Join my Project Retro room. Tap ${link} or type the code ${code} in the app.` : `Join my Project Retro room. The code is ${code}`;
+  return link ? `Join my ${APP_NAME} room. Tap ${link} or type the code ${code} in the app.` : `Join my ${APP_NAME} room. The code is ${code}`;
 }
