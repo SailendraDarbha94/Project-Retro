@@ -1006,7 +1006,14 @@ with Xcode 26 or newer, and from April 2027 only ones built with the iOS 27 SDK
 same `production` settings, and stops before signing. It fails when the app does not compile, when the
 result has the wrong identifier, name, version or kinds of device, when the site's address is not inside
 it, or when it lacks the file that gives Apple the reasons for the system calls its libraries make. It
+also runs Expo's own project check (`npx expo-doctor`), which fails it too, for example when a native
+library the app needs is not among the app's own packages. It
 cannot show that Apple accepts the build or that the app runs: only a signed build on a phone shows that.
+
+Expo brings out fixed releases of its packages between Expo versions. When the app's packages are behind
+them the same workflow says so as a warning, with the list in the run's summary, and does not fail.
+`npx expo install --fix` in `apps/mobile` takes the newer releases. Try the app in Expo Go afterwards: the
+Expo Go app has its own copy of the native libraries, and it has to be recent enough for them.
 
 The same profile would build the Android app (`--platform android`). That has not been tried.
 

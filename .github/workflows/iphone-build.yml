@@ -57,10 +57,33 @@ jobs:
       - name: Install
         id: install
         run: npm ci
-      # Expo's own look at the project: its settings, and whether the packages fit this Expo version.
-      # Expo's cloud runs the same before it builds. A complaint here does not stop the build below.
+      # Expo's own look at the project: its settings, its lock file, and whether every native library the app
+      # needs is among the app's own packages. Expo's cloud runs the same before it builds. A complaint here
+      # fails the job and does not stop the build below.
       - name: Ask Expo's doctor
+        env:
+          # The doctor would also fail whenever Expo has brought out a newer release of a package the app
+          # uses. That is the next step's business, where it is a warning.
+          EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK: 1
         run: npx expo-doctor
+      # Expo keeps a list of the release of each package that goes with this Expo version, and the list
+      # moves on as fixes come out. A pull request is not wrong because a newer release appeared since the
+      # packages were last updated, so this warns and never fails the job.
+      - name: Look for newer releases of the app's packages
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          NO_COLOR: 1
+        run: |
+          set -o pipefail
+          if ! npx expo install --check 2>&1 | tee "$RUNNER_TEMP/releases.txt"; then
+            echo "::warning title=Newer releases of the app's packages::Expo lists newer releases for this Expo version, or could not be asked. The list is in this run's summary. 'npx expo install --fix' in apps/mobile takes them."
+            {
+              echo "### Newer releases of the app's packages"
+              echo '```'
+              cat "$RUNNER_TEMP/releases.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       # The same settings Expo's cloud gives the store build, read from the same file.
       - name: Take the store build's settings from eas.json
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
