@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { errText } from '@/lib/api';
-import { useEmailOn } from '@/lib/hooks';
+import { JUNK_HINT, useEmailOn } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { Btn, Card, Field, Loading, Note, Screen, T, type FieldInput } from '@/ui/kit';
 
@@ -70,7 +70,7 @@ export default function RecoveryEmail() {
       setDraft(null);
       setPassword('');
       if (!now.email) return 'The address was removed.';
-      return now.emailConfirmed ? 'Nothing changed: that address is already confirmed.' : `We sent an email to ${now.email}. Open the link in it to confirm the address. The link works for 24 hours.`;
+      return now.emailConfirmed ? 'Nothing changed: that address is already confirmed.' : `We sent an email to ${now.email}. Open the link in it to confirm the address. The link works for 24 hours. ${JUNK_HINT}`;
     });
   const again = () =>
     act('again', async () => {
@@ -89,7 +89,7 @@ export default function RecoveryEmail() {
           <Note tone="ok">{user.email} is confirmed.</Note>
         ) : (
           <>
-            <Note>{user.email} is waiting to be confirmed. Open the link in the email we sent to it. Until then no reset link is sent there.</Note>
+            <Note>{user.email} is waiting to be confirmed. Open the link in the email we sent to it. Until then no reset link is sent there. {JUNK_HINT}</Note>
             {emailOn ? <Btn label="Send the email again" tone="ghost" onPress={again} busy={busy === 'again'} disabled={busy !== null} /> : null}
           </>
         )}

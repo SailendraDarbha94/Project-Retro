@@ -4,6 +4,7 @@ import { APP_NAME, GAMES } from '@retro/engine';
 import { api, errText, type LevelCard } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { LevelCardView, Modal, useLoad, useToast } from '../ui/bits.tsx';
+import { JUNK_HINT } from '../ui/email.tsx';
 import { GameIcon, PixelText } from '../ui/pixel.tsx';
 import { FIRST_LEVEL_NOTE, SENT_FOR_APPROVAL, usePublishing } from '../ui/review.tsx';
 
@@ -51,7 +52,7 @@ export function Studio() {
       {user?.email && !user.emailConfirmed && (
         // Mostly seen straight after signing up with an address: the email with the link is on its way.
         <div className="notice warn" role="status" style={{ marginBottom: 22 }}>
-          <b>Confirm your email address.</b> We sent a link to {user.email}. Until you open it, a forgotten password cannot be reset.{' '}
+          <b>Confirm your email address.</b> We sent a link to {user.email}. Until you open it, a forgotten password cannot be reset. {JUNK_HINT}{' '}
           <Link to="/studio/profile">Send it again or change the address</Link>
         </div>
       )}

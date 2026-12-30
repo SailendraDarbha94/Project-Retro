@@ -42,7 +42,7 @@ export function ForgotPassword() {
             <div className="notice good" role="status">
               If that is an account with a confirmed email address, a link to choose a new password is on its way to that address. The link works once, for one hour.
             </div>
-            <p className="dim small" style={{ margin: 0 }}>Nothing after a few minutes? Look in your spam folder, check the spelling, then ask again.</p>
+            <p className="dim small" style={{ margin: 0 }}>Nothing after a few minutes? Look in your junk or spam folder, check the spelling, then ask again.</p>
             <button className="btn ghost" type="button" onClick={() => setAsked(false)}>Ask again</button>
           </>
         ) : (

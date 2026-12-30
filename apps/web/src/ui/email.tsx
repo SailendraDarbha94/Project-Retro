@@ -8,6 +8,12 @@ import { useEmailOn } from '../site.tsx';
 export { useEmailOn };
 
 /**
+ * Said wherever someone waits for one of our emails. A mailbox that has never had mail from this
+ * domain often files the first one under junk, and the email is then taken for not sent.
+ */
+export const JUNK_HINT = 'Not in your inbox? Look in your junk or spam folder.';
+
+/**
  * The secret of a link from an email, which follows the # in the page's address. A browser keeps that
  * part to itself, so the secret reaches no server on the way here. It is read once and then taken out of
  * the address bar, so that it does not stay in the browser's history or get copied along with the address.
@@ -52,7 +58,7 @@ export function RecoveryEmail({ me, onChange }: { me: Me; onChange(u: Me): void 
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void save(typed, (u) => (u.emailConfirmed ? 'Nothing changed: that address is already confirmed.' : `We sent an email to ${u.email}. Open the link in it to confirm the address. The link works for 24 hours.`));
+    void save(typed, (u) => (u.emailConfirmed ? 'Nothing changed: that address is already confirmed.' : `We sent an email to ${u.email}. Open the link in it to confirm the address. The link works for 24 hours. ${JUNK_HINT}`));
   };
   const sendAgain = async () => {
     setBusy(true);
@@ -76,7 +82,7 @@ export function RecoveryEmail({ me, onChange }: { me: Me; onChange(u: Me): void 
         <div className="notice good"><b>{me.email}</b> is confirmed. If you forget your password, a reset link can be sent to it.</div>
       ) : (
         <div className="notice warn">
-          <b>{me.email}</b> is waiting to be confirmed. Open the link in the email we sent to it. Until then no reset link is sent there.
+          <b>{me.email}</b> is waiting to be confirmed. Open the link in the email we sent to it. Until then no reset link is sent there. {JUNK_HINT}
           {emailOn && <div style={{ marginTop: 8 }}><button type="button" className="btn small ghost" onClick={sendAgain} disabled={busy}>Send the email again</button></div>}
         </div>
       )}

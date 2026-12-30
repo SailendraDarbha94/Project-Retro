@@ -5,7 +5,7 @@ import { Alert, Pressable, View } from 'react-native';
 
 import { WEB, api, errText, type Game } from '@/lib/api';
 import { feel } from '@/lib/feel';
-import { useCreatorsOpen, useEmailOn, useLoad } from '@/lib/hooks';
+import { JUNK_HINT, useCreatorsOpen, useEmailOn, useLoad } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { ACCENTS, C, useLook } from '@/lib/theme';
 import { Avatar, Btn, Card, Field, GameIcon, Label, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
@@ -100,7 +100,7 @@ export default function Profile() {
                 {user.emailConfirmed ? null : (
                   <T small dim>
                     {user.email
-                      ? `${user.email} is waiting to be confirmed. Open the link in the email we sent to it.`
+                      ? `${user.email} is waiting to be confirmed. Open the link in the email we sent to it. ${JUNK_HINT}`
                       : 'No email address yet. Add one, or a forgotten password cannot be reset.'}
                   </T>
                 )}
