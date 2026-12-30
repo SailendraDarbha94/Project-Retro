@@ -202,8 +202,9 @@ test('a store build accepts the invite addresses of the site it is given', () =>
   assert.ok(host);
   const built = builtFor(web, team);
   assert.deepEqual(built.android.intentFilters, [ANDROID_FILTER(host)]);
-  // The iPhone app claims the site once the build names the Apple team that signs it. A value that is not a team id claims nothing.
-  assert.deepEqual(built.ios.associatedDomains, team === undefined ? undefined : [`applinks:${host}`]);
+  // The iPhone app claims the site only when the build names the Apple team that signs it. Without the team, or with a
+  // value that is not a team id, an invite link opens the website's page on an iPhone and not the app.
+  assert.deepEqual(built.ios.associatedDomains, [`applinks:${host}`], `APPLE_TEAM_ID in eas.json has to be the team's ten letters and digits: ${team}`);
 });
 
 test('the first release is for iPhones only', () => {

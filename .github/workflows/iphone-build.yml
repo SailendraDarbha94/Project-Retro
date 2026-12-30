@@ -132,6 +132,13 @@ jobs:
           check "the kinds of device" "$(json UIDeviceFamily "$app/Info.plist")" "$(node -p "require('./app.json').expo.ios.supportsTablet ? '[1,2]' : '[1]'")"
           check "the answer to Apple's encryption question" "$(info ITSAppUsesNonExemptEncryption)" "false"
 
+          # What the iPhone project claims for invite links. With the team named in eas.json it has to be the
+          # site, or a tapped invite link opens the website's page and not the app.
+          claims=$(plutil -convert json -o - ios/*/*.entitlements | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8"))["com.apple.developer.associated-domains"]?.join(", ") ?? "no"')
+          if [ -n "${APPLE_TEAM_ID:-}" ]; then
+            check "what the app claims for invite links" "$claims" "applinks:${EXPO_PUBLIC_WEB_URL#https://}"
+          fi
+
           # The address is fixed when the app is built. Without it the app looks for its server on the phone itself.
           if grep -a -q -F "$EXPO_PUBLIC_API_URL" "$app/main.jsbundle"; then
             echo "ok: the game server's address inside the app is $EXPO_PUBLIC_API_URL"
@@ -158,7 +165,7 @@ jobs:
             echo "| Oldest iOS it runs on | $(info MinimumOSVersion) |"
             echo "| Built with | Xcode $(info DTXcode) ($(info DTXcodeBuild)), SDK $(info DTSDKName) |"
             echo "| Game server and website | $EXPO_PUBLIC_API_URL, $EXPO_PUBLIC_WEB_URL |"
-            echo "| Claims the site for invite links | $(plutil -convert json -o - ios/*/*.entitlements | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8"))["com.apple.developer.associated-domains"]?.join(", ") ?? "no"') |"
+            echo "| Claims the site for invite links | $claims |"
             echo "| Asks the phone for | $(plutil -convert json -o - "$app/Info.plist" | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(Object.keys(p).filter((k) => /UsageDescription$/.test(k)).join(", ") || "nothing")') |"
             echo "| Size before Apple packs it | $(du -sh "$app" | cut -f1) |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
