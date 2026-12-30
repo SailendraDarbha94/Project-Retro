@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { MIN_AGE } from '@retro/engine';
 import { errText } from '../api.ts';
 import { useAuth } from '../auth.tsx';
 import { useCreatorsOpen } from '../site.tsx';
@@ -83,7 +84,7 @@ export function Login() {
           {mode === 'new' && (
             // Each opens in its own tab, so what was typed into the form is still there afterwards.
             <p className="dim small" style={{ margin: 0 }}>
-              By creating an account you agree to the <Link to="/terms" target="_blank">terms</Link> and the <Link to="/privacy" target="_blank">privacy policy</Link>.
+              By creating an account you confirm that you are {MIN_AGE} or older and agree to the <Link to="/terms" target="_blank">terms</Link> and the <Link to="/privacy" target="_blank">privacy policy</Link>.
             </p>
           )}
         </form>

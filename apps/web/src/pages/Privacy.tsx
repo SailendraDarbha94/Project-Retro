@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { APP_NAME } from '@retro/engine';
+import { APP_NAME, MIN_AGE } from '@retro/engine';
 import { useCreatorWork } from '../site.tsx';
 import { useAiOffered } from '../ui/ai.tsx';
 import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.tsx';
@@ -19,6 +19,11 @@ import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.
  *
  * The daily totals behind the admin pages' Analytics tab (apps/server/src/stats.ts) are described under
  * "Totals that name nobody". A change to what is counted there needs a change to that section.
+ *
+ * The minimum age (MIN_AGE) is a rule that people confirm by agreeing to the terms. The server stores
+ * when a profile agreed and nothing about anyone's age, and the section for people under that age says
+ * that nothing checks it. If the app ever asks for an age or a date of birth, that section and "What we
+ * never store" change with it.
  */
 export function Privacy() {
   const ai = useAiOffered(true);
@@ -34,6 +39,7 @@ export function Privacy() {
 
       <h2>In short</h2>
       <ul>
+        <li>{APP_NAME} is for adults: you must be {MIN_AGE} or older to use it. You confirm that when you agree to the terms. We do not ask for your date of birth.</li>
         <li>An account is a username and a password. We do not ask for your real name or a phone number. An email address is optional: you can add one so that a forgotten password can be reset.</li>
         <li>Voice chat is passed on live to the people in your room. It is never recorded or stored.</li>
         <li>There are no ads, and no advertising, analytics or tracking tools from other companies, in the app or on this website. Our own server keeps a few totals for each day, such as how many matches were played. They do not say who was counted.</li>
@@ -49,7 +55,7 @@ export function Privacy() {
           : <li>Your display name and colour. With your picture, a small pattern that our server draws{kept ? ' unless you drew your own' : ' for your profile'}, these are what other players see of you.</li>}
         <li>When the profile was made and when you were last active. The second is how friends can tell that you are online. Both are also used to count how many profiles are active and how many come back, as totals without names.</li>
         <li>Whether the profile is a guest{made || kept ? ', a creator' : ''} or an admin, and whether it is suspended.</li>
-        <li>When you agreed to the <Link to="/terms">terms</Link>.</li>
+        <li>When you agreed to the <Link to="/terms">terms</Link>. Agreeing is also how you confirm that you are {MIN_AGE} or older. Nothing else about your age is stored.</li>
         <li>If you add one: an email address, and when you confirmed that it is yours. We use it for one thing, getting you back into your account: a link to choose a new password when you have forgotten yours, and a short notice when your password or this address is changed. No other player sees it, and we send it nothing else.</li>
       </ul>
       <h3>Playing</h3>
@@ -111,7 +117,7 @@ export function Privacy() {
       <ul>
         <li><b>Your voice.</b> While your talk button is on, your phone sends what you say to our server, which passes it straight on to the other people in your room who have voices switched on. It is not recorded, saved or listened to. That is also why a report about voice chat depends on you describing what you heard.</li>
         <li><b>The microphone when you are not talking.</b> It is on only while your talk button is on, and never while the app is in the background.</li>
-        <li><b>Who you are outside the game.</b> The app does not ask for your real name, phone number, age, contacts, photos or location, and it uses no advertising ID.</li>
+        <li><b>Who you are outside the game.</b> The app does not ask for your real name, phone number, date of birth, contacts, photos or location, and it uses no advertising ID. About your age it asks one thing: to confirm, when you agree to the terms, that you are {MIN_AGE} or older.</li>
         {ai && <li><b>What you type into the AI generators.</b> It is passed on, as described below, and not kept by us.</li>}
         <li><b>Cookies.</b> This website sets none.</li>
       </ul>
@@ -136,7 +142,7 @@ export function Privacy() {
 
       <h2>How long we keep it</h2>
       <ul>
-        <li><b>Your profile and everything attached to it:</b> until you delete your account. We do not remove profiles for being unused, and that includes guest profiles.</li>
+        <li><b>Your profile and everything attached to it:</b> until you delete your account. We do not remove profiles for being unused, and that includes guest profiles. We do delete a profile that we learn belongs to someone under {MIN_AGE}.</li>
         <li><b>Your email address:</b> until you change it, remove it or delete the account. An address you never confirm stays on your profile, unused, until then.</li>
         <li><b>Links we emailed you:</b> a link to choose a new password works once, for one hour, and its record is erased when it is used. A link to confirm an address works for 24 hours. The record of any link is erased after it has run out, and at once when you change or remove the address.</li>
         <li><b>Sign-in keys:</b> until you sign out, or the account is suspended or deleted. Changing your password ends the sign-ins on every other device, and choosing a new one with an emailed link ends them all.</li>
@@ -182,7 +188,8 @@ export function Privacy() {
       </p>
       <p>
         A guest can play and listen at once. The first time a guest wants to change that name or talk in a room, the app asks them to agree to
-        the <Link to="/terms">terms</Link>. Until they have, our server keeps the made-up name and does not pass their voice on.
+        the <Link to="/terms">terms</Link>, and with that to confirm that they are {MIN_AGE} or older. Until they have, our server keeps the
+        made-up name and does not pass their voice on.
       </p>
       <p>
         A guest profile can only be reached from the phone it was made on. If you sign in to a different account on that phone, or the app&apos;s
@@ -193,6 +200,21 @@ export function Privacy() {
       <p>
         Someone who joins a room without any profile gives only the name they type. It is held in memory while they are in the room and nothing
         about them is saved. They can listen but not talk, and their scores are not kept.
+      </p>
+
+      <h2>Under {MIN_AGE}</h2>
+      <p>
+        {APP_NAME} is for people aged {MIN_AGE} and over, and the <Link to="/terms">terms</Link> require it. It is not meant for children, and
+        we do not knowingly keep data about anyone under {MIN_AGE}.
+      </p>
+      <p>
+        We cannot check anyone&apos;s age. The app asks for no date of birth and no proof of age: agreeing to the terms is the confirmation.
+        A guest profile is made the first time the app opens, before anything is asked, so one can exist for someone who is too young.
+      </p>
+      <p>
+        If we learn that a profile belongs to someone under {MIN_AGE}, we delete it, with everything attached to it. If you are a parent or
+        guardian and believe your child has a profile, you can delete it on their phone, as described under Deleting your account, or write to{' '}
+        <SupportEmail /> with the name that starts with @ on the profile.
       </p>
 
       <h2>Your choices</h2>
