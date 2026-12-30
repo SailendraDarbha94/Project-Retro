@@ -28,6 +28,7 @@ mkdirSync(join(webDir, 'assets'), { recursive: true });
 mkdirSync(playDir);
 writeFileSync(join(webDir, 'index.html'), PAGE);
 writeFileSync(join(webDir, 'assets', 'index-Bu4Abcau.js'), 'console.log("website")');
+writeFileSync(join(webDir, 'favicon.ico'), 'stand-in tab icon');
 writeFileSync(join(playDir, 'index.html'), PLAY);
 writeFileSync(join(playDir, 'runtime.js'), 'console.log("play")');
 
@@ -63,6 +64,16 @@ test('any page of the website can be opened directly or refreshed, and is never 
   }
 });
 
+test('a file at the top of the website build, such as its tab icon, is served as itself and checked every time', async () => {
+  const icon = await fetchFrom(hosted, '/favicon.ico');
+  assert.equal(icon.status, 200);
+  assert.equal(icon.text, 'stand-in tab icon');
+  assert.match(String(icon.headers['content-type']), /^image\//);
+  assert.equal(icon.headers['cache-control'], 'no-cache');
+  // Without a website build there is no icon either, and the answer says so.
+  assert.equal((await fetchFrom(noWebsite, '/favicon.ico')).status, 404);
+});
+
 test('files with a hash in their name may be kept for a year, and a missing one is not answered with the page', async () => {
   const found = await fetchFrom(hosted, '/assets/index-Bu4Abcau.js');
   assert.equal(found.status, 200);
@@ -88,7 +99,7 @@ test('the API, the play page, the socket address and the health check are not ta
   assert.equal(play.headers['cache-control'], 'public, max-age=0');
   assert.equal((await fetchFrom(hosted, '/play/runtime.js')).text, 'console.log("play")');
 
-  for (const path of ['/play/missing.js', '/play/no/such/page', '/ws', '/healthz/more', '/favicon.ico', '/.env', '/robots.txt']) {
+  for (const path of ['/play/missing.js', '/play/no/such/page', '/ws', '/healthz/more', '/apple-touch-icon.png', '/.env', '/robots.txt']) {
     const r = await fetchFrom(hosted, path);
     assert.equal(r.status, 404, path);
     assert.notEqual(r.text, PAGE, path);

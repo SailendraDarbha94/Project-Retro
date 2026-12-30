@@ -21,6 +21,14 @@ it, and players never see it.
   background. The pixels are `WORDMARK_ROWS` in the same file. `Wordmark` draws them on the website
   (`apps/web/src/ui/pixel.tsx`) and in the app's pixel look (`apps/mobile/src/ui/pixel.tsx`); the app's
   smooth look, the play page and the emails build the same shape from their own lettering.
+- **The icon and the opening picture.** The icon is a dark gamepad on a gold square: one tile of the
+  name, with a gamepad for its letter. The opening picture, which a phone shows before the app's code
+  runs, is the name on the app's dark background. `tools/appicon.ts` draws both, and the website's tab
+  icons, into `apps/mobile/assets/images` and `apps/web/public`, and `npm test` fails while a file is not
+  what the tool draws. The app draws the name again over the opening picture at the same place as soon
+  as it starts (`Gate` in `apps/mobile/src/app/_layout.tsx`), so a slow connection shows a loading mark
+  under the name and not a still picture. Expo Go has its own icon and shows no opening picture, so
+  both are first seen in a build.
 - **What does not follow it.** The app's identifier in the stores and the start of its own addresses are
   set by themselves: see [Invite links](#invite-links). `MAIL_FROM`, the name emails come from, is a
   setting. The text of the store listings is typed into the stores.
@@ -34,7 +42,7 @@ it, and players never see it.
 | `apps/server` | Accounts, friends, invites, rooms over WebSocket, levels, leaderboards, news, AI generators (switched off unless a setting turns them on), admin API. SQLite file database, no external services needed. Also serves the play page and, once it is built, the website. |
 | `apps/web` | The website. It always has the landing page that promotes the app, the privacy, terms, contact and delete-account pages, the pages that emailed links and invite links open, and the admin dashboard. Where the server has [the creator side](#the-creator-side) switched on it also has the studio: level editor, pixel sprite editor, AI generators where the server offers them, and creator pages with support links. Games are not playable here beyond the editor's test play and a bots-only demo on the landing page. |
 | `apps/mobile` | The player app (Expo / React Native): Home, Gallery, Social and Settings tabs, the player's profile behind their picture at the top right, plus the room screen. |
-| `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app icon set. |
+| `tools` | `shot.ts` renders any game to PNG for checking; `appicon.ts` draws the app's icon set and opening picture and the website's tab icons. |
 
 ## The games
 
