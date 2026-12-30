@@ -55,9 +55,15 @@ jobs:
           sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
       - name: Install
+        id: install
         run: npm ci
+      # Expo's own look at the project: its settings, and whether the packages fit this Expo version.
+      # Expo's cloud runs the same before it builds. A complaint here does not stop the build below.
+      - name: Ask Expo's doctor
+        run: npx expo-doctor
       # The same settings Expo's cloud gives the store build, read from the same file.
       - name: Take the store build's settings from eas.json
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           node -e '
             const env = require("./eas.json").build.production.env ?? {};
@@ -65,8 +71,12 @@ jobs:
           ' | tee -a "$GITHUB_ENV"
       # Writes ios/ from app.json and app.config.ts and installs the native libraries, as a build machine does.
       - name: Write the iPhone project
+        id: project
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx expo prebuild --platform ios
       - name: Build without signing
+        id: build
+        if: ${{ !cancelled() && steps.project.outcome == 'success' }}
         run: |
           set -o pipefail
           workspace=$(ls -d ios/*.xcworkspace)
@@ -80,9 +90,10 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions
       # xcbeautify shortens the build's output. When the build fails, the end of the full output says why.
       - name: Show the end of the full build output
-        if: ${{ failure() }}
-        run: tail -n 300 "$RUNNER_TEMP/xcodebuild.log" || true
+        if: ${{ !cancelled() && steps.build.outcome == 'failure' }}
+        run: tail -n 300 "$RUNNER_TEMP/xcodebuild.log"
       - name: Check what was built
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           app=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app)
           info() { plutil -extract "$1" raw -o - "$app/Info.plist"; }
