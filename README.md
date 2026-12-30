@@ -196,10 +196,11 @@ has the rules.
 In a room, Invite friends has a Share button. It sends the room's code and, when the app was built for a
 hosted website, a link that opens the app in that room. [Invite links](#invite-links) has the rest.
 
-Everything the app uses ships inside Expo Go, so no native build is needed while developing. For a
-standalone app use EAS Build, or `npm --prefix apps/mobile run build:ios` locally. The local build
-needs a newer Xcode than 26.2: with Swift 6.2.3 it stops in `expo-modules-jsi` (Expo SDK 58) with
-`sending 'slot' risks causing data races`.
+Everything the app uses ships inside Expo Go, so no native build is needed while developing. The app
+that goes to TestFlight and the App Store is built in Expo's cloud: see [Store builds](#store-builds).
+`npm --prefix apps/mobile run build:ios` builds it on this computer instead, which needs Xcode 26.4 or
+newer, the oldest Expo SDK 58 supports. With Xcode 26.2 (Swift 6.2.3) the build stops in
+`expo-modules-jsi` with `sending 'slot' risks causing data races`.
 
 A standalone build asks the phone for only what the app uses. `apps/mobile/app.json` leaves out two things
 that Expo's template and libraries would add: on Android, reading and writing shared storage and drawing
@@ -606,6 +607,11 @@ GitHub runs all four on every pull request, and on `main` after each merge, from
 (`.github/workflows/checks.yml`). The result shows at the bottom of the pull request. Nothing there builds
 the app or runs it on a phone.
 
+A second workflow, `.github/workflows/iphone-build.yml`, builds the iPhone app on one of GitHub's Macs
+without signing it, and checks what came out. It runs only when something a build is made of changes
+(`app.json`, `app.config.ts`, `eas.json`, the app's packages or its pictures) and by hand from the Actions
+tab. [Store builds](#store-builds) says what it does and does not show.
+
 On a fresh copy of the repository, run `npx expo customize tsconfig.json` in `apps/mobile` before the app's
 type check, as GitHub does. It writes the list of the app's screens, which is not kept in git and is
 otherwise only written when the bundler starts. Without that list the type check lets a link to a screen
@@ -623,7 +629,7 @@ a new creator's first level waiting for approval and what an admin can decide ab
 a server with the creator side switched off,
 account deletion, changing a password, the name filter and report alerts, what a friend request shows,
 what counts as a play, a like and a save of a community level and the orders of the gallery,
-agreeing to the terms, the minimum age in every text that asks for agreement, invite links, the app's name and how it is drawn, and what hosting relies on: the
+agreeing to the terms, the minimum age in every text that asks for agreement, invite links, what a store build of the app is given, the app's name and how it is drawn, and what hosting relies on: the
 health check, the website's pages beside the API, the start check, backups, the first admin and stopping.
 It also covers an email address on an account, resetting a forgotten password with a link, and what the
 company that sends the emails is asked, and the daily totals behind the admin pages' [Analytics](#analytics).
@@ -961,6 +967,56 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
   website link or by `yaarcode://`. To see what the app does with a link, hand it one in Expo Go's own
   form: `npx uri-scheme open "exp://127.0.0.1:8081/--/join/KZPW" --ios`.
 
+### Store builds
+
+The app that goes to TestFlight and the App Store is built in Expo's cloud (EAS Build), not on this
+computer. `apps/mobile/eas.json` is what the cloud reads, and its `production` profile is the store build:
+
+- **The site.** `env` gives the build `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL`. An installed app has no
+  bundler to find a server through, so a build made without them looks for its server on the phone itself.
+  `npm test` fails unless both are the same `https://` address on a domain.
+- **Invite links.** For the iPhone app to claim the site, add `APPLE_TEAM_ID` to the same `env`, with the
+  value the server has (see [Invite links](#invite-links)). Each build makes Apple's settings for the app's
+  identifier match what the build claims: with the team named it switches Associated Domains on there, and
+  without it switches them off.
+- **Build numbers.** Apple wants a new build number with every upload. Expo keeps count
+  (`appVersionSource` and `autoIncrement`), starting at 1. The version people see is `version` in
+  `apps/mobile/app.json` and is raised by hand for each release.
+- **iPhones only.** `ios.supportsTablet` in `app.json` is `false`, because the app has never been tried on an
+  iPad. iPad support can be added in a later version. Taking it away again is another matter: by developers'
+  reports, Apple refuses an upload that drops a kind of device the released version supports.
+
+From `apps/mobile`, signed in to Expo (`npx eas-cli@latest whoami` says who):
+
+```bash
+npx eas-cli@latest build --platform ios --profile production --auto-submit
+```
+
+The first run offers to create the project in the Expo account and writes its id into `app.json`
+(`extra.eas.projectId`); commit that line. It then asks to sign in to the Apple developer account, makes
+the certificate and the profile the app is signed with, and keeps them with Expo, so later builds ask for
+nothing. `--auto-submit` hands the finished build to App Store Connect, where it appears under TestFlight
+once Apple has processed it. Releasing to the App Store is a separate step taken there by hand.
+
+Expo picks the build machine by the Expo version. For SDK 58 it has Xcode 27.1. Apple takes uploads built
+with Xcode 26 or newer, and from April 2027 only ones built with the iOS 27 SDK
+([Apple's list](https://developer.apple.com/news/upcoming-requirements/)), so the build meets both.
+
+`.github/workflows/iphone-build.yml` makes the same build on one of GitHub's Macs with that Xcode, from the
+same `production` settings, and stops before signing. It fails when the app does not compile, when the
+result has the wrong identifier, name, version or kinds of device, when the site's address is not inside
+it, or when it lacks the file that gives Apple the reasons for the system calls its libraries make. It
+also runs Expo's own project check (`npx expo-doctor`), which fails it too, for example when a native
+library the app needs is not among the app's own packages. It
+cannot show that Apple accepts the build or that the app runs: only a signed build on a phone shows that.
+
+Expo brings out fixed releases of its packages between Expo versions. When the app's packages are behind
+them the same workflow says so as a warning, with the list in the run's summary, and does not fail.
+`npx expo install --fix` in `apps/mobile` takes the newer releases. Try the app in Expo Go afterwards: the
+Expo Go app has its own copy of the native libraries, and it has to be recent enough for them.
+
+The same profile would build the Android app (`--platform android`). That has not been tried.
+
 ## Before going live
 
 - Friend and invite updates reach the app by polling every few seconds; push notifications are not set up.
@@ -969,6 +1025,8 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
   strong they feel next to people, in each game, still needs playing with people.
 - The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
   vibration, the microphone and how voices share the speaker with the game still need checking on real ones.
+- No signed build of the app exists yet. The iPhone app has been compiled unsigned on one of GitHub's Macs
+  and never signed, uploaded to Apple or opened on a phone outside Expo Go. See [Store builds](#store-builds).
 - Vibration has only been checked as far as the play screen asking the app for it. An iPhone gives none in
   Low Power Mode, and probably none while the talk button is held, because iOS keeps vibration quiet while
   the microphone records. Neither has been tried on a phone.

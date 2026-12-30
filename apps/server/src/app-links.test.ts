@@ -1,4 +1,4 @@
-/** Invite links: what the site tells Apple and Google about the app, what the app is built to accept, and where the app can be got. */
+/** Invite links: what the site tells Apple and Google about the app, what the app is built to accept, where the app can be got, and what a store build is given. */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -181,4 +181,33 @@ test('the app is built for a site exactly when the Share button makes links to i
     assert.deepEqual(built.android.intentFilters, host ? [ANDROID_FILTER(host)] : undefined, webUrl);
     assert.equal(inviteLink(webUrl, 'KZPW'), host ? `https://${host}/join/KZPW` : null, webUrl);
   }
+});
+
+// ---------------------------------------------------------------- the store build
+
+// What Expo's cloud is told when it makes the build for the stores: the "production" profile in apps/mobile/eas.json.
+const storeBuild = JSON.parse(readFileSync(join(mobile, 'eas.json'), 'utf8')).build.production as { env: Record<string, string | undefined> };
+
+test('a store build is given one hosted site, as the game server and as the website', () => {
+  const { EXPO_PUBLIC_API_URL: api, EXPO_PUBLIC_WEB_URL: web } = storeBuild.env;
+  // An installed app has no bundler to find a server through. Built without an address it looks for the server on the phone itself.
+  assert.ok(inviteHost(api ?? ''), `EXPO_PUBLIC_API_URL has to be an https address on a domain, with no port and nothing after it: ${api}`);
+  // One process serves the API, the play page, the sockets and the website, and the site vouches for the app at that same address.
+  assert.equal(web, api);
+});
+
+test('a store build accepts the invite addresses of the site it is given', () => {
+  const { EXPO_PUBLIC_WEB_URL: web, APPLE_TEAM_ID: team } = storeBuild.env;
+  const host = inviteHost(web ?? '');
+  assert.ok(host);
+  const built = builtFor(web, team);
+  assert.deepEqual(built.android.intentFilters, [ANDROID_FILTER(host)]);
+  // The iPhone app claims the site once the build names the Apple team that signs it. A value that is not a team id claims nothing.
+  assert.deepEqual(built.ios.associatedDomains, team === undefined ? undefined : [`applinks:${host}`]);
+});
+
+test('the first release is for iPhones only', () => {
+  // The app has never been tried on an iPad. Support can be added in a later version; by developers' reports on
+  // Apple's forum, an upload that drops a kind of device the released version supports is refused.
+  assert.equal(appJson.ios.supportsTablet, false);
 });
