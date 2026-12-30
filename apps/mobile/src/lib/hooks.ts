@@ -54,6 +54,12 @@ export function useEmailOn(): boolean | undefined {
 }
 
 /**
+ * Said wherever someone waits for one of our emails. A mailbox that has never had mail from this
+ * domain often files the first one under junk, and the email is then taken for not sent.
+ */
+export const JUNK_HINT = 'Not in your inbox? Look in your junk or spam folder.';
+
+/**
  * Whether the server offers the creator side: the studio on the website where people make levels and
  * sprites and set up a page of their own. Only then does the app point to it. Undefined until the server
  * has answered; false if it cannot say, so that the app never sends anyone to a page that is not there.

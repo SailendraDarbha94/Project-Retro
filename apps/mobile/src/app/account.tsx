@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { errText } from '@/lib/api';
-import { useEmailOn } from '@/lib/hooks';
+import { JUNK_HINT, useEmailOn } from '@/lib/hooks';
 import { useSession } from '@/lib/session';
 import { Btn, Card, Field, Note, Screen, Segmented, T, type FieldInput } from '@/ui/kit';
 import { SiteLink } from '@/ui/terms';
@@ -34,7 +34,7 @@ export default function Account() {
       if (mode === 'claim') await claim(username.trim(), password, address);
       else await signIn(username.trim(), password);
       router.back();
-      if (mode === 'claim' && address) Alert.alert('Check your email', `We sent a link to ${address}. Open it to confirm the address. Until then a forgotten password cannot be reset.`);
+      if (mode === 'claim' && address) Alert.alert('Check your email', `We sent a link to ${address}. Open it to confirm the address. Until then a forgotten password cannot be reset.\n\n${JUNK_HINT}`);
     } catch (e) {
       setError(errText(e));
       setBusy(false);

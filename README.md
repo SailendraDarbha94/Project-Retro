@@ -832,14 +832,19 @@ day at the time of writing.
 2. **Add the DNS records** Resend then shows, where the domain's DNS is managed, exactly as shown. They let
    mail servers check that Resend may send for the domain (SPF and DKIM). Verification usually takes a few
    minutes and can take up to three days.
-3. **Leave open and click tracking off** for the domain, as they are unless switched on. Click tracking would
+3. **Add a DMARC record** as well. Resend sends without one, but mailboxes are slower to trust a new domain
+   that has none. It is a single TXT record named `_dmarc` on the site's own domain (`example.com`; a record
+   there covers `mail.example.com` too) with the value `v=DMARC1; p=none;`. `p=none` only watches: it blocks
+   no mail, whoever sends it for the domain. Adding `rua=mailto:<an address>;` makes mail providers send that
+   address a report a day, and makes the address public.
+4. **Leave open and click tracking off** for the domain, as they are unless switched on. Click tracking would
    send every link in an email through another address first, and the privacy policy says nothing is tracked.
-4. **Create an API key** with "Sending access", limited to that domain. It can send and do nothing else.
-5. **Set the two settings** and restart the server:
+5. **Create an API key** with "Sending access", limited to that domain. It can send and do nothing else.
+6. **Set the two settings** and restart the server:
 
 | Setting | What to put in |
 |---|---|
-| `RESEND_API_KEY` | The key from step 4. Treat it like a password. |
+| `RESEND_API_KEY` | The key from step 5. Treat it like a password. |
 | `MAIL_FROM` | Who the emails come from: an address on the verified domain, with a name if you like, such as `Yaar Code <no-reply@mail.example.com>`. Nobody reads replies to it, so the emails point to the contact page instead. |
 
 A hosted server says at each start whether email is on. With one setting missing, or a `MAIL_FROM` that is
@@ -988,9 +993,11 @@ link in Notes or in a chat: a link typed into Safari's address bar always opens 
   cannot see what is drawn in a level or a sprite, so reports still need watching.
 - Suspending a guest does not keep them out: the app can start over as a new guest.
 - Password reset by email is off until `RESEND_API_KEY` and `MAIL_FROM` are set, which needs a Resend account
-  and DNS records on the site's domain. See [Email](#email). It has only been checked against a stand-in for
-  Resend, never the real service, so nothing is known yet about whether the emails reach an inbox or land in
-  spam. Try each of the four once it is set up.
+  and DNS records on the site's domain. See [Email](#email). On the first hosted server the confirmation
+  email arrived, but the mailbox filed it under junk, as mailboxes often do with a domain that has never sent
+  mail before. The DMARC record and time both help and neither promises the inbox, so the app and the website
+  tell people to look in their junk or spam folder. The other three emails have only been checked against a
+  stand-in for Resend. Try each of the four once it is set up.
 - An account without a confirmed email address still cannot be recovered when its password is forgotten: the
   player has to start a new one. Accounts made before this have no address until their owner adds one.
 - The privacy policy and the terms are drafts. Set the three operator settings (in `apps/web/.env`, or as
