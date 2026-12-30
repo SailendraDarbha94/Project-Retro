@@ -10,7 +10,7 @@
     "backgroundColor": "#12122a",
     "ios": {
       "bundleIdentifier": "com.yaarcode.app",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true

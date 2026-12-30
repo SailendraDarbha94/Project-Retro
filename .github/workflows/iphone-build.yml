@@ -1,0 +1,131 @@
+# Builds the iPhone app the way the store build is made, on one of GitHub's Macs, and stops before
+# signing. It shows that the app compiles with the Xcode that Expo's build machines use for this
+# Expo version, and that the result is what a store build has to be: the right identifier, the hosted
+# site's address inside, iPhones only. It signs nothing, sends nothing to Apple and needs no account.
+# The build that goes to TestFlight and the App Store is made in Expo's cloud (README.md, "Store builds").
+#
+# It runs when something a build is made of changes, and by hand from the Actions tab. It does not run
+# on every pull request: a change to the app's screens cannot break what this checks.
+name: iPhone build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/mobile/app.json
+      - apps/mobile/app.config.ts
+      - apps/mobile/eas.json
+      - apps/mobile/package.json
+      - apps/mobile/package-lock.json
+      - apps/mobile/assets/**
+      - .github/workflows/iphone-build.yml
+
+# The build only reads the code.
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-build-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: iPhone app, unsigned
+    # GitHub's Mac image that carries Xcode 27.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_NO_TELEMETRY: 1
+      # The Xcode of Expo's build image for this Expo version ("sdk-58": Xcode 27.1). Change the two together.
+      XCODE_APP: /Applications/Xcode_27.1.app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - name: Choose Xcode
+        run: |
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+      - name: Install
+        run: npm ci
+      # The same settings Expo's cloud gives the store build, read from the same file.
+      - name: Take the store build's settings from eas.json
+        run: |
+          node -e '
+            const env = require("./eas.json").build.production.env ?? {};
+            for (const [name, value] of Object.entries(env)) console.log(`${name}=${value}`);
+          ' | tee -a "$GITHUB_ENV"
+      # Writes ios/ from app.json and app.config.ts and installs the native libraries, as a build machine does.
+      - name: Write the iPhone project
+        run: npx expo prebuild --platform ios
+      - name: Build without signing
+        run: |
+          set -o pipefail
+          workspace=$(ls -d ios/*.xcworkspace)
+          xcodebuild archive \
+            -workspace "$workspace" \
+            -scheme "$(basename "$workspace" .xcworkspace)" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" | xcbeautify --renderer github-actions
+      # xcbeautify shortens the build's output. When the build fails, the end of the full output says why.
+      - name: Show the end of the full build output
+        if: ${{ failure() }}
+        run: tail -n 300 "$RUNNER_TEMP/xcodebuild.log" || true
+      - name: Check what was built
+        run: |
+          app=$(ls -d "$RUNNER_TEMP"/app.xcarchive/Products/Applications/*.app)
+          info() { plutil -extract "$1" raw -o - "$app/Info.plist"; }
+          json() { plutil -extract "$1" json -o - "$2"; }
+          want() { node -p "require('./app.json').expo.$1"; }
+          failed=0
+          check() { if [ "$2" = "$3" ]; then echo "ok: $1 is $2"; else echo "::error::$1 is $2, expected $3"; failed=1; fi; }
+
+          check "the app's identifier" "$(info CFBundleIdentifier)" "$(want ios.bundleIdentifier)"
+          check "the name under the icon" "$(info CFBundleDisplayName)" "$(want name)"
+          check "the version" "$(info CFBundleShortVersionString)" "$(want version)"
+          # 1 is iPhone and 2 is iPad.
+          check "the kinds of device" "$(json UIDeviceFamily "$app/Info.plist")" "$(node -p "require('./app.json').expo.ios.supportsTablet ? '[1,2]' : '[1]'")"
+          check "the answer to Apple's encryption question" "$(info ITSAppUsesNonExemptEncryption)" "false"
+
+          # The address is fixed when the app is built. Without it the app looks for its server on the phone itself.
+          if grep -a -q -F "$EXPO_PUBLIC_API_URL" "$app/main.jsbundle"; then
+            echo "ok: the game server's address inside the app is $EXPO_PUBLIC_API_URL"
+          else
+            echo "::error::the app's code does not contain the game server's address $EXPO_PUBLIC_API_URL"; failed=1
+          fi
+
+          # Apple refuses an upload whose libraries use certain system calls without a stated reason.
+          if [ -f "$app/PrivacyInfo.xcprivacy" ]; then
+            echo "ok: the app states its reasons for the system calls Apple asks about:"
+            json NSPrivacyAccessedAPITypes "$app/PrivacyInfo.xcprivacy"; echo
+          else
+            echo "::error::the app has no PrivacyInfo.xcprivacy"; failed=1
+          fi
+
+          {
+            echo "### What was built"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Identifier | $(info CFBundleIdentifier) |"
+            echo "| Name under the icon | $(info CFBundleDisplayName) |"
+            echo "| Version and build number | $(info CFBundleShortVersionString) ($(info CFBundleVersion)) |"
+            echo "| Kinds of device (1 iPhone, 2 iPad) | $(json UIDeviceFamily "$app/Info.plist") |"
+            echo "| Oldest iOS it runs on | $(info MinimumOSVersion) |"
+            echo "| Built with | Xcode $(info DTXcode) ($(info DTXcodeBuild)), SDK $(info DTSDKName) |"
+            echo "| Game server and website | $EXPO_PUBLIC_API_URL, $EXPO_PUBLIC_WEB_URL |"
+            echo "| Claims the site for invite links | $(plutil -convert json -o - ios/*/*.entitlements | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8"))["com.apple.developer.associated-domains"]?.join(", ") ?? "no"') |"
+            echo "| Asks the phone for | $(plutil -convert json -o - "$app/Info.plist" | node -e 'const p = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(Object.keys(p).filter((k) => /UsageDescription$/.test(k)).join(", ") || "nothing")') |"
+            echo "| Size before Apple packs it | $(du -sh "$app" | cut -f1) |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
