@@ -55,11 +55,12 @@ export function PixelText({ text, px = 3, color = C.ink, style }: { text: string
  * The app's name as it is drawn everywhere: the word, then a tile for each letter of the second one, the
  * way a room's code is shown. The pixel look draws it from the shared pixels, a pixel taller than a heading
  * above and below, which it takes from the space around it so that a header keeps its height. The smooth
- * look builds the same shape from the phone's typeface and rounded tiles.
+ * look builds the same shape from the phone's typeface and rounded tiles. `pixels` asks for the shared
+ * pixels in either look, for the one place that has to match a picture made of them.
  */
-export function Wordmark({ px = 3, color = C.gold, style }: { px?: number; color?: ColorValue; style?: StyleProp<ViewStyle> }) {
+export function Wordmark({ px = 3, color = C.gold, pixels, style }: { px?: number; color?: ColorValue; pixels?: boolean; style?: StyleProp<ViewStyle> }) {
   const { smooth } = useLook();
-  if (smooth) {
+  if (smooth && !pixels) {
     const size = 6 + px * 6;
     return (
       <View accessible accessibilityRole="header" accessibilityLabel={APP_NAME} style={[{ flexDirection: 'row', alignItems: 'center', gap: px }, style]}>

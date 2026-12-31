@@ -57,3 +57,13 @@ function drawWordmark(): string[] {
  * shape from their own lettering.
  */
 export const WORDMARK_ROWS: readonly string[] = drawWordmark();
+
+/**
+ * How large the wordmark is on the phone's opening picture, in points to the pixel. The phone shows that
+ * picture before any of the app's code runs, and the app then draws the same name over it at the same
+ * place. Android trims the picture to a circle 192 points across, which the name fits at 3 and not at 4.
+ *
+ * apps/mobile/app.json gives the picture's width on each kind of phone and cannot read this file.
+ * `npm test` fails while the two disagree (apps/server/src/icons.test.ts).
+ */
+export const OPENING_PX = { ios: 4, android: 3 } as const;
