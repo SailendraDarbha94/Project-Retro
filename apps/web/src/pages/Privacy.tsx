@@ -115,7 +115,7 @@ export function Privacy() {
 
       <h2>What we never store</h2>
       <ul>
-        <li><b>Your voice.</b> While your talk button is on, your phone sends what you say to our server, which passes it straight on to the other people in your room who have voices switched on. It is not recorded, saved or listened to. That is also why a report about voice chat depends on you describing what you heard.</li>
+        <li><b>Your voice.</b> While your talk button is on, your phone sends what you say to our server, which passes it straight on to the other people in your room who have voices switched on. It is not recorded, saved or listened to. When several people talk at once, a phone plays one voice at a time: the others wait in that phone&apos;s memory, for about half a minute at most, and each is erased as it is played. That is also why a report about voice chat depends on you describing what you heard.</li>
         <li><b>The microphone when you are not talking.</b> It is on only while your talk button is on, and never while the app is in the background.</li>
         <li><b>Who you are outside the game.</b> The app does not ask for your real name, phone number, date of birth, contacts, photos or location, and it uses no advertising ID. About your age it asks one thing: to confirm, when you agree to the terms, that you are {MIN_AGE} or older.</li>
         {ai && <li><b>What you type into the AI generators.</b> It is passed on, as described below, and not kept by us.</li>}

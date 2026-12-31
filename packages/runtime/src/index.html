@@ -10,6 +10,8 @@
     --gold: #f2c14e; --green: #63c74d; --red: #e43b44; --blue: #6fb3ff; --pink: #ff77a8;
     /* The A and B buttons: the player's own colours, set from their settings. `-top` and `-bottom` shade the smooth look. */
     --a: #e43b44; --a-top: #ff6b74; --a-bottom: #d9323c; --b: #f2c14e; --b-top: #ffd873; --b-bottom: #eab034; --ink-btn: #14151f;
+    /* The talk button: a colour that is neither A's nor B's, set with theirs. */
+    --talk: #63c74d; --talk-top: #86dc72; --talk-bottom: #4fb03a;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
@@ -121,21 +123,36 @@
   .wait { text-align: center; padding: 8px; }
   #lobby-voicebar { display: flex; gap: 8px; }
   #lobby-voicebar button { flex: 0 0 auto; }
-  #lobby-voicebar .talk { flex: 1; }
+  #lobby-voicebar .talk { flex: 1; justify-content: flex-start; padding-bottom: 4px; }
   .icon { display: flex; align-items: center; justify-content: center; min-width: 48px; min-height: 44px; padding: 8px; }
   .icon.muted { border-color: var(--red); background: #2c1620; }
 
-  /* Walkie-talkie */
-  .talk { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 8px 16px; touch-action: none; white-space: nowrap; }
-  .talk.starting { border-color: var(--gold); color: var(--gold); }
-  .talk.live { background: var(--red); border-color: #ffd5d8; color: #fff; transform: translateY(3px); box-shadow: 0 1px 0 #000; }
-  .talk.live canvas, .talk.live svg { animation: blink .7s steps(2) infinite; }
+  /* Walkie-talkie: a round button in a colour of its own, like A and B, with what a press does written beside or under it.
+     The whole of it takes the press, the words too. It turns red while the microphone is on. */
+  button.talk, .smooth button.talk { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 0; touch-action: none; white-space: nowrap;
+    background: none; border: 0; border-radius: 0; box-shadow: none; font-size: 11px; color: var(--dim); }
+  button.talk:active, .smooth button.talk:active { transform: none; box-shadow: none; }
+  .talk .face { flex: none; width: var(--face, 44px); height: var(--face, 44px); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--talk); border: 2px solid #000; box-shadow: 0 4px 0 #000; color: var(--ink-btn); }
+  .talk .face canvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .talk .face svg.line { width: 55%; height: 55%; stroke-width: 2.2; }
+  .talk.starting { color: var(--gold); }
+  .talk.starting .face { filter: saturate(.45) brightness(.8); }
+  .talk.live { color: var(--ink); }
+  .talk.live .face { background: var(--red); transform: translateY(3px); box-shadow: 0 1px 0 #000, 0 0 0 5px rgba(228, 59, 68, .35); }
+  .talk.live .face canvas, .talk.live .face svg { animation: blink .7s steps(2) infinite; }
   @keyframes blink { 50% { opacity: .25; } }
-  .slot.talking { box-shadow: 0 0 0 2px var(--who); }
+  /* Voices are played one at a time: a full ring round the player being heard, a dashed one round those waiting. */
+  .slot.talking, .smooth .slot.talking { box-shadow: 0 0 0 2px var(--who); }
+  .slot.waiting { outline: 2px dashed var(--who); outline-offset: 1px; }
   /* Names of the people talking: just under the picture when upright, under the scores when sideways. */
   #who { position: absolute; left: 0; right: 0; top: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; z-index: 19; pointer-events: none; }
   #who div { background: var(--bg); border: 2px solid; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
   #who div::before { content: "))) "; letter-spacing: -.1em; }
+  /* Waiting to be heard after the one before. */
+  #who div.next { border-style: dashed; opacity: .7; }
+  #who div.next::before { content: "NEXT "; letter-spacing: inherit; }
+  #who div.next ~ div.next::before { content: "THEN "; }
 
   /* Match, upright: bar, picture, controls from top to bottom. --dpad, --pad (A and B), their columns and --side are set by fit(). */
   #topbar { flex: 0 0 36px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; color: var(--dim); }
@@ -187,9 +204,14 @@
   .ab.unused { opacity: .28; box-shadow: 0 2px 0 #000; }
   #btn-a { right: 0; top: 0; background: var(--a); }
   #btn-b { left: 0; bottom: 0; background: var(--b); }
-  /* The talk button keeps clear of the bottom edge, where a thumb also meets the phone's own home bar. */
-  #talkbar { grid-area: t; padding: 0 12px 32px; }
-  #talkbar .talk { min-width: 190px; }
+  /* The talk button stands under the middle of the controls, clear of the bottom edge, where a thumb also meets the phone's
+     own home bar. Its bar is 76 px high and the button, 80 px with its words, stands 7 px off the bar's lower edge at its
+     lowest: fitTouch() counts on those sizes. Being round like the other controls it has room to come up between them,
+     and fit() lifts it by --talk-lift as far as it stays clear of each. */
+  #talkbar { grid-area: t; height: 76px; padding-bottom: 7px; display: flex; align-items: flex-end; justify-content: center; }
+  #talkbar .talk { --face: 60px; flex-direction: column; gap: 8px; min-width: 60px; min-height: 0; border-radius: 30px 30px 6px 6px; position: relative; bottom: var(--talk-lift, 0px); font-size: 10px; line-height: 12px; }
+  #talkbar .talk .face { box-shadow: 0 5px 0 #000; }
+  #talkbar .talk.live .face { transform: translateY(4px); box-shadow: 0 1px 0 #000, 0 0 0 5px rgba(228, 59, 68, .35); }
   .keys { display: none; }
 
   #toast { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 44px); transform: translateX(-50%); background: var(--panel); border: 2px solid var(--gold);
@@ -219,8 +241,8 @@
   /* The d-pad's part of the screen is its whole bar, from a little above the disc down to the screen's edge. */
   .sides #dpad { padding: 12px 0 10px; }
   .sides #ab { margin-bottom: calc(var(--pad) * .12 + 10px); }
-  .sides #talkbar { padding: 0 4px 16px; max-width: 100%; }
-  .sides #talkbar .talk { min-width: 0; font-size: 11px; padding: 8px 10px; letter-spacing: .02em; }
+  .sides #talkbar { height: auto; padding: 0 4px 12px; max-width: 100%; }
+  .sides #talkbar .talk { --face: 56px; min-width: 96px; bottom: 0; letter-spacing: .02em; }
 
   /* With a mouse and keyboard there is nothing to touch. */
   .mouse #dpad, .mouse #ab { display: none; }
@@ -253,7 +275,9 @@
   .smooth table.night td:first-child { border-radius: 12px 0 0 12px; }
   .smooth table.night td:last-child { border-radius: 0 12px 12px 0; }
   .smooth .round canvas, .smooth .upnext canvas { image-rendering: auto; }
-  .smooth .talk.live { background: linear-gradient(#ff6670, #e43b44); border-color: transparent; transform: none; }
+  .smooth .talk .face { border: 0; background: linear-gradient(var(--talk-top), var(--talk-bottom)); box-shadow: 0 6px 16px rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .35); }
+  .smooth .talk.live .face, .smooth #talkbar .talk.live .face { background: linear-gradient(#ff6670, #e43b44); transform: scale(.94); box-shadow: 0 0 0 5px rgba(228, 59, 68, .35), inset 0 2px 0 rgba(255, 255, 255, .35); }
+  .smooth #lobby-voicebar .talk { padding-bottom: 0; }
   .smooth .icon.muted { background: #3a1c28; border-color: var(--red); }
   .smooth #who div { border-width: 1px; border-radius: 999px; padding: 4px 12px; }
   .smooth #cv { image-rendering: auto; }

@@ -5,7 +5,7 @@
  */
 import {
   AB_SIZE, APP_NAME, BTN, BUTTON_COLORS, BUTTON_ICON, BUTTON_INK, EMOTES, GAMES, HOUSE_TUNES, LocalSim, PLAYER_COLORS, Predictor, TickClock, VOICE_MAX_SECONDS,
-  WORDMARK, cleanPrefs, feltBy, fitTouch, getGame, tuneSeconds, validateLevel,
+  WORDMARK, cleanPrefs, feltBy, fitTouch, getGame, talkColor, tuneSeconds, validateLevel,
   type BaseState, type Buzz, type C2S, type Felt, type GameDef, type LevelData, type LevelPick, type LevelSkin, type Prefs, type RoomPlayer, type RoomState, type S2C,
 } from '@retro/engine';
 import { Audio, type SoundMode } from './audio';
@@ -426,7 +426,7 @@ function renderLobby(): void {
       // Another player's seat opens the app's sheet for blocking or reporting them.
       const open = inApp && !p.guest && p.id !== me?.id ? () => toApp({ type: 'people', id: p.id }) : null;
       slots.push(
-        h(open ? 'button' : 'div', { class: 'slot' + (p.on ? '' : ' off') + (talkers.includes(i) ? ' talking' : ''), 'data-slot': i, style: `border-color:${PLAYER_COLORS[i]};--who:${PLAYER_COLORS[i]}`, onclick: open, 'aria-label': open && `${p.name}, block or report` },
+        h(open ? 'button' : 'div', { class: 'slot' + (p.on ? '' : ' off') + (heard === i ? ' talking' : waiting.includes(i) ? ' waiting' : ''), 'data-slot': i, style: `border-color:${PLAYER_COLORS[i]};--who:${PLAYER_COLORS[i]}`, onclick: open, 'aria-label': open && `${p.name}, block or report` },
           open && h('span', { class: 'more' }, icon('more')),
           h('div', { class: 'who', style: `color:${PLAYER_COLORS[i]}` }, p.name),
           h('div', { class: 'tag' }, [`P${i + 1}`, p.id === r.host && 'HOST', p.id === me?.id && 'YOU', !p.on && 'AWAY'].filter(Boolean).join(' / ')),
@@ -574,6 +574,7 @@ function fit(): void {
   body.style.setProperty('--col-d', `${f.dpad}fr`);
   body.style.setProperty('--col-ab', `${f.ab}fr`);
   body.style.setProperty('--side', `${f.side}px`);
+  body.style.setProperty('--talk-lift', `${f.lift}px`);
   renderButtons(f.ab);
 }
 window.addEventListener('resize', fit);
@@ -613,9 +614,10 @@ function renderButtons(pad: number): void {
 
 // ---------------------------------------------------------------- settings from the app
 
-function icon(name: string): Element {
+/** One of the page's own icons. On a coloured button it is drawn in that button's `ink`, and can be bigger. */
+function icon(name: string, ink = '#e8e6d9', scale = 2): Element {
   const { art, path } = UI_ICONS[name];
-  if (prefs.look === 'pixel') return artCanvas(art, { '#': '#e8e6d9' }, 2, false);
+  if (prefs.look === 'pixel') return artCanvas(art, { '#': ink }, scale, false);
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -633,7 +635,7 @@ function applyPrefs(): void {
   // The player's own colours for A and B, here and wherever the page shows small copies of the buttons.
   const css = document.body.style;
   css.setProperty('--ink-btn', BUTTON_INK);
-  for (const [k, c] of [['a', BUTTON_COLORS[prefs.btnA]], ['b', BUTTON_COLORS[prefs.btnB]]] as const) {
+  for (const [k, c] of [['a', BUTTON_COLORS[prefs.btnA]], ['b', BUTTON_COLORS[prefs.btnB]], ['talk', BUTTON_COLORS[talkColor(prefs)]]] as const) {
     css.setProperty(`--${k}`, c.flat);
     css.setProperty(`--${k}-top`, c.top);
     css.setProperty(`--${k}-bottom`, c.bottom);
@@ -729,7 +731,21 @@ let talk: 'off' | 'starting' | 'live' = 'off';
 /** Counts presses, so a late "microphone closed" from the previous one cannot cut off the next. */
 let talkId = 0;
 let talkTimer = 0;
-let talkers: number[] = [];
+/** Whose voice is playing, and who is waiting to be heard after them. */
+let heard: number | null = null;
+let waiting: number[] = [];
+
+/**
+ * After the talk button is let go the others stay kept back until the app says the microphone has closed,
+ * or this long when it never says so, so that the first of them is not recorded on the end of the sentence.
+ */
+const MIC_CLOSES_MS = 400;
+let micClosing = 0;
+function hearAgain(): void {
+  clearTimeout(micClosing);
+  micClosing = 0;
+  voices.hold(false);
+}
 
 const hearing = () => prefs.voiceOn && prefs.hear && prefs.voice > 0;
 function tellHearing(): void {
@@ -749,6 +765,8 @@ function stopTalking(): void {
   if (talk === 'off') return;
   talk = 'off';
   audio.setLevels({ talking: false });
+  clearTimeout(micClosing);
+  micClosing = window.setTimeout(hearAgain, MIC_CLOSES_MS);
   toApp({ type: 'talk', on: false, n: talkId });
   renderVoiceUi();
 }
@@ -762,6 +780,9 @@ function stopTalking(): void {
     if (talk === 'starting') {
       talk = 'live';
       audio.setLevels({ talking: true });
+      // The speaker is shut while the microphone is on. What the others say meanwhile is played afterwards.
+      clearTimeout(micClosing);
+      voices.hold(true);
       buzz('press');
       talkTimer = window.setTimeout(() => {
         stopTalking();
@@ -779,6 +800,7 @@ function stopTalking(): void {
       audio.setLevels({ talking: false });
       renderVoiceUi();
     }
+    hearAgain();
     audio.unlock();
     if (m.reason === 'denied') toast('ALLOW THE MICROPHONE IN SETTINGS');
     else if (m.reason === 'failed') toast('THE MICROPHONE IS NOT AVAILABLE');
@@ -828,7 +850,7 @@ function renderVoiceUi(): void {
   $('lobby-talk').classList.toggle('hidden', !canTalk);
   for (const el of [$('btn-talk'), $('lobby-talk')]) {
     el.className = 'talk' + (talk === 'off' ? '' : ` ${talk}`) + (el.id === 'lobby-talk' && !canTalk ? ' hidden' : '');
-    el.replaceChildren(icon('mic'), h('span', null, label));
+    el.replaceChildren(h('i', { class: 'face' }, icon('mic', BUTTON_INK, el.id === 'btn-talk' ? 4 : 3)), h('span', null, label));
     el.setAttribute('aria-pressed', String(talk !== 'off'));
   }
   for (const el of [$('btn-voice'), $('lobby-voice')]) {
@@ -862,11 +884,18 @@ function renderSoundButton(): void {
   el.replaceChildren(icon(now === 'all' ? 'note' : now === 'effects' ? 'burst' : 'noteOff'));
 }
 
-function renderTalkers(slots: number[]): void {
-  talkers = slots;
-  $('who').replaceChildren(...slots.map((i) =>
-    h('div', { style: `color:${PLAYER_COLORS[i]};border-color:${PLAYER_COLORS[i]}` }, room?.players.find((p) => p.slot === i)?.name ?? `P${i + 1}`)));
-  for (const el of document.querySelectorAll<HTMLElement>('.slot[data-slot]')) el.classList.toggle('talking', slots.includes(Number(el.dataset.slot)));
+/** Voices are played one at a time: show whose is playing now and, fainter, whose are waiting their turn. */
+function renderTalkers(now: number | null, next: number[]): void {
+  heard = now;
+  waiting = next;
+  const chip = (i: number, waits: boolean) =>
+    h('div', { class: waits && 'next', style: `color:${PLAYER_COLORS[i]};border-color:${PLAYER_COLORS[i]}` }, room?.players.find((p) => p.slot === i)?.name ?? `P${i + 1}`);
+  $('who').replaceChildren(...(now === null ? [] : [chip(now, false)]), ...next.map((i) => chip(i, true)));
+  for (const el of document.querySelectorAll<HTMLElement>('.slot[data-slot]')) {
+    const i = Number(el.dataset.slot);
+    el.classList.toggle('talking', i === now);
+    el.classList.toggle('waiting', next.includes(i));
+  }
 }
 
 $('btn-voice').addEventListener('click', toggleHearing);

@@ -53,6 +53,15 @@ export const BUTTON_COLORS = {
 export type ButtonColor = keyof typeof BUTTON_COLORS;
 export const BUTTON_COLOR_NAMES = Object.keys(BUTTON_COLORS) as ButtonColor[];
 
+/**
+ * The colour of the talk button: green, or the next of these that the player has not given to A or B, so
+ * that the three round buttons under a thumb never look alike. Red is left out: the button turns red while
+ * the microphone is on.
+ */
+export function talkColor(p: Pick<Prefs, 'btnA' | 'btnB'>): ButtonColor {
+  return (['green', 'blue', 'purple'] as const).find((c) => c !== p.btnA && c !== p.btnB)!;
+}
+
 export const DEFAULT_PREFS: Prefs = {
   look: 'pixel', sound: 1, music: 0.6, voice: 1, voiceOn: true, hear: true, talk: 'hold', haptics: 'full', dpad: 'm', pad: 'm', lefty: false,
   btnA: 'red', btnB: 'gold',
