@@ -44,6 +44,7 @@ function ButtonColours({ letter, value, onChange }: { letter: 'A' | 'B'; value: 
 export function SettingsView({ onBack, right }: { onBack?: () => void; right?: ReactNode }) {
   const set = useSettings();
   const mic = useMicPermission();
+  const knob = set.steer === 'knob';
 
   const reset = () =>
     Alert.alert('Put every setting back?', 'This changes only the settings on this phone. Your account, friends and scores are not touched.', [
@@ -99,11 +100,14 @@ export function SettingsView({ onBack, right }: { onBack?: () => void; right?: R
 
       <Section title="Controls">
         <Card>
-          <Label>D-pad size</Label>
+          <Label>Move with</Label>
+          <Segmented value={set.steer} onChange={(steer) => setSettings({ steer })} options={[['cross', 'D-pad'], ['knob', 'Thumb knob']]} />
+          <T small dim>{knob ? 'A round knob that slides any way. Rest your thumb on it and push the way you want to go. Nothing is pressed until you push.' : 'A cross with four arms. Press the arm that points the way you want to go.'}</T>
+          <Label>{knob ? 'Knob size' : 'D-pad size'}</Label>
           <Segmented value={set.dpad} onChange={(dpad) => setSettings({ dpad })} options={[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]} />
           <Label>A and B size</Label>
           <Segmented value={set.pad} onChange={(pad) => setSettings({ pad })} options={[['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]} />
-          <T small dim>The d-pad also works when your thumb lands beside it. On a small phone, bigger controls leave a little less room for the picture.</T>
+          <T small dim>The {knob ? 'knob' : 'd-pad'} also works when your thumb lands beside it. On a small phone, bigger controls leave a little less room for the picture.</T>
           <Toggle label="Left-handed" note="Puts A and B on the left and the pad on the right." value={set.lefty} onChange={(lefty) => setSettings({ lefty })} />
           <Label>A button colour</Label>
           <ButtonColours letter="A" value={set.btnA} onChange={(btnA) => setSettings({ btnA })} />

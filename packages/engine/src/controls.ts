@@ -104,13 +104,12 @@ const DPAD_STICK = 6;
 const DPAD_ARM = 0.15;
 
 /**
- * The directions a thumb presses on the d-pad, as bits of `BTN`. `dx` and `dy` are where the thumb is from
- * the middle of the disc (right and down are positive), `size` is the disc's width, and `held` is what the
- * same thumb pressed a moment ago (nothing, for a thumb that has just come down).
+ * The directions pressed `dx` and `dy` from a middle (right and down are positive), as bits of `BTN`. Nothing
+ * is pressed within `dead` of the middle, and with `sides` up and down count only from `arm` above or below
+ * it. `held` is what was pressed a moment ago.
  */
-export function readDpad(ways: DpadWays, dx: number, dy: number, size: number, held = 0): number {
-  const dead = size * DPAD_DEAD;
-  if (!(size > 0) || !(dx * dx + dy * dy > dead * dead)) return 0;
+function readPush(ways: DpadWays, dx: number, dy: number, dead: number, arm: number, held: number): number {
+  if (!(dead > 0) || !(dx * dx + dy * dy > dead * dead)) return 0;
   const h = dx < 0 ? BTN.LEFT : BTN.RIGHT;
   const v = dy < 0 ? BTN.UP : BTN.DOWN;
   const hadH = (held & h) !== 0;
@@ -123,6 +122,109 @@ export function readDpad(ways: DpadWays, dx: number, dy: number, size: number, h
   else if (hadH && hadV && a < b && up >= a - DPAD_STICK && up <= b + DPAD_STICK) m = h | v;
   else m = up > b ? v : up < a || a === b ? h : h | v;
   // Up or down that is not held yet has to be asked for from its own arm.
-  if (ways === 'sides' && !hadV && Math.abs(dy) < size * DPAD_ARM) m &= ~v;
+  if (ways === 'sides' && !hadV && Math.abs(dy) < arm) m &= ~v;
   return m;
+}
+
+/**
+ * The directions a thumb presses on the d-pad, as bits of `BTN`. `dx` and `dy` are where the thumb is from
+ * the middle of the disc (right and down are positive), `size` is the disc's width, and `held` is what the
+ * same thumb pressed a moment ago (nothing, for a thumb that has just come down).
+ */
+export function readDpad(ways: DpadWays, dx: number, dy: number, size: number, held = 0): number {
+  return readPush(ways, dx, dy, size * DPAD_DEAD, size * DPAD_ARM, held);
+}
+
+// ---------------------------------------------------------------- the thumb knob
+
+/** The knob's cap is this share of its well's width across. The well is drawn where the d-pad's disc would be, at its size. */
+export const KNOB_CAP = 0.5;
+/** How far the cap slides from the middle, as a share of the well's width: until its edge meets the well's rim. */
+export const KNOB_REACH = (1 - KNOB_CAP) / 2;
+/** Nothing is pressed until the knob is pushed this share of its reach, so a thumb can rest on it. */
+const KNOB_DEAD = 0.3;
+/**
+ * What a thumb has to mean, as a share of the knob's reach. `sides`: up and down count only with the knob
+ * pushed this far up or down. `four`: so does a change from left and right to up and down, or back. A thumb
+ * swinging from one side to the other passes the middle a little high or low without pressing anything else.
+ */
+const KNOB_ARM = 0.5;
+
+const ACROSS = BTN.LEFT | BTN.RIGHT;
+
+/** A thumb's hold on the knob. */
+export interface KnobHold {
+  /** Where the hold is. The knob is pushed by as much as the thumb is from here. */
+  x: number;
+  y: number;
+  /** How far the knob is pushed from its middle (right and down are positive), never further than its reach. */
+  dx: number;
+  dy: number;
+  /** What the knob presses, as bits of `BTN`. */
+  mask: number;
+  /** The direction last pressed alone, while the knob still keeps to its line (see `moveKnob`). */
+  line: number;
+}
+
+/**
+ * A thumb comes down at `x`, `y` and takes hold of the knob there. That pushes nothing: unlike the d-pad,
+ * where the thumb lands says nothing about which way it wants to go.
+ */
+export function holdKnob(x: number, y: number): KnobHold {
+  return { x, y, dx: 0, dy: 0, mask: 0, line: 0 };
+}
+
+/**
+ * The thumb holding the knob has moved to `x`, `y`. The knob goes with it, as far as `reach`, and presses
+ * the directions it is pushed in. Which way counts as which is read by the rule a thumb on the d-pad is read
+ * by, so every game gets the presses it asked for with `ways`. What a knob on glass needs besides, since a
+ * thumb cannot feel where its middle is:
+ *
+ * - A thumb that slides on past the knob's reach drags its hold along behind it. Turning back counts from
+ *   where the thumb is now, however far it has wandered.
+ * - `four` and `sides`: a thumb swinging from one side to the other rarely goes back along the line it came
+ *   by. So when the knob passes back through the middle of the line it was pushed along, the hold moves to
+ *   the thumb: the way out is read from there, not from a middle the thumb has left to one side. On the way
+ *   in, a game that goes one way at a time (`four`) takes a change of line only from a knob pushed well
+ *   along the new one, as `sides` always does for up and down.
+ */
+export function moveKnob(hold: KnobHold, ways: DpadWays, x: number, y: number, reach: number): KnobHold {
+  if (!(reach > 0)) return holdKnob(x, y);
+  let { line, mask: held } = hold;
+  let dx = x - hold.x;
+  let dy = y - hold.y;
+  if (line) {
+    // Back through the middle of its line: the hold moves to where the thumb crossed it.
+    const flat = (line & ACROSS) !== 0;
+    const was = flat ? hold.dx : hold.dy;
+    const now = flat ? dx : dy;
+    if (now !== 0 && now < 0 !== ((line & (BTN.LEFT | BTN.UP)) !== 0)) {
+      // What is left of this move after the crossing is the start of the way out.
+      const rest = was === now ? 1 : Math.abs(now) / Math.abs(was - now);
+      dx = (dx - hold.dx) * rest;
+      dy = (dy - hold.dy) * rest;
+      line = 0;
+      held = 0;
+    }
+  }
+  const far = Math.hypot(dx, dy);
+  if (far > reach) {
+    dx *= reach / far;
+    dy *= reach / far;
+  }
+  const dead = reach * KNOB_DEAD;
+  const arm = reach * KNOB_ARM;
+  let mask = readPush(ways, dx, dy, dead, arm, held);
+  if (ways === 'four') {
+    if (mask && line && ((mask & ACROSS) !== 0) !== ((line & ACROSS) !== 0) && Math.abs(mask & ACROSS ? dx : dy) < arm) {
+      // Not far enough along the new line: the knob keeps to the one it was on.
+      const along = line & ACROSS ? dx : dy;
+      mask = Math.abs(along) > dead ? (line & ACROSS ? (along < 0 ? BTN.LEFT : BTN.RIGHT) : along < 0 ? BTN.UP : BTN.DOWN) : 0;
+    }
+    if (mask) line = mask;
+  } else if (ways === 'sides') {
+    // Left and right are this kind of game's line. Up and down are things done now and then, from anywhere.
+    if (mask) line = mask & ~ACROSS ? 0 : mask;
+  } else line = 0;
+  return { x: x - dx, y: y - dy, dx, dy, mask, line };
 }

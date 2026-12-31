@@ -489,11 +489,11 @@ function renderLobby(): void {
     h('p', null, g.tagline),
     h('h2', null, isHost ? 'PICK A LEVEL' : 'LEVEL'),
     h('div', { class: 'levels' }, ...levels),
-    howTo(g, prefs.look === 'smooth'),
+    howTo(g, prefs.look === 'smooth', prefs.steer),
   ));
   // On a party night its list of games, or its standings, stand where one game and its level are chosen.
   const choices = body.lastElementChild!;
-  if (night) choices.replaceChildren(...partyColumn({ room: r, night, isHost, smooth: prefs.look === 'smooth', send, toast, redraw: renderLobby }));
+  if (night) choices.replaceChildren(...partyColumn({ room: r, night, isHost, smooth: prefs.look === 'smooth', steer: prefs.steer, send, toast, redraw: renderLobby }));
   if (modes) choices.prepend(modes);
   body.scrollTop = keepScroll;
   const gamesEl = body.querySelector('.games');
@@ -628,6 +628,8 @@ function icon(name: string): Element {
 function applyPrefs(): void {
   document.body.classList.toggle('smooth', prefs.look === 'smooth');
   document.body.classList.toggle('lefty', prefs.lefty);
+  document.body.classList.toggle('knob', prefs.steer === 'knob');
+  controls.setKnob(prefs.steer === 'knob');
   // The player's own colours for A and B, here and wherever the page shows small copies of the buttons.
   const css = document.body.style;
   css.setProperty('--ink-btn', BUTTON_INK);

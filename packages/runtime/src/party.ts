@@ -5,7 +5,7 @@
  */
 import {
   GAMES, PARTY_MIN_PLAYERS, PARTY_SIZES, PLACE_POINTS, PLAYER_COLORS, TEAM_BONUS, getGame,
-  type C2S, type GameDef, type PartyAward, type PartyRow, type PartyState, type RoomState,
+  type C2S, type GameDef, type PartyAward, type PartyRow, type PartyState, type Prefs, type RoomState,
 } from '@retro/engine';
 import { howTo } from './buttons';
 import { h, type Kid } from './dom';
@@ -23,6 +23,8 @@ export interface PartyView {
   night: PartyState;
   isHost: boolean;
   smooth: boolean;
+  /** What the player moves with, which the control hints name. */
+  steer: Prefs['steer'];
   send(msg: C2S): void;
   toast(text: string): void;
   /** Draw the lobby again, after something on this screen opened or closed. */
@@ -163,7 +165,7 @@ function column(v: PartyView): (Node | false)[] {
       ),
     ),
     h('p', null, g.tagline),
-    howTo(g, v.smooth),
+    howTo(g, v.smooth, v.steer),
     h('h2', null, 'THE GAMES'),
     playlist(v),
     h('h2', null, 'HOW THE POINTS WORK'),

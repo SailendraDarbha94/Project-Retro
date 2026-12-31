@@ -1,3 +1,4 @@
+import { hintFor } from '@engine/prefs';
 import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
@@ -5,6 +6,7 @@ import { api, type Game, type LeaderEntry, type LevelCard } from '@/lib/api';
 import { useCreatorsOpen, useLoad } from '@/lib/hooks';
 import { createRoom, playSolo } from '@/lib/play';
 import { useSession } from '@/lib/session';
+import { useSettings } from '@/lib/settings';
 import { C, useLook } from '@/lib/theme';
 import { Avatar, Btn, Card, GameIcon, Line, Loading, Note, Screen, Section, T, Tag, row } from '@/ui/kit';
 import { LevelRow, players } from '@/ui/parts';
@@ -13,6 +15,7 @@ export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useSession();
   const look = useLook();
+  const { steer } = useSettings();
   const key = user ? `${user.id}:${id}` : null;
   const games = useLoad(() => api<{ games: Game[] }>('/games'), key);
   const levels = useLoad(() => api<{ levels: LevelCard[] }>(`/levels?game=${encodeURIComponent(id)}&limit=8`), key);
@@ -63,7 +66,7 @@ export default function GameScreen() {
           {game.howTo.map((line) => (
             <View key={line} style={[row.row, { alignItems: 'flex-start' }]}>
               <View style={{ width: 6, height: 6, borderRadius: look.r(3), backgroundColor: C.gold, marginTop: 7 }} />
-              <T style={row.grow}>{line}</T>
+              <T style={row.grow}>{hintFor(line, steer)}</T>
             </View>
           ))}
         </Card>

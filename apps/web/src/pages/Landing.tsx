@@ -115,7 +115,7 @@ const IN_THE_APP: { tag: string; tone: string; title: string; text: string }[] =
   { tag: 'Guests first', tone: 'green', title: 'Play before you sign up', text: 'The app opens straight into a guest profile. Save an account later, when you want to keep your friends and your scores.' },
   { tag: 'Friends', tone: 'teal', title: 'Invites and leaderboards', text: 'Add friends, see who is online and invite them from inside your room. Every game has a leaderboard for everyone and one for your friends.' },
   { tag: 'Two looks', tone: 'gold', title: 'Pixel or smooth', text: 'Hard pixels, or the same art redrawn with rounded shapes. Hold the phone upright or sideways: the picture and the controls rearrange to fit.' },
-  { tag: 'Your controls', tone: 'green', title: 'Set them up your way', text: 'Three sizes each for the d-pad and the buttons, a left-handed layout, eight colours for A and B, and vibration you can turn down or off.' },
+  { tag: 'Your controls', tone: 'green', title: 'Set them up your way', text: 'A d-pad or a round thumb knob that slides any way, three sizes each for it and the buttons, a left-handed layout, eight colours for A and B, and vibration you can turn down or off.' },
   { tag: 'Fair play', tone: 'coral', title: 'Block and report', text: 'Block or report a player from the three dots beside their name. After a block neither of you hears the other, and they are not told.' },
 ];
 

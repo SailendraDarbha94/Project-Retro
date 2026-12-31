@@ -15,7 +15,12 @@ export interface Prefs {
   /** Hold the talk button while speaking, or tap once to start and again to stop. */
   talk: 'hold' | 'tap';
   haptics: 'off' | 'buttons' | 'full';
-  /** Size of the on-screen d-pad. */
+  /**
+   * What a thumb moves with on a touch screen: the d-pad with its cross, or a round knob that stands in the
+   * same place and slides whichever way the thumb pushes it.
+   */
+  steer: 'cross' | 'knob';
+  /** Size of the on-screen d-pad, or of the knob. */
   dpad: 's' | 'm' | 'l';
   /** Size of the on-screen A and B buttons. */
   pad: 's' | 'm' | 'l';
@@ -51,9 +56,10 @@ export const BUTTON_COLOR_NAMES = Object.keys(BUTTON_COLORS) as ButtonColor[];
 export const DEFAULT_PREFS: Prefs = {
   look: 'pixel', sound: 1, music: 0.6, voice: 1, voiceOn: true, hear: true, talk: 'hold', haptics: 'full', dpad: 'm', pad: 'm', lefty: false,
   btnA: 'red', btnB: 'gold',
+  steer: 'cross',
 };
 
-const ONE_OF: { [K in 'look' | 'talk' | 'haptics' | 'dpad' | 'pad' | 'btnA' | 'btnB']: readonly Prefs[K][] } = {
+const ONE_OF: { [K in 'look' | 'talk' | 'haptics' | 'dpad' | 'pad' | 'btnA' | 'btnB' | 'steer']: readonly Prefs[K][] } = {
   look: ['pixel', 'smooth'],
   talk: ['hold', 'tap'],
   haptics: ['off', 'buttons', 'full'],
@@ -61,6 +67,7 @@ const ONE_OF: { [K in 'look' | 'talk' | 'haptics' | 'dpad' | 'pad' | 'btnA' | 'b
   pad: ['s', 'm', 'l'],
   btnA: BUTTON_COLOR_NAMES,
   btnB: BUTTON_COLOR_NAMES,
+  steer: ['cross', 'knob'],
 };
 
 /** Fill in and correct whatever was stored or sent: unknown fields are dropped, bad values fall back to the default. */
@@ -73,8 +80,15 @@ export function cleanPrefs(raw: unknown): Prefs {
     look: pick('look'), sound: level('sound'), music: level('music'), voice: level('voice'), voiceOn: flag('voiceOn'), hear: flag('hear'),
     talk: pick('talk'), haptics: pick('haptics'), dpad: pick('dpad'), pad: pick('pad'), lefty: flag('lefty'),
     btnA: pick('btnA'), btnB: pick('btnB'),
+    steer: pick('steer'),
   };
 }
+
+/**
+ * A game's control hints call what the thumb moves with the D-PAD. A player who chose the knob reads them
+ * with its name instead.
+ */
+export const hintFor = (line: string, steer: Prefs['steer']): string => (steer === 'knob' ? line.replace(/\bD-PAD\b/g, 'KNOB') : line);
 
 /** Moments worth feeling. The page names them; the phone decides how they feel. */
 export type Buzz = 'tap' | 'press' | 'light' | 'heavy' | 'good' | 'bad';

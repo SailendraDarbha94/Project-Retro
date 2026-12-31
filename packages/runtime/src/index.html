@@ -156,6 +156,25 @@
   #dpad .disc::before, #dpad .disc::after { content: ""; position: absolute; background: #3a3e5c; border-radius: 6px; }
   #dpad .disc::before { left: 50%; top: 12%; width: 30%; height: 76%; margin-left: -15%; }
   #dpad .disc::after { top: 50%; left: 12%; height: 30%; width: 76%; margin-top: -15%; }
+  /* The thumb knob, for a player who chose it: a raised cap standing in the disc, which is now its well. The cap is half the
+     well across (KNOB_CAP in the engine) and slides with the thumb, --kx and --ky from its middle, as far as the rim. */
+  #dpad .cap { display: none; }
+  .knob #dpad .disc { background: #10111a; }
+  .knob #dpad .cap { display: block; position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; border-radius: 50%; z-index: 1;
+    background: #3a3e5c; border: 2px solid #000; box-shadow: 0 5px 0 #000;
+    transform: translate(var(--kx, 0px), var(--ky, 0px)); transition: transform .08s linear; }
+  .knob #dpad.held .cap { transition: none; }
+  /* A ring on top of the cap for the thumb to find. */
+  .knob #dpad .cap::before { content: ""; position: absolute; inset: 20%; border-radius: 50%; border: 2px solid #565c87; background: #30344f; }
+  /* The arms of the cross shrink to four marks on the rim. The one the knob is pressing lights up, with its quarter of the rim. */
+  .knob #dpad .disc::before { top: 5%; height: 90%; width: 10%; margin-left: -5%; border-radius: 3px;
+    background: linear-gradient(var(--m-up, #3a3e5c) 0 8%, transparent 8% 92%, var(--m-down, #3a3e5c) 92% 100%); }
+  .knob #dpad .disc::after { left: 5%; width: 90%; height: 10%; margin-top: -5%; border-radius: 3px;
+    background: linear-gradient(90deg, var(--m-left, #3a3e5c) 0 8%, transparent 8% 92%, var(--m-right, #3a3e5c) 92% 100%); }
+  .knob #dpad:is([data-dir="1"], [data-dir="5"], [data-dir="9"]) .disc { --m-up: var(--gold); border-top-color: var(--gold); }
+  .knob #dpad:is([data-dir="2"], [data-dir="6"], [data-dir="10"]) .disc { --m-down: var(--gold); border-bottom-color: var(--gold); }
+  .knob #dpad:is([data-dir="4"], [data-dir="5"], [data-dir="6"]) .disc { --m-left: var(--gold); border-left-color: var(--gold); }
+  .knob #dpad:is([data-dir="8"], [data-dir="9"], [data-dir="10"]) .disc { --m-right: var(--gold); border-right-color: var(--gold); }
   #ab { grid-area: ab; position: relative; width: var(--pad); height: calc(var(--pad) * .72); touch-action: none; }
   .ab { position: absolute; width: 48%; aspect-ratio: 1; border-radius: 50%; border: 2px solid #000; font-size: 20px; font-weight: 800;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; line-height: 1;
@@ -242,6 +261,15 @@
   svg.line { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .smooth #dpad .disc { border-width: 1px; background: radial-gradient(circle at 50% 38%, #2c3150, #171a2c 75%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 6px 18px rgba(0, 0, 0, .45); }
   .smooth #dpad .disc::before, .smooth #dpad .disc::after { background: #444a72; border-radius: 12px; }
+  .smooth.knob #dpad .disc { background: radial-gradient(circle at 50% 60%, #1b1e33, #0e101b 78%); box-shadow: inset 0 4px 12px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 255, 255, .07); }
+  .smooth.knob #dpad .cap { border: 0; background: radial-gradient(circle at 50% 28%, #6a71a6, #3b4067 68%, #2d3152);
+    box-shadow: 0 8px 14px rgba(0, 0, 0, .6), inset 0 2px 0 rgba(255, 255, 255, .3), inset 0 -4px 8px rgba(0, 0, 0, .35); }
+  .smooth.knob #dpad .cap::before { border: 0; background: radial-gradient(circle at 50% 75%, #5a6194, #2f3355 80%); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .5); }
+  /* Round marks: each strip is nine times as long as it is wide, so a ninth of its length is a square at its end. */
+  .smooth.knob #dpad .disc::before { border-radius: 0; background: radial-gradient(closest-side, var(--m-up, #444a72) 88%, transparent) top / 100% 11.11% no-repeat,
+    radial-gradient(closest-side, var(--m-down, #444a72) 88%, transparent) bottom / 100% 11.11% no-repeat; }
+  .smooth.knob #dpad .disc::after { border-radius: 0; background: radial-gradient(closest-side, var(--m-left, #444a72) 88%, transparent) left / 11.11% 100% no-repeat,
+    radial-gradient(closest-side, var(--m-right, #444a72) 88%, transparent) right / 11.11% 100% no-repeat; }
   .smooth .ab { border: 0; box-shadow: 0 6px 16px rgba(0, 0, 0, .45), inset 0 2px 0 rgba(255, 255, 255, .35); }
   .smooth .ab.down { transform: scale(.94); }
   .smooth .ab.unused { box-shadow: none; }
@@ -277,7 +305,7 @@
     </div>
     <div id="pad">
       <div id="who"></div>
-      <div id="dpad"><div class="disc"></div></div>
+      <div id="dpad"><div class="disc"><i class="cap"></i></div></div>
       <div id="ab">
         <div id="btn-b" class="ab" role="button" aria-label="B">B</div>
         <div id="btn-a" class="ab" role="button" aria-label="A">A</div>
