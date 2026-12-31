@@ -2212,6 +2212,8 @@ export const racer: GameDef<S> = {
     'Dodge traffic, oil and scenery',
   ],
   buttons: { a: { does: 'GAS', icon: 'btnA' }, b: { does: 'NITRO', icon: 'btnB' } },
+  // Down is the brake.
+  ways: 'sides',
   minPlayers: 1,
   maxPlayers: 4,
   coop: false,

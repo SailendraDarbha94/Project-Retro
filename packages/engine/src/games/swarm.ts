@@ -1344,6 +1344,8 @@ export const swarm: GameDef<S> = {
   genre: 'Fixed shooter',
   howTo: ['D-PAD fly', 'A fire', 'B pulse: wipes shots, scares divers', 'Pop green pods for power-ups'],
   buttons: { a: { does: 'FIRE', icon: 'btnA' }, b: { does: 'PULSE', icon: 'btnB' } },
+  // The ship flies in every direction.
+  ways: 'eight',
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,

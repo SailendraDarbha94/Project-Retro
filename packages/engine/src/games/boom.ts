@@ -1610,6 +1610,8 @@ export const boom: GameDef<S> = {
     'When the clock runs out, slabs close in from the walls',
   ],
   buttons: { a: { does: 'BOMB', icon: 'btnA' }, b: { does: 'SET OFF', icon: 'btnB' } },
+  // A corner held early takes the next opening.
+  ways: 'eight',
   minPlayers: 2,
   maxPlayers: 4,
   coop: false,

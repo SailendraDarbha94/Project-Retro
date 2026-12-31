@@ -2206,6 +2206,8 @@ export const bounce: GameDef<S> = {
     'Take every gem, then grab the rope',
   ],
   buttons: { a: { does: 'HOP', icon: 'btnA' }, b: { does: 'GLITTER', icon: 'btnB' } },
+  // Down is a dive.
+  ways: 'sides',
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,

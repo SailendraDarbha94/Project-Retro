@@ -2275,6 +2275,8 @@ export const bigtop: GameDef<S> = {
     'Clean stunts in a row multiply your score',
   ],
   buttons: { a: { does: 'JUMP', icon: 'btnA' }, b: { does: 'DUCK', icon: 'btnB' } },
+  // Up jumps and down ducks, like A and B.
+  ways: 'sides',
   minPlayers: 1,
   maxPlayers: 4,
   coop: false,

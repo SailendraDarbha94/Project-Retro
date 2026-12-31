@@ -1,14 +1,17 @@
-import { BTN } from '@retro/engine';
+import { BTN, readDpad, type DpadWays } from '@retro/engine';
 
 /**
  * On-screen pad (multi-touch) plus keyboard. `mask()` is the current button mask.
- * The d-pad is one surface: the thumb can slide between directions, diagonals included.
+ * The d-pad is one surface: the thumb can slide between directions. Which of them a thumb presses, and
+ * whether two at once, is read the way the game on screen asks for (`readDpad` in the engine).
  */
 export class Controls {
   private touch = 0;
   private keys = 0;
   /** Action buttons the game on screen has no use for. */
   private off = 0;
+  /** How the game on screen wants a thumb on the d-pad read. */
+  private ways: DpadWays = 'eight';
   private dpadPointer = -1;
   onFirstInput: (() => void) | null = null;
   /** A finger pressed a button, or slid to a new direction. */
@@ -41,6 +44,15 @@ export class Controls {
     if (this.off & BTN.B) this.btnB.classList.remove('down');
   }
 
+  /** Read the d-pad the way the game on screen asks for. */
+  setWays(ways: DpadWays): void {
+    if (ways === this.ways) return;
+    this.ways = ways;
+    // A thumb still down was read the old way: let go, and its next move reads it the new way.
+    this.touch &= ~0xf;
+    this.dpad.dataset.dir = '0';
+  }
+
   private poke(): void {
     if (this.onFirstInput) {
       this.onFirstInput();
@@ -53,17 +65,7 @@ export class Controls {
     const disc = el.querySelector('.disc') ?? el;
     const update = (e: PointerEvent) => {
       const r = disc.getBoundingClientRect();
-      const dx = e.clientX - (r.left + r.width / 2);
-      const dy = e.clientY - (r.top + r.height / 2);
-      const dead = r.width * 0.12;
-      let m = 0;
-      if (dx * dx + dy * dy > dead * dead) {
-        // Eight sectors of 45 degrees: pure directions and diagonals.
-        const a = Math.atan2(dy, dx);
-        const oct = Math.round(a / (Math.PI / 4));
-        const dirs = [BTN.RIGHT, BTN.RIGHT | BTN.DOWN, BTN.DOWN, BTN.DOWN | BTN.LEFT, BTN.LEFT, BTN.LEFT | BTN.UP, BTN.UP, BTN.UP | BTN.RIGHT];
-        m = dirs[((oct % 8) + 8) % 8];
-      }
+      const m = readDpad(this.ways, e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), r.width, this.touch & 0xf);
       if (m && m !== (this.touch & 0xf)) this.onFeel?.('tap');
       this.touch = (this.touch & ~0xf) | m;
       el.dataset.dir = String(m);
@@ -77,6 +79,8 @@ export class Controls {
       } catch {
         /* older WebViews */
       }
+      // A thumb that has just come down holds nothing yet, whatever another finger left behind.
+      this.touch &= ~0xf;
       update(e);
     });
     el.addEventListener('pointermove', (e) => {

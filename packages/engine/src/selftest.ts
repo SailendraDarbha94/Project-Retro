@@ -6,7 +6,7 @@
  * deterministic, prediction through the netcode matches the server, the
  * computer player finishes matches and plays the seats the server gives it,
  * the action buttons are drawn and named, a button the game leaves out does
- * nothing, every moment a player should feel belongs to a real seat, the sounds
+ * nothing, the game says how its d-pad is read, every moment a player should feel belongs to a real seat, the sounds
  * that last are ones the play screen can keep going, and the tunes are well written.
  */
 import { AIR, BTN, BUTTON_ICON, EVERYONE, FP, GAMES, LASTING, Predictor, SFX, SOLID, ServerSim, TICK_MS, moveBody, onGround, rnd32, stepGame, tuneProblems, validateLevel, type Body } from './index.ts';
@@ -40,6 +40,7 @@ function checkArt(g: GameDef): void {
 /** What a game says about its A and B buttons: a word the pixel font can write, and a drawing of the right size. */
 function checkButtons(g: GameDef): void {
   if (!g.buttons.a && !g.buttons.b) fail('a game needs at least one action button');
+  if (!['four', 'eight', 'sides'].includes(g.ways)) fail(`ways is "${g.ways}": a game says how a thumb on its d-pad is read, as four, eight or sides`);
   for (const [key, b] of Object.entries(g.buttons)) {
     if (!b) continue;
     const what = `button ${key.toUpperCase()}`;

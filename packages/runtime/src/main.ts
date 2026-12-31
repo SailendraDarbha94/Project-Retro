@@ -607,6 +607,7 @@ function renderButtons(pad: number): void {
     else unused |= bit;
   }
   controls.setUnused(unused);
+  controls.setWays(g.ways);
   $('keys').textContent = keys.join('\u00a0 \u00b7 \u00a0');
 }
 
