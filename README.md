@@ -84,6 +84,15 @@ presses that arm alone and one between two arms presses both. In all three a dir
 hold a little past its edge, so a thumb resting there does not flick between two. The rule is `readDpad`
 in `packages/engine/src/controls.ts`. Keys are not changed by it.
 
+A player who chose the thumb knob in Settings gets the same presses from a different control, so a game
+needs nothing extra for it. The knob stands where the d-pad would and is read by the same rule, with one
+difference: its middle is wherever the thumb took hold of it. A thumb that comes down presses nothing, and
+the knob then presses the way it is pushed. A thumb that slides on past the knob's reach drags its hold
+along, so turning back takes the same short slide however far it has gone. In the `four` and `sides` games a
+swing from one side to the other presses nothing else on the way: the hold moves to the thumb as the knob
+passes the middle of its line, and a change of line (or up and down, in `sides`) counts only from a knob
+pushed half way along it. That is `holdKnob` and `moveKnob` in the same file.
+
 Sounds are heard by everyone, but a phone only vibrates for its own player's moments. A game marks whose
 moment a sound is by raising it with `sfxFor(state, slot, name)` (or `sfxForAll`, or `feelFor` for a
 moment with no sound of its own) from `packages/engine/src/core.ts` instead of adding to `sfx` itself.
@@ -275,12 +284,18 @@ needed: `npm run server` prints each email where it runs, link included, and sen
 ### Settings and voice
 
 Settings live on the phone (`apps/mobile/src/lib/settings.ts`): look, volumes, voice chat, vibration,
-the size of the d-pad, the size of A and B, left-handed controls, the colours of the A and B buttons and
-screen rotation. The ones the play screen needs are the `Prefs` in
+d-pad or thumb knob, its size, the size of A and B, left-handed controls, the colours of the A and B buttons
+and screen rotation. The ones the play screen needs are the `Prefs` in
 `packages/engine/src/prefs.ts`; the app hands them over when a room opens and again whenever they change.
 
 - **Two looks.** Pixel is the default. Smooth uses the phone's own lettering and rounded shapes, and
   redraws the sprites at four times the detail with their corners rounded. Same art, same rules.
+- **D-pad or thumb knob.** The d-pad is what a player starts with. The other choice is a round knob drawn
+  in the same place: a raised cap in a well that slides whichever way the thumb pushes it, as far as the
+  well's rim, and springs back when the thumb lifts. The games still get up, down, left and right from it
+  (and two together where a game means its diagonals), not how hard it is pushed. Four marks on the rim show
+  what it is pressing. It takes the d-pad's size setting and its place on the screen, and the control hints
+  call it KNOB where they say D-PAD. It has not been tried under a real thumb.
 - **Control sizes.** The d-pad and the A and B buttons each come in three sizes, set apart. How big they
   and the picture are drawn on a given screen is worked out in `packages/engine/src/controls.ts`: on a small
   phone held sideways a bigger d-pad takes a little from the picture, and a control that does not fit is
@@ -652,6 +667,8 @@ validation, the generators and that the server playing a seat gives the same mat
 directly, that a phone on a slow link draws each moment of a match as the server then plays it, with no
 press dropped from the picture on the way, that each game describes the buttons it uses, says how its d-pad
 is read and marks whose moment a sound is, that a thumb on an arm of the d-pad presses that arm alone, that the
+thumb knob presses nothing when a thumb comes down on it, turns back within the same short slide however far
+the thumb has gone and presses nothing else during a swing from side to side, that the
 sounds a game lists as lasting are ones the play screen can make and that listing them changes nothing in
 the match, that every tune is in time and in its key, that every game plays one of its tunes from the
 first moment of a match to the last and changes it when the match does, that the

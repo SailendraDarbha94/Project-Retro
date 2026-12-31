@@ -1,9 +1,11 @@
-import { BTN, readDpad, type DpadWays } from '@retro/engine';
+import { BTN, KNOB_REACH, holdKnob, moveKnob, readDpad, type DpadWays, type KnobHold } from '@retro/engine';
 
 /**
  * On-screen pad (multi-touch) plus keyboard. `mask()` is the current button mask.
  * The d-pad is one surface: the thumb can slide between directions. Which of them a thumb presses, and
- * whether two at once, is read the way the game on screen asks for (`readDpad` in the engine).
+ * whether two at once, is read the way the game on screen asks for (`readDpad` in the engine). For a player
+ * who chose the knob the same surface is a round knob: the thumb takes hold of it where it comes down and
+ * pushes it (`holdKnob` and `moveKnob`).
  */
 export class Controls {
   private touch = 0;
@@ -12,6 +14,12 @@ export class Controls {
   private off = 0;
   /** How the game on screen wants a thumb on the d-pad read. */
   private ways: DpadWays = 'eight';
+  /** The player moves with the knob, not the cross. */
+  private knob = false;
+  /** The hold the thumb on the knob has of it. */
+  private hold: KnobHold = holdKnob(0, 0);
+  /** The disc drawn for the d-pad, which is the knob's well. */
+  private disc: HTMLElement;
   private dpadPointer = -1;
   onFirstInput: (() => void) | null = null;
   /** A finger pressed a button, or slid to a new direction. */
@@ -22,6 +30,8 @@ export class Controls {
     private btnA: HTMLElement,
     private btnB: HTMLElement,
   ) {
+    // The element takes touches in the whole of its part of the screen. Directions are read from the disc drawn in it.
+    this.disc = dpad.querySelector<HTMLElement>('.disc') ?? dpad;
     this.bindDpad();
     this.bindButton(btnA, BTN.A);
     this.bindButton(btnB, BTN.B);
@@ -51,6 +61,30 @@ export class Controls {
     // A thumb still down was read the old way: let go, and its next move reads it the new way.
     this.touch &= ~0xf;
     this.dpad.dataset.dir = '0';
+    this.hold = { ...this.hold, mask: 0, line: 0 };
+  }
+
+  /** Move with the knob (`true`) or with the d-pad's cross. */
+  setKnob(on: boolean): void {
+    if (on === this.knob) return;
+    this.knob = on;
+    // A thumb still down was on the other one: it lets go, and has to come down again.
+    this.dpadPointer = -1;
+    this.release();
+  }
+
+  /** Nothing is pressed on the d-pad or the knob, and the knob stands in its middle. */
+  private release(): void {
+    this.touch &= ~0xf;
+    this.dpad.dataset.dir = '0';
+    this.dpad.classList.remove('held');
+    this.slide(0, 0);
+  }
+
+  /** Draw the knob pushed this far from its middle. */
+  private slide(dx: number, dy: number): void {
+    this.disc.style.setProperty('--kx', `${dx.toFixed(1)}px`);
+    this.disc.style.setProperty('--ky', `${dy.toFixed(1)}px`);
   }
 
   private poke(): void {
@@ -61,11 +95,14 @@ export class Controls {
 
   private bindDpad(): void {
     const el = this.dpad;
-    // The element takes touches in the whole of its part of the screen. Directions are read from the disc drawn in it.
-    const disc = el.querySelector('.disc') ?? el;
     const update = (e: PointerEvent) => {
-      const r = disc.getBoundingClientRect();
-      const m = readDpad(this.ways, e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), r.width, this.touch & 0xf);
+      const r = this.disc.getBoundingClientRect();
+      let m: number;
+      if (this.knob) {
+        this.hold = moveKnob(this.hold, this.ways, e.clientX, e.clientY, r.width * KNOB_REACH);
+        this.slide(this.hold.dx, this.hold.dy);
+        m = this.hold.mask;
+      } else m = readDpad(this.ways, e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), r.width, this.touch & 0xf);
       if (m && m !== (this.touch & 0xf)) this.onFeel?.('tap');
       this.touch = (this.touch & ~0xf) | m;
       el.dataset.dir = String(m);
@@ -81,6 +118,9 @@ export class Controls {
       }
       // A thumb that has just come down holds nothing yet, whatever another finger left behind.
       this.touch &= ~0xf;
+      // It takes hold of the knob where it lands, which pushes nothing until it slides.
+      this.hold = holdKnob(e.clientX, e.clientY);
+      el.classList.add('held');
       update(e);
     });
     el.addEventListener('pointermove', (e) => {
@@ -89,8 +129,7 @@ export class Controls {
     const end = (e: PointerEvent) => {
       if (e.pointerId !== this.dpadPointer) return;
       this.dpadPointer = -1;
-      this.touch &= ~0xf;
-      el.dataset.dir = '0';
+      this.release();
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
