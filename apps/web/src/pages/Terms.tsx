@@ -86,7 +86,7 @@ export function Terms() {
         <li>The rules for voice are the rules for everything else here: no insults, threats, slurs, sexual talk or bullying.</li>
         <li>You can silence everyone with the speaker button in a room, switch voice chat off in the app&apos;s settings, or block one player.</li>
         <li>Someone who is in a room without a profile can listen but not talk, because they could not be blocked or reported.</li>
-        <li>A guest who has not agreed to these terms yet can also listen but not talk. The app asks the first time they press the talk button.</li>
+        <li>A guest who has not agreed to these terms cannot talk either. The app asks for that the first time it opens, before a room can be entered.</li>
       </ul>
 
       <h2>What is not tolerated</h2>
