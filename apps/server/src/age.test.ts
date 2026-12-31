@@ -2,6 +2,10 @@
  * The minimum age. It is a rule that people confirm when they agree to the terms, so every place that
  * asks for agreement has to name it, and the terms and the privacy policy have to state it. None of these
  * texts is drawn by the server, so this reads them where they are written.
+ *
+ * The app asks a guest the first time it opens, before it shows anything else. The app has no tests of
+ * its own, so the last test here reads the three places that make that true; what the notice looks like
+ * and does is checked by opening the app.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -52,4 +56,25 @@ test('the terms and the privacy policy state the age, say that nothing checks it
   assert.ok(usesTheSharedAge(privacy));
   // The policy used to say that the app does not ask for an age at all. It asks for a confirmation now.
   assert.ok(!privacy.includes('phone number, age, contacts'));
+});
+
+test('the app asks when it first opens and shows nothing else until then, and both texts say so', () => {
+  // The notice is the first entry of the list above. The cover over the app shows it to a profile that has not agreed...
+  const layout = read('apps/mobile/src/app/_layout.tsx');
+  assert.match(layout, /if \(user\) return null;\s+if \(mustAgree\) \{\s+return \([^;]*<AgeNotice \/>/, 'the cover no longer turns into the notice');
+  // ...and until it has, no screen is handed the profile, which is what keeps every one of them waiting.
+  const session = read('apps/mobile/src/lib/session.tsx');
+  assert.ok(session.includes('const mustAgree = !!profile && !profile.agreedToTerms;'), 'who has to agree is worked out differently');
+  assert.ok(session.includes('user: mustAgree ? null : profile,'), 'the screens are handed a profile that has not agreed');
+  // No screen asks later, and none holds anything back for a profile that has not agreed: there is none to see.
+  for (const path of ['apps/mobile/src/app/profile.tsx', 'apps/mobile/src/app/room.tsx']) assert.ok(!read(path).includes('agreedToTerms'), `${path}: still looks at whether the player has agreed`);
+
+  const terms = read('apps/web/src/pages/Terms.tsx');
+  assert.ok(terms.includes('The first time the app opens, it asks you to agree to these terms, and with that to confirm that you are {MIN_AGE} or older.'));
+  assert.ok(terms.includes('Until you have, nothing else in the app can be used.'));
+  const privacy = read('apps/web/src/pages/Privacy.tsx');
+  assert.ok(privacy.includes('Before anything else, the app asks you to agree to the'));
+  assert.ok(privacy.includes('Until you have, the app shows nothing but that question'));
+  // Both used to say that a guest is asked later, before choosing a name or talking.
+  for (const text of [terms, privacy]) assert.ok(!/A guest can play and listen at once/.test(text));
 });

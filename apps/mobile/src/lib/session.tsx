@@ -6,7 +6,14 @@ import { feel } from './feel';
 import { forgetMet } from './met';
 
 interface Session {
+  /**
+   * The player's profile, once the app may be used with it: an account's at once, a guest's from the
+   * moment the guest has agreed to the terms. Until then it is null, exactly as while the profile is still
+   * being fetched, so no screen shows or does anything for someone who has not agreed.
+   */
   user: Me | null;
+  /** True while a guest profile is there and has not agreed yet: the app then shows the notice that asks, and nothing else. */
+  mustAgree: boolean;
   /** Set when the app could not reach the server or create a profile. */
   error: string | null;
   retry(): void;
@@ -31,7 +38,7 @@ interface Session {
   /** The server stopped accepting this session: the account was deleted, suspended or signed out elsewhere. */
   expired(): void;
   update(patch: { displayName?: string; accent?: string }): Promise<void>;
-  /** Record that this player agrees to the terms. A guest is asked before choosing a name or talking in a room. */
+  /** Record that this player agrees to the terms, and with that is old enough. A guest is asked the first time the app opens. */
   agreeToTerms(): Promise<void>;
 }
 
@@ -58,7 +65,8 @@ async function resolveSession(): Promise<Me> {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<Me | null>(null);
+  // Whoever this phone is signed in as, agreed to the terms or not. The rest of the app is handed it as `user` once they have.
+  const [profile, setProfile] = useState<Me | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   /** True while changing accounts, when a late "please sign in" answer for the old one means nothing. */
@@ -71,16 +79,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const { user: now } = await api<{ user: Me }>('/me');
       // Not if the phone changed accounts while the answer was on its way.
-      if (asked === getToken()) setUser(now);
+      if (asked === getToken()) setProfile(now);
     } catch {
       // What is shown stays as it was. If the sign-in has ended, the next poll for invites notices.
     }
   }, []);
 
   const startOver = async () => {
-    setUser(null);
+    setProfile(null);
     try {
-      setUser(await newGuest());
+      setProfile(await newGuest());
     } catch (e) {
       setError(errText(e));
     }
@@ -96,7 +104,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let stale = false;
     resolveSession().then(
       (u) => {
-        if (!stale) setUser(u);
+        if (!stale) setProfile(u);
       },
       (e) => {
         if (!stale) setError(errText(e));
@@ -107,8 +115,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [attempt]);
 
+  const mustAgree = !!profile && !profile.agreedToTerms;
   const value: Session = {
-    user,
+    user: mustAgree ? null : profile,
+    mustAgree,
     error,
     retry: () => {
       setError(null);
@@ -117,10 +127,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async signIn(username, password) {
       const r = await api<{ token: string; user: Me }>('/auth/login', { body: { username, password } });
       await saveToken(r.token);
-      setUser(r.user);
+      setProfile(r.user);
     },
     async claim(username, password, email) {
-      setUser((await api<{ user: Me }>('/auth/claim', { body: { username, password, email: email || undefined } })).user);
+      setProfile((await api<{ user: Me }>('/auth/claim', { body: { username, password, email: email || undefined } })).user);
     },
     signOut: () =>
       change(async () => {
@@ -139,7 +149,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     async setEmail(email, password) {
       const { user: now } = await api<{ user: Me }>('/me/email', { body: { email, password } });
-      setUser(now);
+      setProfile(now);
       return now;
     },
     async sendConfirmation() {
@@ -148,10 +158,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     refresh,
     expired,
     async update(patch) {
-      setUser((await api<{ user: Me }>('/me', { method: 'PATCH', body: patch })).user);
+      setProfile((await api<{ user: Me }>('/me', { method: 'PATCH', body: patch })).user);
     },
     async agreeToTerms() {
-      setUser((await api<{ user: Me }>('/me/terms', { body: {} })).user);
+      try {
+        setProfile((await api<{ user: Me }>('/me/terms', { body: {} })).user);
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status !== 401) throw e;
+        // The server no longer knows this profile, so there is nothing to agree for. Start again, which asks again.
+        expired();
+      }
     },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
