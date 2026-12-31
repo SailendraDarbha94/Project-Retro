@@ -300,6 +300,18 @@ screen rotation. The ones the play screen needs are the `Prefs` in
   silences everyone. The app records (16 kHz, about 11 kB a second once packed, see
   `packages/engine/src/voice.ts`), the server passes each piece straight to the others in the room who
   have not muted, and nothing is stored. One stretch of talking ends after 30 seconds.
+- **The talk button.** Round like A and B, in a colour neither of them has: green, or blue or purple when
+  the player gave those to A or B (`talkColor` in `prefs.ts`). It is red while the microphone is on. Under a
+  match it stands in the gap between the d-pad and the buttons, as high as it stays 20 px clear of each, so
+  it costs the picture and the other controls nothing (`fitTouch` in `controls.ts`). Sideways it is above
+  the d-pad.
+- **One voice at a time.** A phone plays one voice at a time, in the order people began to talk. Whoever
+  talks meanwhile waits on the listening phone and follows straight after, and so does everything said while
+  the player was talking themselves, when their own speaker is shut. The screen names who is being heard and
+  who is next. So a voice can be heard some seconds late, and one that has waited more than 32 seconds loses
+  its oldest part. The waiting is in the listening phone's memory only: nothing is written anywhere, and it is
+  gone once played or when the room is left. The rules are in `packages/engine/src/turns.ts`, and
+  `packages/runtime/src/voice.ts` plays what they hand out.
 
 ### The creator side
 
@@ -1059,6 +1071,9 @@ The same profile would build the Android app (`--platform android`). That has no
   strong they feel next to people, in each game, still needs playing with people.
 - The app has been run on the iOS simulator in Expo Go. Android and real phones have not been tried yet, so
   vibration, the microphone and how voices share the speaker with the game still need checking on real ones.
+- Voices taking turns has been checked in desktop browser pages only: four pages in one room, three talking
+  at once and then all four talking whenever they liked, with what each page played and when read from its
+  sound output. It has never been heard on a phone, with real voices or with a real microphone closing.
 - No signed build of the app exists yet. The iPhone app has been compiled unsigned on one of GitHub's Macs
   and never signed, uploaded to Apple or opened on a phone outside Expo Go. See [Store builds](#store-builds).
 - Vibration has only been checked as far as the play screen asking the app for it. An iPhone gives none in

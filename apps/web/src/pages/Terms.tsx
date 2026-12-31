@@ -82,6 +82,7 @@ export function Terms() {
       <h2>Voice chat</h2>
       <ul>
         <li>Voice is live and push-to-talk. Only the people in your room hear you, and nothing is recorded.</li>
+        <li>A phone plays one voice at a time. If you talk while someone else is talking, the others hear you right after them, so it can reach them a few seconds late.</li>
         <li>The rules for voice are the rules for everything else here: no insults, threats, slurs, sexual talk or bullying.</li>
         <li>You can silence everyone with the speaker button in a room, switch voice chat off in the app&apos;s settings, or block one player.</li>
         <li>Someone who is in a room without a profile can listen but not talk, because they could not be blocked or reported.</li>

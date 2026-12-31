@@ -14,8 +14,19 @@ export const AB_SIZE = { s: 128, m: 152, l: 182 } as const;
 
 /** Height of the bar above the picture on an upright screen. */
 const TOP_BAR = 36;
-/** The talk button with the space kept under it, on an upright screen. */
+/** The bar kept for the talk button under the other controls, on an upright screen. */
 const TALK_BAR = 76;
+/** Width of the talk button's round face on an upright screen. */
+export const TALK_FACE = 60;
+/** Upright: how far the middle of that face is above the bottom edge at its lowest, with the words and the space under it. */
+const TALK_REST = 57;
+/** Upright: the talk button stands up to this much higher than its lowest place, as far as the other controls leave room. */
+const TALK_LIFT = 32;
+/** It never comes nearer than this to the d-pad's disc, or to A or B with the shadow under them. */
+export const TALK_CLEAR = 20;
+const AB_SHADOW = 5;
+/** One of A and B is this much of their block's width across. */
+const AB_BUTTON = 0.48;
 /** The block that holds A and B is this much of its width high. */
 const AB_HEIGHT = 0.72;
 /** Upright: the controls never get less than this share of the screen's height. */
@@ -41,13 +52,39 @@ export interface TouchFit {
   dpad: number;
   /** Width of the block that holds A and B. */
   ab: number;
+  /** Upright: how far above its lowest place the talk button stands. */
+  lift: number;
+}
+
+/**
+ * Upright, where the round controls stand under the picture and how big they are: middle and radius, in CSS
+ * pixels from the top left corner of the part of the screen under the picture, which is `w` wide and `h`
+ * high. The d-pad is on the left here; left-handed is the mirror image, with the same distances between them.
+ * `talk` is the talk button's face `lift` above its lowest place.
+ */
+export function roundControls(o: { w: number; h: number; dpad: number; ab: number; lift: number }): Record<'disc' | 'a' | 'b' | 'talk', { x: number; y: number; r: number }> {
+  // D-pad and buttons share the width in proportion to their sizes, and stand in the middle of the row above the talk bar.
+  const mid = (o.h - TALK_BAR) / 2;
+  const colD = o.dpad + o.ab > 0 ? (o.w * o.dpad) / (o.dpad + o.ab) : o.w / 2;
+  const left = colD + (o.w - colD - o.ab) / 2;
+  const r = (o.ab * AB_BUTTON) / 2;
+  const half = (o.ab * AB_HEIGHT) / 2;
+  return {
+    disc: { x: colD / 2, y: mid, r: o.dpad / 2 },
+    // B is in the lower corner of its block on the d-pad's side, A in the upper corner on the far side.
+    b: { x: left + r, y: mid + half - r, r },
+    a: { x: left + o.ab - r, y: mid - half + r, r },
+    talk: { x: o.w / 2, y: o.h - TALK_REST - o.lift, r: TALK_FACE / 2 },
+  };
 }
 
 /**
  * Fit the picture and the controls on a touch screen `w` by `h`. Upright, the controls sit below the
- * picture, d-pad and buttons side by side, with the talk button under them when there is one. On its side
- * (`sides`), the picture stands in the middle at full height with the d-pad in the bar on one side and the
- * buttons in the bar on the other. A control that does not fit at the size asked for is drawn as big as fits.
+ * picture, d-pad and buttons side by side, with the talk button under them when there is one. That button
+ * is round like the others, so it comes up from the bottom edge into the gap they leave between them, as far
+ * as it stays clear of each. On its side (`sides`), the picture stands in the middle at full height with the
+ * d-pad in the bar on one side and the buttons in the bar on the other. A control that does not fit at the
+ * size asked for is drawn as big as fits.
  */
 export function fitTouch(o: { w: number; h: number; view: { w: number; h: number }; dpad: Prefs['dpad']; pad: Prefs['pad']; sides: boolean; talk: boolean }): TouchFit {
   const wantD = DPAD_SIZE[o.dpad];
@@ -62,6 +99,7 @@ export function fitTouch(o: { w: number; h: number; view: { w: number; h: number
   const side = Math.floor((o.w - cw) / 2);
   let dpad: number = wantD;
   let ab: number = wantB;
+  let lift = 0;
   if (o.sides) {
     dpad = Math.min(wantD, side - SIDE_AIR);
     ab = Math.min(wantB, side - SIDE_AIR);
@@ -77,8 +115,19 @@ export function fitTouch(o: { w: number; h: number; view: { w: number; h: number
     const rowH = o.h - TOP_BAR - ch - (o.talk ? TALK_BAR : 0) - ROW_AIR;
     dpad = Math.min(dpad, rowH);
     ab = Math.min(ab, Math.floor(rowH / AB_HEIGHT));
+    if (o.talk) {
+      // How high the talk button's face can stand and still keep clear of the disc, of A and of B.
+      const c = roundControls({ w: o.w, h: o.h - TOP_BAR - ch, dpad: Math.max(0, dpad), ab: Math.max(0, ab), lift: 0 });
+      let top = 0;
+      for (const [other, shadow] of [[c.disc, 0], [c.a, AB_SHADOW], [c.b, AB_SHADOW]] as const) {
+        const apart = other.r + shadow + c.talk.r + TALK_CLEAR;
+        const across = Math.abs(c.talk.x - other.x);
+        if (across < apart) top = Math.max(top, other.y + Math.sqrt(apart * apart - across * across));
+      }
+      lift = Math.max(0, Math.min(TALK_LIFT, Math.floor(c.talk.y - top)));
+    }
   }
-  return { cw, ch, side, dpad: Math.max(0, dpad), ab: Math.max(0, ab) };
+  return { cw, ch, side, dpad: Math.max(0, dpad), ab: Math.max(0, ab), lift };
 }
 
 /** Nothing is pressed within this share of the disc's width from its middle. */

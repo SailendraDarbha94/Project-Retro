@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { AB_SIZE, BTN, DEFAULT_PREFS, DPAD_SIZE, GAMES, cleanPrefs, fitTouch, readDpad, type DpadWays, type Prefs } from './index.ts';
+import { AB_SIZE, BTN, BUTTON_COLOR_NAMES, DEFAULT_PREFS, DPAD_SIZE, GAMES, TALK_CLEAR, TALK_FACE, cleanPrefs, fitTouch, readDpad, roundControls, talkColor, type DpadWays, type Prefs } from './index.ts';
 
 const VIEW = { w: 256, h: 240 };
 const SIZES: Prefs['dpad'][] = ['s', 'm', 'l'];
@@ -11,7 +11,14 @@ const IPHONES = PHONES.filter(([w]) => w !== 360 && w !== 412);
 
 /** What the page keeps around the controls: see index.html. */
 const TOP_BAR = 36, TALK_BAR = 76, ROW_AIR = 24;
-const SIDE_TOP_BUTTONS = 42, SIDE_TALK = 44 + 16, SIDE_DPAD_AIR = 12 + 10;
+/** Sideways the talk button is a 56 px face with a line of words 8 px under it, 12 px above the d-pad's own space. */
+const SIDE_TOP_BUTTONS = 42, SIDE_TALK = 56 + 8 + 12 + 12, SIDE_DPAD_AIR = 12 + 10;
+/** The same iPhones less the bars the phone keeps for itself at the top and bottom, which is what the app gives the page. */
+const INSIDE: [number, number][] = [[375, 647], [375, 734], [390, 763], [393, 759], [430, 839]];
+/** Upright the talk button is a 60 px face with a line of words 8 px under it, and at its lowest 7 px are left under those. */
+const TALK_WORDS = 8 + 12, TALK_UNDER = 7;
+/** The old talk button was a bar 44 px high with 32 px under it. */
+const OLD_TALK_MIDDLE = 32 + 22;
 
 test('the d-pad starts bigger than the block of A and B, and each step of its setting is bigger again', () => {
   assert.equal(DEFAULT_PREFS.dpad, 'm');
@@ -42,6 +49,58 @@ test('upright: the bigger d-pad costs an iPhone no picture, at the size it start
     assert.equal(f.dpad, DPAD_SIZE.m, `${w}x${h}`);
     assert.equal(f.ab, AB_SIZE.m, `${w}x${h}`);
   }
+});
+
+test('upright: the round talk button comes up between the other controls, keeps clear of each and stays on the screen', () => {
+  for (const [w, h] of [...PHONES, ...INSIDE]) for (const dpad of SIZES) for (const pad of SIZES) {
+    const f = fitTouch({ w, h, view: VIEW, dpad, pad, sides: false, talk: true });
+    const where = `${w}x${h} d-pad ${dpad} buttons ${pad}`;
+    assert.ok(Number.isInteger(f.lift) && f.lift >= 0 && f.lift <= 32, `${where}: lifted by ${f.lift}`);
+    const under = h - TOP_BAR - f.ch;
+    const c = roundControls({ w, h: under, dpad: f.dpad, ab: f.ab, lift: f.lift });
+    assert.equal(c.talk.r * 2, TALK_FACE);
+    assert.equal(c.talk.x, w / 2);
+    // The words under the face end where the lift says, and never lower than the space kept at the bottom edge.
+    assert.equal(under - (c.talk.y + c.talk.r + TALK_WORDS), TALK_UNDER + f.lift, where);
+    // The other controls are where the page puts them: side by side in the row above the talk bar, inside the screen.
+    assert.ok(c.disc.x - c.disc.r >= 0 && c.a.x + c.a.r <= w && c.disc.x + c.disc.r <= c.b.x - c.b.r, `${where}: the d-pad and the buttons do not stand side by side`);
+    assert.ok(c.disc.y + c.disc.r <= under - TALK_BAR && c.b.y + c.b.r <= under - TALK_BAR && c.a.y < c.b.y, `${where}: a control reaches into the talk bar`);
+    // A and B have a shadow of 5 px under them.
+    const gap = (o: { x: number; y: number; r: number }, shadow = 0) => Math.hypot(c.talk.x - o.x, c.talk.y - o.y) - c.talk.r - o.r - shadow;
+    const least = Math.min(gap(c.disc), gap(c.a, 5), gap(c.b, 5));
+    // Lifted, it keeps its distance. With no room to lift it stays at its lowest, and no nearer than the old bar came (7 px).
+    assert.ok(least >= (f.lift ? TALK_CLEAR : 7), `${where}: the talk button, lifted by ${f.lift}, is ${least.toFixed(1)} px from the nearest control`);
+    // One step higher would be too near, unless it is as high as it goes.
+    if (f.lift < 32) {
+      const up = roundControls({ w, h: under, dpad: f.dpad, ab: f.ab, lift: f.lift + 1 }).talk;
+      const near = Math.min(...[[c.disc, 0], [c.a, 5], [c.b, 5]].map(([o, shadow]) => Math.hypot(up.x - (o as typeof c.disc).x, up.y - (o as typeof c.disc).y) - up.r - (o as typeof c.disc).r - (shadow as number)));
+      assert.ok(near < TALK_CLEAR, `${where}: the talk button could stand higher than ${f.lift}`);
+    }
+  }
+});
+
+test('upright: the talk button stands higher than the old bar on every phone, by half its own height on all but the smallest', () => {
+  for (const [w, h] of [...PHONES, ...INSIDE]) {
+    const f = fitTouch({ w, h, view: VIEW, dpad: 'm', pad: 'm', sides: false, talk: true });
+    const under = h - TOP_BAR - f.ch;
+    const middle = under - roundControls({ w, h: under, dpad: f.dpad, ab: f.ab, lift: f.lift }).talk.y;
+    assert.ok(middle >= OLD_TALK_MIDDLE + 10, `${w}x${h}: its middle is ${middle} px above the bottom edge, the old bar's was ${OLD_TALK_MIDDLE}`);
+    if (h >= 700) assert.equal(middle, OLD_TALK_MIDDLE + 35, `${w}x${h}`);
+  }
+  // Sideways and without a talk button there is nothing to lift.
+  assert.equal(fitTouch({ w: 844, h: 390, view: VIEW, dpad: 'm', pad: 'm', sides: true, talk: true }).lift, 0);
+  assert.equal(fitTouch({ w: 390, h: 844, view: VIEW, dpad: 'm', pad: 'm', sides: false, talk: false }).lift, 0);
+});
+
+test('the talk button has a colour that is neither A\'s nor B\'s nor red, whatever the player chose for those', () => {
+  assert.equal(talkColor(DEFAULT_PREFS), 'green');
+  for (const btnA of BUTTON_COLOR_NAMES) for (const btnB of BUTTON_COLOR_NAMES) {
+    const c = talkColor({ btnA, btnB });
+    assert.ok(BUTTON_COLOR_NAMES.includes(c), `${btnA} and ${btnB} gave ${c}`);
+    assert.ok(c !== btnA && c !== btnB && c !== 'red', `A ${btnA}, B ${btnB}, talk ${c}`);
+  }
+  assert.equal(talkColor({ btnA: 'green', btnB: 'gold' }), 'blue');
+  assert.equal(talkColor({ btnA: 'blue', btnB: 'green' }), 'purple');
 });
 
 test('sideways: each control fits the bar beside the picture, under the talk button', () => {
