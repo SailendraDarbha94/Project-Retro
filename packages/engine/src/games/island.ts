@@ -2006,6 +2006,8 @@ export const island: GameDef<S> = {
     'Anyone reaching the conch wins it for the team',
   ],
   buttons: { a: { does: 'JUMP', icon: 'btnA' }, b: { does: 'THROW', icon: 'btnB' } },
+  // Up only lobs a throw.
+  ways: 'sides',
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,

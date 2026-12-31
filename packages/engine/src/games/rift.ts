@@ -1882,6 +1882,8 @@ export const rift: GameDef<S> = {
     'Shoot supply pods for new weapons',
   ],
   buttons: { a: { does: 'JUMP', icon: 'btnA' }, b: { does: 'SHOOT', icon: 'btnB' } },
+  // The hero aims eight ways.
+  ways: 'eight',
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,

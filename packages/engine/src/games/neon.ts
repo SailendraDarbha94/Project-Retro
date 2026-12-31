@@ -1286,6 +1286,8 @@ export const neon: GameDef<S> = {
   genre: 'Light-trail arena',
   howTo: ['D-PAD steer (no U-turns)', 'A boost while the meter lasts', 'B leap over a trail, once a round', 'Last dart gliding wins the round. First to 5!'],
   buttons: { a: { does: 'BOOST', icon: 'btnA' }, b: { does: 'LEAP', icon: 'btnB' } },
+  // A dart turns on a fresh press, so two directions at once would be two turns.
+  ways: 'four',
   minPlayers: 2,
   maxPlayers: 4,
   coop: false,

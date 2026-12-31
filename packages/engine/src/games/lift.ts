@@ -2203,6 +2203,8 @@ export const lift: GameDef<S> = {
     'Take every disc, then reach the van',
   ],
   buttons: { a: { does: 'DART', icon: 'btnA' }, b: { does: 'JUMP', icon: 'btnB' } },
+  // Down ducks and stops a walk, up and down send a lift: none of it by accident.
+  ways: 'sides',
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,

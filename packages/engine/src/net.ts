@@ -18,7 +18,10 @@ export const MAX_PREDICT = 45;
 export interface Snapshot {
   /** Input mask currently held by each slot on the server. */
   in: number[];
-  /** Per slot: sequence number of the last input message the server applied. */
+  /**
+   * Per slot: sequence number of the button change behind `in`, the last one the game has played. A change
+   * the server holds for a tick still to come is not counted yet: its player must go on predicting it.
+   */
   ack: number[];
   /** Full game state; `s.t` is the tick it describes. */
   s: any;
@@ -33,6 +36,8 @@ interface Change {
 /** A player's input over time, stored as a list of changes. */
 export class InputTrack {
   base = 0;
+  /** Sequence number of the change `base` came from. */
+  baseQ = 0;
   changes: Change[] = [];
 
   /** From tick `t` onward the mask is `i`. Later changes are replaced. */
@@ -50,9 +55,23 @@ export class InputTrack {
     return v;
   }
 
+  /** Sequence number of the change whose mask holds at tick `t`. */
+  qAt(t: number): number {
+    let q = this.baseQ;
+    for (const c of this.changes) {
+      if (c.t > t) break;
+      q = c.q;
+    }
+    return q;
+  }
+
   /** Forget history up to and including tick `t`. */
   prune(t: number): void {
-    while (this.changes.length && this.changes[0].t <= t) this.base = this.changes.shift()!.i;
+    while (this.changes.length && this.changes[0].t <= t) {
+      const c = this.changes.shift()!;
+      this.base = c.i;
+      this.baseQ = c.q;
+    }
   }
 }
 
@@ -62,7 +81,8 @@ export class ServerSim {
   readonly level: LevelData;
   state: any;
   readonly tracks: InputTrack[];
-  readonly acks: number[];
+  /** Per slot: sequence number of the newest button change received, played yet or not. */
+  readonly seen: number[];
   /** Slots played by the game's computer player. */
   readonly bots: number[];
   private startMs: number;
@@ -73,7 +93,7 @@ export class ServerSim {
     this.level = opts.level;
     this.state = game.init(opts);
     this.tracks = Array.from({ length: opts.players }, () => new InputTrack());
-    this.acks = new Array(opts.players).fill(0);
+    this.seen = new Array(opts.players).fill(0);
     this.bots = [...new Set(bots)].filter((slot) => Number.isInteger(slot) && slot >= 0 && slot < opts.players);
     this.startMs = nowMs;
   }
@@ -88,13 +108,13 @@ export class ServerSim {
     if (slot < 0 || slot >= this.tracks.length || this.bots.includes(slot)) return;
     const tick = Math.max(Math.floor(t) || 0, this.state.t + 1);
     this.tracks[slot].add(tick, i & 0x7f, q);
-    this.acks[slot] = q;
+    this.seen[slot] = q;
   }
 
   /** Release every button for a slot (player disconnected). */
   release(slot: number): void {
     if (slot < 0 || slot >= this.tracks.length || this.bots.includes(slot)) return;
-    this.tracks[slot].add(this.state.t + 1, 0, this.acks[slot]);
+    this.tracks[slot].add(this.state.t + 1, 0, this.seen[slot]);
   }
 
   /** Step up to the tick for `nowMs`. Returns how many ticks ran. */
@@ -119,8 +139,15 @@ export class ServerSim {
     return n;
   }
 
+  /**
+   * The match as it stands, for every client. What each seat holds and the number of the change behind it
+   * are both read off the tick the state is at. A change is usually here a few ticks before the tick it is
+   * meant for, and a client drops a change from its prediction once it is confirmed: confirmed on arrival,
+   * the press would vanish from its player's screen until the game reached that tick.
+   */
   snapshot(): Snapshot {
-    return { in: this.tracks.map((tr) => tr.at(this.state.t)), ack: this.acks.slice(), s: this.state };
+    const t = this.state.t;
+    return { in: this.tracks.map((tr) => tr.at(t)), ack: this.tracks.map((tr) => tr.qAt(t)), s: this.state };
   }
 }
 
@@ -210,6 +237,8 @@ export class Predictor {
       this.remote = snap.in;
       // Keep only inputs the server has not applied yet; they start right after the snapshot.
       const ack = snap.ack[this.me] ?? 0;
+      // Someone who comes back to a match starts a new page: it numbers on from what the server last played of theirs.
+      if (ack > this.seq) this.seq = ack;
       const pending = this.own.changes.filter((c) => c.q > ack);
       this.own = new InputTrack();
       this.own.base = snap.in[this.me] ?? 0;

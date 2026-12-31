@@ -166,6 +166,12 @@ export interface ButtonInfo {
   icon: string;
 }
 
+/**
+ * How a game wants a thumb on the d-pad read: one way at a time, eight ways with diagonals that are meant,
+ * or mostly left and right. `readDpad` in controls.ts has what each one takes as pressed.
+ */
+export type DpadWays = 'four' | 'eight' | 'sides';
+
 export interface GameDef<S extends BaseState = any> {
   id: string;
   name: string;
@@ -178,6 +184,14 @@ export interface GameDef<S extends BaseState = any> {
    * play screen, so name every button `step` reads; `npm test` checks that the ones left out change nothing.
    */
   buttons: { a?: ButtonInfo; b?: ButtonInfo };
+  /**
+   * How a thumb on the d-pad is read on a touch screen. A thumb is rarely square on an arrow, so a game
+   * says which presses it can do without: `four` for one that goes one way at a time (never two directions
+   * together), `sides` for one steered left and right where up and down are things done now and then (they
+   * count only with the thumb well on their arrow), `eight` for one that means its diagonals. Keys are not
+   * changed by it, so `step` still has to cope with any buttons together.
+   */
+  ways: DpadWays;
   minPlayers: number;
   maxPlayers: number;
   /** true: players share a goal. false: players compete. */

@@ -1476,6 +1476,8 @@ export const tanks: GameDef<S> = {
   genre: 'Tank defence',
   howTo: ['D-PAD drive', 'A fire', 'Crates from flashing tanks raise your rank'],
   buttons: { a: { does: 'FIRE', icon: 'btnA' } },
+  // A tank drives one way at a time.
+  ways: 'four',
   minPlayers: 1,
   maxPlayers: 4,
   coop: true,

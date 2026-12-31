@@ -74,6 +74,16 @@ it in its own picture too (Nova Swarm, Neon Trails and Bounce Heist use theirs a
 can redraw it for a level under Custom art in the editor. A button a game leaves out is dimmed and does
 nothing; `npm test` fails if a game reacts to a button it has not described.
 
+A game also says how a thumb on the d-pad is read (`ways` in its `GameDef`), because a thumb is rarely
+square on an arrow. `four` is for a game that goes one way at a time (Brick Brigade, Neon Trails): the
+nearest direction counts and never two together. `sides` is for a game steered left and right in which up
+and down are things done now and then, such as the brake in Turbo Lane or ducking in Lift Agent: left and
+right take a thumb well off their line, and up and down count only from their own arms of the cross.
+`eight` is for a game that means its diagonals (Boom Room, Nova Swarm, Rift Raiders): a thumb on an arm
+presses that arm alone and one between two arms presses both. In all three a direction that is held keeps
+hold a little past its edge, so a thumb resting there does not flick between two. The rule is `readDpad`
+in `packages/engine/src/controls.ts`. Keys are not changed by it.
+
 Sounds are heard by everyone, but a phone only vibrates for its own player's moments. A game marks whose
 moment a sound is by raising it with `sfxFor(state, slot, name)` (or `sfxForAll`, or `feelFor` for a
 moment with no sound of its own) from `packages/engine/src/core.ts` instead of adding to `sfx` itself.
@@ -627,7 +637,9 @@ that does not exist through.
 
 `npm test` plays every game with computer players and checks determinism, state size, level
 validation, the generators and that the server playing a seat gives the same match as the game played
-directly, that each game describes the buttons it uses and marks whose moment a sound is, that the
+directly, that a phone on a slow link draws each moment of a match as the server then plays it, with no
+press dropped from the picture on the way, that each game describes the buttons it uses, says how its d-pad
+is read and marks whose moment a sound is, that a thumb on an arm of the d-pad presses that arm alone, that the
 sounds a game lists as lasting are ones the play screen can make and that listing them changes nothing in
 the match, that every tune is in time and in its key, that every game plays one of its tunes from the
 first moment of a match to the last and changes it when the match does, that the
