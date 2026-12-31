@@ -193,13 +193,24 @@ phone must be on the same network as this computer. In development the app finds
 the computer running the bundler. For a hosted server set `EXPO_PUBLIC_API_URL` (and
 `EXPO_PUBLIC_WEB_URL` for the website).
 
-The app opens as a guest straight away; Profile (your picture, top right) has "Save my account" to keep friends and scores.
+The app needs no account: it opens as a guest, and Profile (your picture, top right) has "Save my account" to keep friends and scores.
 
-A guest plays and listens at once, without being asked anything. The first time a guest changes their name
-or presses the talk button, the app asks them to agree to the terms, once. Until then the server keeps the
-made-up name and does not pass their voice on (`mayPost` in `apps/server/src/api.ts`, `voice` in
-`apps/server/src/rooms.ts`). Saving an account counts as agreeing, as its form says. Agreeing is also how
-a player confirms that they are 18 or older: see [Minimum age](#minimum-age).
+The first time it opens, before anything else, the app shows one notice: that it is for adults, the rules
+in two lines, links to the terms and the privacy policy, and an I agree button (`AgeNotice` in
+`apps/mobile/src/ui/terms.tsx`, shown by `Gate` in `apps/mobile/src/app/_layout.tsx`). Tapping the button
+is how a guest agrees to the terms and confirms that they are 18 or older: see [Minimum age](#minimum-age).
+
+- **Once for each guest profile.** The server records the answer on the profile, so the notice does not
+  come back when the app is opened again. A phone that starts over as a new guest, after signing out or
+  deleting the profile, is asked again. Someone signed in to an account is not asked: saving the account
+  counted as agreeing, as its form says.
+- **Nothing before it.** Until a guest has agreed, the app hands none of its screens the profile (`user`
+  in `apps/mobile/src/lib/session.tsx`), which is how they wait while the profile is being fetched too. So
+  nothing else can be used, a screen reader is kept off the screens underneath, and an invite link that
+  opened the app goes into its room only after the tap.
+- **The server's own line.** Whatever is on the other end, the server keeps a guest's made-up name and does
+  not pass their voice on until the profile has agreed (`mayPost` in `apps/server/src/api.ts`, `voice` in
+  `apps/server/src/rooms.ts`).
 
 A saved account can change its password under Profile in the app, or on the website: under Profile in the
 studio (`/studio/profile`), or on the account page (`/account`) where the creator side is switched off. It asks for the current password and signs the account out everywhere else, so other
@@ -432,7 +443,8 @@ The rules are in `apps/server/src/safety.ts` and `apps/server/src/rooms.ts`.
   admin and for the admin's own account. Whether the request really comes from the profile's owner is for
   whoever answers the mail to judge: a guest profile has nothing to prove it with.
 - Players in a room without a profile can listen but not speak, since they could not be blocked or reported.
-  A guest who has not agreed to the terms yet can listen but not speak either.
+  The server holds back the voice of a guest profile that has not agreed to the terms in the same way;
+  the app lets nobody into a room before they have agreed.
 - Friends see whether you are online and which room you are in. A friend request that is still waiting
   shows each side who the other is and nothing more.
 
@@ -460,7 +472,7 @@ server for it: no account with any of those sites and no keys.
 
 The website has three public pages that need no sign-in: `/privacy`, `/terms` and `/contact`. They are linked
 from the website's footer, from under both sign-up forms (Save my account in the app, and Create account on
-the website where the creator side is on), from the sheet that asks a guest to agree to the terms, and from About at the bottom of the app's
+the website where the creator side is on), from the notice the app opens with the first time, and from About at the bottom of the app's
 settings. The app opens them in the in-app browser.
 
 The pages name whoever runs this copy of Yaar Code. Copy `apps/web/.env.example` to `apps/web/.env` and set:
@@ -486,9 +498,9 @@ in the same way.
 
 Yaar Code is for adults: players must be 18 or older. It is a rule that people confirm, not a check. The
 terms state it, the privacy policy has a section for people under that age, and each place that asks for
-agreement has the player confirm it in the same sentence: the sheet a guest sees before choosing a name or
-talking, Save my account in the app, and Create account on the website. No age or date of birth is asked
-for, and the server stores only when a profile agreed.
+agreement has the player confirm it in the same sentence: the notice the app opens with the first time,
+Save my account in the app, and Create account on the website. No age or date of birth is asked for, and
+the server stores only when a profile agreed.
 
 The number is `MIN_AGE` in `packages/engine/src/age.ts`, and every one of those texts reads it from there.
 The store listings are set by hand and have to say the same: an 18+ age rating on the App Store and an
@@ -497,9 +509,9 @@ audience of 18 and over on Google Play.
 Both texts say that a profile is deleted when it turns out to belong to someone under 18. An admin does
 that with Delete under Admin, Users on the website.
 
-A guest who never chooses a name and never talks is never asked to agree, so they never confirm their
-age. Neither does someone who joins a room without a profile, on the play page opened in a browser, where
-`ALLOW_GUESTS` allows that.
+Everyone who uses the app has confirmed it, because the app asks before it shows anything else. Someone
+who joins a room without a profile, on the play page opened in a browser, has not: nothing asks them.
+`ALLOW_GUESTS=0` turns them away.
 
 ### Creator pages
 

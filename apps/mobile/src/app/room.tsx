@@ -19,7 +19,6 @@ import { ANY_WAY_UP, Avatar, Btn, IconBtn, Line, Loading, Note, Sheet, T, row } 
 import { PixelText } from '@/ui/pixel';
 import { SafetyBody } from '@/ui/safety';
 import { SettingsView } from '@/ui/settings';
-import { TermsSheet } from '@/ui/terms';
 
 const PLAY_URL = `${API}/play/`;
 
@@ -81,12 +80,13 @@ export default function Room() {
   // asks first). The room is then loaded afresh with the new code, which also takes the player out of the old one.
   const [moved, setMoved] = useState<{ n: number; code: string } | null>(null);
   useEffect(() => onRoomMove((code) => setMoved((m) => ({ n: (m?.n ?? 0) + 1, code }))), []);
-  // Opened from an invite link, the app may still be fetching the player's profile (the gate covers this).
+  // Opened from an invite link, the app may still be fetching the player's profile, or asking a new guest to
+  // agree to the terms first (the gate covers both). The room is entered once that is done.
   if (!user) return <View style={{ flex: 1, backgroundColor: C.deep }} />;
-  return <RoomView key={moved?.n ?? 0} userId={user.id} name={user.displayName} mayTalk={user.agreedToTerms} movedTo={moved?.code} />;
+  return <RoomView key={moved?.n ?? 0} userId={user.id} name={user.displayName} movedTo={moved?.code} />;
 }
 
-function RoomView({ userId, name, mayTalk, movedTo }: { userId: string; name: string; mayTalk: boolean; movedTo?: string }) {
+function RoomView({ userId, name, movedTo }: { userId: string; name: string; movedTo?: string }) {
   const opened = useLocalSearchParams<{ action?: string; code?: string; game?: string; level?: string; community?: string }>();
   // Sent on to another room, nothing of how this screen was first opened applies any more.
   const params: typeof opened = movedTo ? { action: 'join', code: movedTo } : opened;
@@ -96,7 +96,7 @@ function RoomView({ userId, name, mayTalk, movedTo }: { userId: string; name: st
   /** '1' when the Home tab opened this room for a party night. Only a room made here starts that way. */
   const { party } = useLocalSearchParams<{ party?: string }>();
   const [code, setCode] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'invite' | 'settings' | 'people' | 'terms' | null>(null);
+  const [sheet, setSheet] = useState<'invite' | 'settings' | 'people' | null>(null);
   /** Everyone met in this room, so someone who leaves in a hurry can still be reported. */
   const [mates, setMates] = useState<RoomMate[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -201,14 +201,8 @@ function RoomView({ userId, name, mayTalk, movedTo }: { userId: string; name: st
         break;
       }
       case 'talk':
-        if (m.on !== true || !getSettings().voiceOn) mic.hush();
-        else if (mayTalk) mic.talk(Number(m.n) || 1);
-        else {
-          // A guest who has not agreed to the terms yet is asked now, before the microphone is. The server
-          // would not pass their voice on anyway. Ending the press puts the page's talk button back at rest.
-          tell({ type: 'mic-off', n: Number(m.n) || 1 });
-          setSheet('terms');
-        }
+        if (m.on === true && getSettings().voiceOn) mic.talk(Number(m.n) || 1);
+        else mic.hush();
         break;
       case 'pref':
         // The speaker button in a room is the only setting the page changes by itself.
@@ -271,7 +265,6 @@ function RoomView({ userId, name, mayTalk, movedTo }: { userId: string; name: st
       <Sheet open={sheet === 'people'} title="In this room" onClose={() => setSheet(null)}>
         <PeopleBody mates={mates} chosen={chosen} onChoose={setChosen} onDone={() => setSheet(null)} />
       </Sheet>
-      <TermsSheet about={sheet === 'terms' ? 'voice' : null} onClose={() => setSheet(null)} />
       <Modal visible={sheet === 'settings'} animationType="slide" onRequestClose={() => setSheet(null)} statusBarTranslucent supportedOrientations={ANY_WAY_UP}>
         {sheet === 'settings' ? <SettingsView onBack={() => setSheet(null)} /> : null}
       </Modal>

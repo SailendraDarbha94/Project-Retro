@@ -46,8 +46,10 @@ function getUser(id: string): UserRow {
 
 /**
  * For whatever puts a player's own words, pictures or levels in front of other people. A guest profile
- * was made without being shown the terms, so it has to agree to them first. Rooms hold back its voice
- * for the same reason. Playing, listening, adding friends, blocking and reporting are never held back.
+ * is made before its owner has been shown the terms, so it has to agree to them first. Rooms hold back
+ * its voice for the same reason. The app asks as soon as it has the profile and shows nothing else until
+ * then; this is the server's own line, which holds whatever is on the other end. Playing, listening,
+ * adding friends, blocking and reporting are not held back here.
  */
 function mayPost(me: UserRow): UserRow {
   if (!agreedToTerms(me)) throw new HttpError(403, 'Agree to the terms first.');
@@ -143,8 +145,8 @@ api.post('/auth/login', wrap((req, res) => {
 }));
 
 /**
- * Instant profile so a new player can start at once; they can set a name and password later. It has
- * not agreed to the terms yet: see mayPost.
+ * Instant profile so a new player needs no account; they can set a name and password later. It has
+ * not agreed to the terms yet, which is the first thing the app asks of it: see mayPost.
  */
 api.post('/auth/guest', wrap((req, res) => {
   rateLimit(`guest:${ip(req)}`, 10, 60_000);
@@ -180,8 +182,8 @@ api.post('/auth/claim', wrap((req, res) => {
 }));
 
 /**
- * Agree to the terms. The app asks a guest for this the first time they want to choose a name or talk
- * in a room. Asking twice changes nothing: the first date stays.
+ * Agree to the terms. The app asks a guest for this the first time it opens, before anything else.
+ * Asking twice changes nothing: the first date stays.
  */
 api.post('/me/terms', wrap((req, res) => {
   const me = auth(req);

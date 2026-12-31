@@ -5,7 +5,7 @@ import { operator } from '../operator.ts';
 import { PixelText } from './pixel.tsx';
 
 /** When the wording of the privacy policy or the terms last changed. Change it with every edit to either text. */
-export const LAST_CHANGED = '30 December 2026';
+export const LAST_CHANGED = '31 December 2026';
 
 /** Stands where one of the operator's details belongs while it has not been set. */
 function Unset({ what }: { what: string }) {

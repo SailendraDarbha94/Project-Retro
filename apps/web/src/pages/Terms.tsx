@@ -9,6 +9,7 @@ import { LegalPage, LegalRegion, OperatorName, SupportEmail } from '../ui/legal.
  * describes what the server and the apps do today, so a change there needs a change here too.
  *
  * The minimum age (MIN_AGE) is a rule that people confirm by agreeing. Nothing checks it, and the page says so.
+ * It also says when the app asks for that: the first time it opens, before anything else (AgeNotice in the app).
  *
  * The rules for levels, sprites, creator pages and support links are shown where people can make them
  * (CREATORS). Where the creator side is closed, the page says only what applies to what was made before,
@@ -35,8 +36,8 @@ export function Terms() {
 
       <h2>Your account</h2>
       <ul>
-        <li>The app starts you off as a guest. Saving an account takes a username and a password of at least eight characters.</li>
-        <li>A guest can play and listen at once. Before a guest chooses a name or talks in a room, the app asks them to agree to these terms, and with that to confirm that they are {MIN_AGE} or older.</li>
+        <li>The first time the app opens, it asks you to agree to these terms, and with that to confirm that you are {MIN_AGE} or older. Until you have, nothing else in the app can be used.</li>
+        <li>The app then starts you off as a guest, and you can play at once. Saving an account takes a username and a password of at least eight characters.</li>
         <li>An email address is optional. If you add one and confirm it, a <Link to="/forgot-password">forgotten password</Link> can be reset with a link we send to it. We use the address for nothing else.</li>
         <li>Without a confirmed email address a forgotten password cannot be recovered: nobody, our moderators included, can see your password or set one for you. Add an address, or keep your password somewhere safe.</li>
         <li>Whoever can read the email at that address can reset your password. Use an address that is yours alone, and change it in your profile when it changes.</li>

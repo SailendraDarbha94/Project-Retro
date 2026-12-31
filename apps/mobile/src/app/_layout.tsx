@@ -12,6 +12,7 @@ import { C } from '@/lib/theme';
 import { Btn, Loading, T } from '@/ui/kit';
 import { Wordmark } from '@/ui/pixel';
 import { SafetyProvider } from '@/ui/safety';
+import { AgeNotice } from '@/ui/terms';
 
 void SplashScreen.preventAutoHideAsync();
 const hideOpeningPicture = () => void SplashScreen.hideAsync();
@@ -32,7 +33,10 @@ function AfterAMoment({ children }: { children: ReactNode }) {
 }
 
 /**
- * Covers the app until the player has a profile, and says so plainly when the server cannot be reached.
+ * Covers the app until the player has a profile that may use it, and says so plainly when the server
+ * cannot be reached. A guest profile may use the app once its owner has agreed to the terms and confirmed
+ * their age, so the first time the app opens the cover turns into the notice that asks for that, and
+ * stays until they have. Nothing underneath shows or does anything before: see `user` in lib/session.tsx.
  *
  * It takes over from the opening picture as soon as it is on the screen, and looks the same: the name in
  * the same pixels at the same place, in either look, so that nothing is seen to change. The picture cannot
@@ -41,12 +45,19 @@ function AfterAMoment({ children }: { children: ReactNode }) {
  * whatever is said under it.
  */
 function Gate() {
-  const { user, error, retry } = useSession();
+  const { user, mustAgree, error, retry } = useSession();
   // The app's own screens are showing: nothing is left for the opening picture to cover.
   useEffect(() => {
     if (user) hideOpeningPicture();
   }, [user]);
   if (user) return null;
+  if (mustAgree) {
+    return (
+      <View onLayout={hideOpeningPicture} style={StyleSheet.absoluteFill}>
+        <AgeNotice />
+      </View>
+    );
+  }
   return (
     <View onLayout={hideOpeningPicture} style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center' }]}>
       <View style={{ flex: 1 }} />
@@ -71,6 +82,30 @@ function Gate() {
   );
 }
 
+/**
+ * The app's screens. They are there from the start, under the cover, so that a link that opened the app
+ * finds its screen. While the cover is over them a screen reader is kept off them as well.
+ */
+function Screens() {
+  const covered = !useSession().user;
+  return (
+    <View style={{ flex: 1 }} aria-hidden={covered}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="room" options={{ gestureEnabled: false, animation: 'fade', autoHideHomeIndicator: true }} />
+        <Stack.Screen name="game/[id]" />
+        <Stack.Screen name="account" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="blocked" />
+        <Stack.Screen name="change-password" />
+        <Stack.Screen name="recovery-email" />
+        <Stack.Screen name="delete-account" />
+        <Stack.Screen name="join/[code]" options={{ animation: 'none' }} />
+      </Stack>
+    </View>
+  );
+}
+
 export default function RootLayout() {
   useRotation();
   return (
@@ -79,18 +114,7 @@ export default function RootLayout() {
         <ThemeProvider value={theme}>
           <StatusBar style="light" />
           <SafetyProvider>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="room" options={{ gestureEnabled: false, animation: 'fade', autoHideHomeIndicator: true }} />
-              <Stack.Screen name="game/[id]" />
-              <Stack.Screen name="account" />
-              <Stack.Screen name="profile" />
-              <Stack.Screen name="blocked" />
-              <Stack.Screen name="change-password" />
-              <Stack.Screen name="recovery-email" />
-              <Stack.Screen name="delete-account" />
-              <Stack.Screen name="join/[code]" options={{ animation: 'none' }} />
-            </Stack>
+            <Screens />
           </SafetyProvider>
           <Gate />
         </ThemeProvider>

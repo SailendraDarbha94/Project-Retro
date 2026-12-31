@@ -1,6 +1,9 @@
 /**
  * Agreeing to the terms. An account agrees when it is made. A guest profile is made without a question
  * and has to agree before it shows or tells other players anything of its own: a name, a voice, a level.
+ *
+ * The app asks a guest as soon as it opens and shows nothing else until then, so its players have always
+ * agreed. These are the server's own rules, which hold whatever is on the other end.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -15,7 +18,7 @@ const [frame] = new VoiceEncoder().push(new Int16Array(VOICE_FRAME).fill(900));
 const termsAt = (who: Person): number => one<{ terms_at: number }>('SELECT terms_at FROM users WHERE id = ?', who.id)!.terms_at;
 const agreed = async (who: Person): Promise<boolean> => (await ok(who, 'GET', '/me')).user.agreedToTerms;
 
-/** A guest profile exactly as the app gets one when it first opens. */
+/** A guest profile exactly as the app gets one when it first opens, before its owner has answered the notice. */
 async function newGuest(): Promise<Person> {
   const r = await ok(null, 'POST', '/auth/guest', {});
   return { id: r.user.id, username: r.user.username, token: r.token };
@@ -29,7 +32,7 @@ async function refused(asking: ReturnType<typeof call>): Promise<void> {
 const sprite = { palette: { a: '#ffffff' }, rows: ['a'] };
 const level = () => ({ ...GAMES[0].generate(7, 2), name: 'Test level' });
 
-test('a new guest plays at once, and is held back only from choosing a name until it agrees', async () => {
+test('to the server a new guest may play at once, and is held back only from choosing a name until it agrees', async () => {
   const guest = await newGuest();
   const made = (await ok(guest, 'GET', '/me')).user;
   assert.deepEqual([made.isGuest, made.agreedToTerms, termsAt(guest)], [true, false, 0]);

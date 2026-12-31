@@ -182,14 +182,14 @@ export function Privacy() {
 
       <h2>Guests</h2>
       <p>
-        The app gives you a guest profile the first time it opens, so that you can play straight away. It has a made-up name such as
+        The app gives you a guest profile the first time it opens, so that you can play without making an account. It has a made-up name such as
         &quot;Player 1234&quot;, no password and no email address, and it is stored on our server like any other profile, so everything above
         applies to it. Save my account turns it into an account with a username and password, and keeps its friends and scores.
       </p>
       <p>
-        A guest can play and listen at once. The first time a guest wants to change that name or talk in a room, the app asks them to agree to
-        the <Link to="/terms">terms</Link>, and with that to confirm that they are {MIN_AGE} or older. Until they have, our server keeps the
-        made-up name and does not pass their voice on.
+        Before anything else, the app asks you to agree to the <Link to="/terms">terms</Link>, and with that to confirm that you are{' '}
+        {MIN_AGE} or older. Until you have, the app shows nothing but that question, and our server keeps the profile&apos;s made-up name and
+        does not pass its voice on.
       </p>
       <p>
         A guest profile can only be reached from the phone it was made on. If you sign in to a different account on that phone, or the app&apos;s
@@ -209,7 +209,7 @@ export function Privacy() {
       </p>
       <p>
         We cannot check anyone&apos;s age. The app asks for no date of birth and no proof of age: agreeing to the terms is the confirmation.
-        A guest profile is made the first time the app opens, before anything is asked, so one can exist for someone who is too young.
+        The guest profile is made as the app first opens, just before it asks, so one can exist for someone who never answered.
       </p>
       <p>
         If we learn that a profile belongs to someone under {MIN_AGE}, we delete it, with everything attached to it. If you are a parent or

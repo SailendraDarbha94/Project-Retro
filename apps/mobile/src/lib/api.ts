@@ -100,7 +100,7 @@ export interface Me extends Person {
   isGuest: boolean;
   isCreator: boolean;
   isAdmin: boolean;
-  /** False only for a guest who has not agreed to the terms yet. Until then the server refuses their name and their voice. */
+  /** False only for a guest who has not agreed to the terms yet. Until then the app shows them the notice that asks and nothing else, and the server refuses their name and their voice. */
   agreedToTerms: boolean;
   /** Where a link to reset a forgotten password is sent. Empty when the account has none. Only the account itself is told it. */
   email: string;
