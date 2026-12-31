@@ -975,10 +975,11 @@ computer. `apps/mobile/eas.json` is what the cloud reads, and its `production` p
 - **The site.** `env` gives the build `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_WEB_URL`. An installed app has no
   bundler to find a server through, so a build made without them looks for its server on the phone itself.
   `npm test` fails unless both are the same `https://` address on a domain.
-- **Invite links.** For the iPhone app to claim the site, add `APPLE_TEAM_ID` to the same `env`, with the
-  value the server has (see [Invite links](#invite-links)). Each build makes Apple's settings for the app's
-  identifier match what the build claims: with the team named it switches Associated Domains on there, and
-  without it switches them off.
+- **Invite links.** The same `env` gives the build `APPLE_TEAM_ID`, the Apple team that signs the app, so
+  the iPhone app claims the site. The server has to be given the same value, and before the app is installed
+  (see [Invite links](#invite-links)). `npm test` fails when the build would not claim the site. Each build
+  makes Apple's settings for the app's identifier match what the build claims: with the team named it
+  switches Associated Domains on there, and without it switches them off.
 - **Build numbers.** Apple wants a new build number with every upload. Expo keeps count
   (`appVersionSource` and `autoIncrement`), starting at 1. The version people see is `version` in
   `apps/mobile/app.json` and is raised by hand for each release.
@@ -1005,7 +1006,8 @@ with Xcode 26 or newer, and from April 2027 only ones built with the iOS 27 SDK
 `.github/workflows/iphone-build.yml` makes the same build on one of GitHub's Macs with that Xcode, from the
 same `production` settings, and stops before signing. It fails when the app does not compile, when the
 result has the wrong identifier, name, version or kinds of device, when the site's address is not inside
-it, or when it lacks the file that gives Apple the reasons for the system calls its libraries make. It
+it, when the iPhone project does not claim the site for invite links, or when it lacks the file that gives
+Apple the reasons for the system calls its libraries make. It
 also runs Expo's own project check (`npx expo-doctor`), which fails it too, for example when a native
 library the app needs is not among the app's own packages. It
 cannot show that Apple accepts the build or that the app runs: only a signed build on a phone shows that.
