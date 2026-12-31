@@ -207,6 +207,12 @@ test('a store build accepts the invite addresses of the site it is given', () =>
   assert.deepEqual(built.ios.associatedDomains, [`applinks:${host}`], `APPLE_TEAM_ID in eas.json has to be the team's ten letters and digits: ${team}`);
 });
 
+test('a store build goes to the Expo project that keeps its build numbers and its signing', () => {
+  // The build tool finds the project by this id. Without it the tool offers to make a new project, and a new
+  // project counts build numbers from 1 again, which Apple refuses for a version it already has a build 1 of.
+  assert.match(appJson.extra?.eas?.projectId ?? '', /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+});
+
 test('the first release is for iPhones only', () => {
   // The app has never been tried on an iPad. Support can be added in a later version; by developers' reports on
   // Apple's forum, an upload that drops a kind of device the released version supports is refused.
