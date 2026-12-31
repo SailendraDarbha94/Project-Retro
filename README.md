@@ -1054,10 +1054,14 @@ From `apps/mobile`, signed in to Expo (`npx eas-cli@latest whoami` says who):
 npx eas-cli@latest build --platform ios --profile production --auto-submit
 ```
 
-The first run offers to create the project in the Expo account and writes its id into `app.json`
-(`extra.eas.projectId`); commit that line. It then asks to sign in to the Apple developer account, makes
-the certificate and the profile the app is signed with, and keeps them with Expo, so later builds ask for
-nothing. `--auto-submit` hands the finished build to App Store Connect, where it appears under TestFlight
+The builds belong to one project in the Expo account, named by its id in `app.json`
+(`extra.eas.projectId`). That project keeps the count of build numbers and the app's signing, and the
+command works only for someone signed in to the Expo account that owns it. `npm test` fails when the id is
+missing: without it the command offers to make a new project, which would count build numbers from 1 again.
+
+The first build asks to sign in to the Apple developer account, makes the certificate and the profile the
+app is signed with, and keeps them with Expo, so later builds can be made without that sign-in.
+`--auto-submit` hands the finished build to App Store Connect, where it appears under TestFlight
 once Apple has processed it. Releasing to the App Store is a separate step taken there by hand.
 
 Expo picks the build machine by the Expo version. For SDK 58 it has Xcode 27.1. Apple takes uploads built
